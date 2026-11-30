@@ -84,6 +84,7 @@ public partial class MainWindow : Window
             _nextRuntimeRefreshUtc = DateTime.MinValue;
         };
         InitializeComponent();
+        InitializeAdminGate(initializeRuntime);
         _productWebsiteService = new ProductWebsiteService(_runtimeService);
         _productInstallQueue = new ProductInstallQueueService(_model.InstallationProgress, queueDataRoot, initializeRuntime);
         _productInstallQueue.ItemChanged += ProductInstallQueue_ItemChanged;
