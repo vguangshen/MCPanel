@@ -154,20 +154,15 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Border Style="{DynamicResource Card}" Padding="20,16" Margin="0,0,0,12">
+        <Border Style="{DynamicResource PageHeaderCard}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <StackPanel>
-                    <TextBlock Text="组件日志" FontSize="22" FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextBrush}" />
-                    <TextBlock Text="选择模块即可查看它最新的日志：自动打开最近写入的文件并显示末尾内容。" TextWrapping="Wrap"
-                               FontSize="13" Margin="0,6,0,0"
-                               Foreground="{DynamicResource MutedBrush}" />
-                </StackPanel>
+                <local:PageHeading Icon="&#xE8D7;" Title="组件日志"
+                                   Subtitle="选择模块即可查看它最新的日志：自动打开最近写入的文件并显示末尾内容。" />
 
                 <ListBox x:Name="ModuleList" Grid.Row="1" Margin="0,14,0,0"
                          Background="Transparent" BorderThickness="0" Padding="0"

@@ -1,0 +1,27 @@
+<UserControl x:Class="MCPanel.PageHeading"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:MCPanel"
+             x:Name="Root"
+             VerticalAlignment="Center"
+             Focusable="False"
+             IsTabStop="False">
+    <!-- The one page header used by every left-navigation page: icon badge, title, subtitle. -->
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Border Width="40" Height="40" CornerRadius="8" Margin="0,0,14,0"
+                Background="{DynamicResource TonalBrush}" VerticalAlignment="Center">
+            <local:PanelIcon Text="{Binding Icon, ElementName=Root}" FontSize="20"
+                             Foreground="{DynamicResource TonalTextBrush}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock x:Name="TitleBlock" Text="{Binding Title, ElementName=Root}" Style="{DynamicResource PageTitle}" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="SubtitleBlock" Text="{Binding Subtitle, ElementName=Root}" Style="{DynamicResource PageSubtitle}"
+                       ToolTip="{Binding SubtitleToolTip, ElementName=Root}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

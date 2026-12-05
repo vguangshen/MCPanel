@@ -76,20 +76,15 @@
             </Grid.RowDefinitions>
 
             <!-- Header -->
-            <Border Grid.Row="0" Style="{DynamicResource Card}" Padding="16,10" Margin="0,0,0,8">
+            <Border Grid.Row="0" Style="{DynamicResource PageHeaderCard}">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="42" />
+                        <ColumnDefinition Width="0" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Border Width="36" Height="36" CornerRadius="7" Background="{DynamicResource TonalBrush}" VerticalAlignment="Center">
-                        <local:PanelIcon Text="&#xE8AF;" FontSize="18" Foreground="{DynamicResource TonalTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Grid.Column="1" Margin="12,0,16,0" VerticalAlignment="Center">
-                        <TextBlock Text="RustDesk 远程协助" Style="{DynamicResource SectionTitle}" FontSize="18" />
-                        <TextBlock Text="在本机安装 RustDesk 客户端并接入自建服务器，用设备 ID 和固定密码远程维护这台部署服务器。" Margin="0,3,0,0" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
+                    <local:PageHeading Grid.Column="1" Margin="0,0,16,0" Icon="&#xE8AF;" Title="RustDesk 远程协助"
+                                       Subtitle="在本机安装 RustDesk 客户端并接入自建服务器，用设备 ID 和固定密码远程维护这台部署服务器。" />
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="{Binding InstallButtonText}" Style="{DynamicResource RoundedRectButton}" Height="30" Padding="12,0" Click="Install_Click" IsEnabled="{Binding CanInstall}" ToolTip="下载最新稳定版 RustDesk，安装为 Windows 服务并写入服务器配置（需要一次管理员授权）。" />
                         <Button Content="卸载" Style="{DynamicResource RoundedRectDangerButton}" Height="30" Padding="12,0" Margin="8,0,0,0" Click="Uninstall_Click" IsEnabled="{Binding CanManage}" />
@@ -177,7 +172,7 @@
 
                 <Border Grid.Column="0" Style="{DynamicResource Card}" Padding="12,10" Margin="0,0,8,0">
                     <StackPanel>
-                        <TextBlock Text="自建服务器配置" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock Text="自建服务器配置" Style="{DynamicResource CardTitle}" />
                         <TextBlock Text="填写 hbbs/hbbr 服务器信息；留空 ID 服务器则使用 RustDesk 公共服务器。" Style="{StaticResource RemoteCaption}" FontSize="10" Margin="0,2,0,0" TextWrapping="Wrap" />
                         <TextBlock Text="ID 服务器（hbbs，例如 rd.example.com 或 1.2.3.4）" Style="{StaticResource RemoteFieldLabel}" />
                         <TextBox x:Name="IdServerBox" Style="{StaticResource RemoteField}" Text="{Binding IdServerInput, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanInteract}" AutomationProperties.Name="ID 服务器" />
@@ -206,7 +201,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="服务控制" FontSize="16" FontWeight="SemiBold" />
+                                <TextBlock Text="服务控制" Style="{DynamicResource CardTitle}" />
                                 <TextBlock Text="RustDesk 以 Windows 服务运行，开机无需登录即可被远程连接。" Style="{StaticResource RemoteCaption}" FontSize="10" Margin="0,2,0,0" TextWrapping="Wrap" />
                             </StackPanel>
                             <Button Grid.Column="1" Content="刷新" Style="{DynamicResource RoundedRectTonalButton}" Height="27" Padding="10,0" VerticalAlignment="Top" Click="Refresh_Click" IsEnabled="{Binding CanInteract}" />

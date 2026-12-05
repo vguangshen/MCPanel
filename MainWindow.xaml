@@ -135,8 +135,8 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Border x:Name="HomeSystemSummaryCard"
-                            Style="{StaticResource Card}"
-                            Padding="{local:Density Normal='22,16', Compact='18,10'}"
+                            Style="{StaticResource PageHeaderCard}"
+                            Margin="0"
                             Height="{local:Density Normal='92', Narrow='NaN'}">
                         <!-- Narrow windows stack the hardware lines under the heading. -->
                         <Grid>
@@ -149,8 +149,7 @@
                                 <ColumnDefinition Width="{local:Density Normal='1.55*', Narrow='0'}" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="{local:Density Normal='0,0,24,0', Narrow='0'}">
-                                <TextBlock Text="系统概览" Style="{StaticResource SectionTitle}" FontSize="20" />
-                                <TextBlock Text="{Binding UptimeText}" Foreground="{DynamicResource MutedBrush}" FontSize="13" Margin="0,3,0,0" />
+                                <local:PageHeading Icon="&#xE80F;" Title="系统概览" Subtitle="{Binding UptimeText}" />
                             </StackPanel>
                             <StackPanel Grid.Row="{local:Density Normal='0', Narrow='1'}" Grid.Column="{local:Density Normal='1', Narrow='0'}" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="{local:Density Normal='24,0,0,0', Narrow='0,10,0,0'}">
                                 <TextBlock x:Name="HomeHardwareCpuText"
@@ -195,7 +194,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="资源统计" Style="{StaticResource SectionTitle}" FontSize="17" />
+                                <TextBlock Text="资源统计" Style="{StaticResource CardTitle}" />
                                 <UniformGrid Columns="2" Margin="0,6,0,0">
                                     <Grid Margin="0,0,14,0">
                                         <Grid.RowDefinitions>
@@ -226,7 +225,7 @@
                                     Visibility="{local:Density Normal='Visible', Narrow='Collapsed'}" />
 
                             <StackPanel Grid.Row="{local:Density Normal='0', Narrow='1'}" Grid.Column="{local:Density Normal='2', Narrow='0'}" Margin="{local:Density Normal='0', Narrow='0,16,0,0'}">
-                                <TextBlock Text="磁盘" Style="{StaticResource SectionTitle}" FontSize="17" />
+                                <TextBlock Text="磁盘" Style="{StaticResource CardTitle}" />
                                 <ItemsControl ItemsSource="{Binding Drives}"
                                               ItemTemplate="{StaticResource DriveStatTemplate}"
                                               Margin="0,8,0,0">
@@ -243,7 +242,7 @@
                     <Border Grid.Row="2" Style="{StaticResource Card}" Margin="{local:Density Normal='0,10,0,0', Compact='0,8,0,0'}" Padding="0">
                         <DockPanel>
                             <Border DockPanel.Dock="Top" Padding="{local:Density Normal='16,8', Compact='14,5'}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-                                <TextBlock Text="套件服务" Style="{StaticResource SectionTitle}" FontSize="18" />
+                                <TextBlock Text="套件服务" Style="{StaticResource CardTitle}" />
                             </Border>
                             <ItemsControl ItemsSource="{Binding Services}"
                                           ItemTemplate="{StaticResource ServiceStatusTemplate}"
@@ -271,8 +270,8 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <Border x:Name="ProductsHeader"
-                            Style="{StaticResource Card}"
-                            Padding="20,16">
+                            Style="{StaticResource PageHeaderCard}"
+                            Margin="0">
                         <Grid>
                             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
@@ -280,10 +279,9 @@
                                 <ColumnDefinition Width="420" />
                                 <ColumnDefinition Width="132" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="产品仓库" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                                <TextBlock Text="{Binding ProductStoreStatus}" ToolTip="{Binding ProductStoreStatus}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}" FontSize="13" Margin="0,5,0,0" />
-                            </StackPanel>
+                            <local:PageHeading Icon="&#xE8B7;" Title="产品仓库"
+                                               Subtitle="{Binding ProductStoreStatus}"
+                                               SubtitleToolTip="{Binding ProductStoreStatus}" />
                             <Grid x:Name="ProductsSearchHost" Grid.Column="1" Margin="18,0,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -712,19 +710,15 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Border Style="{StaticResource Card}"
-                            Padding="{local:Density Normal='22,18', Compact='16,12'}"
-                            Margin="{local:Density Normal='0,0,0,16', Compact='0,0,0,10'}">
+                    <Border Style="{StaticResource PageHeaderCard}">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="环境管理" Style="{StaticResource SectionTitle}" />
-                                <TextBlock Text="安装和管理 IIS、Nginx、MySQL、SQL Server、Tomcat 与 FRP 内网穿透。" Foreground="{DynamicResource MutedBrush}" FontSize="14" Margin="0,6,0,0" />
-                            </StackPanel>
-                            <TextBlock Grid.Column="1" Text="6 个组件" Foreground="{DynamicResource MutedBrush}" FontSize="14" VerticalAlignment="Center" Margin="18,0,0,0" />
+                            <local:PageHeading Icon="&#xE7F8;" Title="环境管理"
+                                               Subtitle="安装和管理 IIS、Nginx、MySQL、SQL Server、Tomcat 与 FRP 内网穿透。" />
+                            <TextBlock Grid.Column="1" Text="6 个组件" Foreground="{DynamicResource MutedBrush}" FontSize="13" VerticalAlignment="Center" Margin="18,0,0,0" />
                         </Grid>
                     </Border>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -763,17 +757,13 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                    <Border Style="{StaticResource Card}" Padding="20,14" Margin="0,0,0,10">
+                    <Border Style="{StaticResource PageHeaderCard}">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="面板设置" Style="{StaticResource SectionTitle}" FontSize="20" />
-                                <TextBlock Text="{Binding SettingsStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="12"
-                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
-                            </StackPanel>
+                            <local:PageHeading Icon="&#xE713;" Title="面板设置" Subtitle="{Binding SettingsStatus}" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
                                 <TextBlock Text="当前版本" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding VersionText}" Foreground="{DynamicResource TonalTextBrush}" FontSize="13"
@@ -802,13 +792,13 @@
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <StackPanel>
-                                        <TextBlock Text="常规设置" Style="{StaticResource SectionTitle}" FontSize="18" />
+                                        <TextBlock Text="常规设置" Style="{StaticResource CardTitle}" />
                                         <TextBlock Text="数据库工具与本地配置管理。" Foreground="{DynamicResource MutedBrush}"
                                                    FontSize="12" Margin="0,4,0,0" />
                                     </StackPanel>
 
                                     <StackPanel Grid.Row="1" Margin="0,16,0,0">
-                                        <TextBlock Text="数据库工具" Style="{StaticResource SectionTitle}" FontSize="17" />
+                                        <TextBlock Text="数据库工具" Style="{StaticResource CardTitle}" />
                                         <TextBlock Text="仅检查手动配置路径、软件目录、Windows 默认安装位置和桌面快捷方式；不会扫描整块磁盘。"
                                                    Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0" />
                                     </StackPanel>
@@ -825,7 +815,7 @@
 
                             <Border x:Name="AppearanceSettingsCard" Grid.Row="1" Style="{StaticResource Card}" Padding="20,16" Margin="0,10,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="外观主题" Style="{StaticResource SectionTitle}" FontSize="18" />
+                                    <TextBlock Text="外观主题" Style="{StaticResource CardTitle}" />
                                     <TextBlock Text="选择面板的显示主题，支持跟随系统、浅色与夜间模式。"
                                                Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,4,0,0"
                                                TextWrapping="Wrap" />
@@ -856,7 +846,7 @@
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <StackPanel>
-                                        <TextBlock Text="存储与目录" Style="{StaticResource SectionTitle}" FontSize="18" />
+                                        <TextBlock Text="存储与目录" Style="{StaticResource CardTitle}" />
                                         <TextBlock Text="统一管理运行环境、产品、缓存和诊断文件的位置。" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,4,0,0" />
                                     </StackPanel>
                                     <Border Grid.Row="1" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource CardLineBrush}"
@@ -900,7 +890,7 @@
                                         <RowDefinition Height="48" />
                                     </Grid.RowDefinitions>
                                     <StackPanel>
-                                        <TextBlock Text="软件更新" Style="{StaticResource SectionTitle}" FontSize="18" />
+                                        <TextBlock Text="软件更新" Style="{StaticResource CardTitle}" />
                                         <TextBlock Text="程序文件可安全更新，StoreData、Web 产品与运行环境保持不变。"
                                                    Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0"
                                                    TextTrimming="CharacterEllipsis" />
@@ -990,7 +980,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="开机自启动" Style="{StaticResource SectionTitle}" FontSize="17" />
+                                        <TextBlock Text="开机自启动" Style="{StaticResource CardTitle}" />
                                         <TextBlock Text="登录 Windows 后仅驻留托盘，单击托盘图标再打开面板"
                                                    Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0"
                                                    TextWrapping="Wrap" />
@@ -1018,16 +1008,13 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Border Style="{StaticResource Card}" Padding="18,14">
+                    <Border Style="{StaticResource PageHeaderCard}" Margin="0">
                         <Grid x:Name="SitesHeaderGrid">
                             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="320" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="已安装网站" Style="{StaticResource SectionTitle}" />
-                                <TextBlock Text="{Binding WebsiteSearchCountText}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
-                                           ToolTip="管理平台绑定、域名和 SSL，输入关键词快速定位软件。"
-                                           FontSize="13" Margin="0,6,0,0" />
-                            </StackPanel>
+                            <local:PageHeading Icon="&#xE7F4;" Title="已安装网站"
+                                               Subtitle="{Binding WebsiteSearchCountText}"
+                                               SubtitleToolTip="管理平台绑定、域名和 SSL，输入关键词快速定位软件。" />
                             <Button x:Name="BindPlatformButton" Grid.Column="2" Style="{StaticResource WebsitePrimaryActionButton}"
                                     Height="40" MinWidth="150" Margin="12,0,0,0" VerticalAlignment="Center"
                                     AutomationProperties.Name="手动绑定平台" Click="BindPlatformMenu_Click">
@@ -1065,7 +1052,7 @@
                             </Grid>
                         </Grid>
                     </Border>
-                    <StackPanel Grid.Row="1" Margin="0,10,0,0">
+                    <StackPanel Grid.Row="1" Margin="0,12,0,0">
                         <Grid>
                             <Grid.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
                                 <ResourceDictionary Source="Resources/PanelDialogControls.xaml" />
