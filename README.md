@@ -111,6 +111,29 @@ The original cloud routes are unchanged. Stop the Account API before importing
 bridge settings, then enable it again to apply the imported listener and signing
 configuration.
 
+## RustDesk remote assistance
+
+The 远程协助 page installs the RustDesk client on the machine as the
+`RustDesk` Windows service. It registers the client with your own hbbs/hbbr
+server and sets a permanent password, so you can reach every deployed school
+or company server by device ID. Install, server changes, password changes and
+start/stop each run one elevated PowerShell script (one UAC prompt). The script
+file is deleted right after it runs, and it is not transcribed, so the password
+never reaches a log.
+
+- The password MCPanel sets is DPAPI-protected in `StoreData\RustDesk\settings.json`.
+  The page shows and copies it, and 复制连接信息 copies the machine name, ID and
+  password for your deployment records.
+- For a roll-out, fill `RustDesk.IdServer`, `RustDesk.RelayServer`,
+  `RustDesk.ApiServer` and `RustDesk.Key` in `MCPanel.exe.config`. A machine
+  without its own saved settings shows these values, and 安装 applies them.
+  These keys are preserved across updates.
+- `RustDesk.PackageUrl` is empty by default, which resolves the latest stable
+  `rustdesk-x.y.z-x86_64.exe` from GitHub and checks its SHA-256 when GitHub
+  publishes one. Set a full http(s) URL to use an intranet mirror.
+- Uninstalling MCPanel leaves RustDesk installed. Uninstall it from the page first
+  if remote access should end.
+
 ## Environment download URLs
 
 The published application reads environment package URLs from `MCPanel.exe.config` beside the executable. Edit the matching `Environment.*` values before the next installation; no rebuild is needed.

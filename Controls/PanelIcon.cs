@@ -72,6 +72,7 @@ internal static class PanelIconCatalog
             ["\uE8B7"] = "M3,7 V4 H10 L13,7 H21 V20 H3 Z M3,9 H21", // Folder
             ["\uE7F8"] = "M6,6 H18 V18 H6 Z M9,9 H15 V15 H9 Z M9,3 V6 M15,3 V6 M9,18 V21 M15,18 V21 M3,9 H6 M3,15 H6 M18,9 H21 M18,15 H21", // Environment
             ["\uE8D4"] = "M5,3 V7 M11,3 V7 M3,7 H13 V11 A5,5 0 0 1 8,16 V20 H18 V16 M15,16 H21 M18,13 V16", // API connection
+            ["\uE8AF"] = "M3,4 H21 V16 H3 Z M8,20 H16 M12,16 V20 M8,10 H15 M12,7 L15,10 12,13", // Remote desktop
             ["\uE99A"] = "M5,7 H19 V20 H5 Z M9,11 H9.1 M15,11 H15.1 M9,16 H15 M12,3 V7 M10,3 H14 M2,11 V16 M22,11 V16", // AI
             ["\uE713"] = "M9,3 H15 L16,6 19,6 21,10 19,12 21,15 19,19 16,18 15,21 H9 L8,18 5,19 3,15 5,12 3,10 5,6 8,6 Z M16,12 A4,4 0 1 1 8,12 A4,4 0 1 1 16,12", // Settings
             ["\uE721"] = "M17,10 A7,7 0 1 1 3,10 A7,7 0 1 1 17,10 M15,15 L21,21", // Search

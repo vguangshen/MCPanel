@@ -138,6 +138,7 @@ public partial class MainWindow : Window
             _databaseToolCancellation?.Cancel();
             _databaseToolCancellation?.Dispose();
             AccountApiPageControl.Dispose();
+            RustDeskPageControl.Dispose();
             LogViewerPageControl.Dispose();
             _model.Dispose();
             _frpManager.Dispose();
@@ -508,6 +509,7 @@ public partial class MainWindow : Window
             "Products" => ProductsPage,
             "Environment" => EnvironmentPage,
             "AccountApi" => AccountApiPageControl,
+            "RustDesk" => RustDeskPageControl,
             "Logs" => LogViewerPageControl,
             "Settings" => SettingsPage,
             _ => HomePage
@@ -518,6 +520,7 @@ public partial class MainWindow : Window
         SetPageVisibility(ProductsPage, activePage == ProductsPage);
         SetPageVisibility(EnvironmentPage, activePage == EnvironmentPage);
         SetPageVisibility(AccountApiPageControl, activePage == AccountApiPageControl);
+        SetPageVisibility(RustDeskPageControl, activePage == RustDeskPageControl);
         SetPageVisibility(LogViewerPageControl, activePage == LogViewerPageControl);
         SetPageVisibility(SettingsPage, activePage == SettingsPage);
         SearchBox.Focusable = page == "Products";
@@ -539,6 +542,15 @@ public partial class MainWindow : Window
         else
         {
             AccountApiPageControl.Deactivate();
+        }
+
+        if (page == "RustDesk")
+        {
+            _ = RustDeskPageControl.ActivateAsync();
+        }
+        else
+        {
+            RustDeskPageControl.Deactivate();
         }
 
         if (page == "Logs")

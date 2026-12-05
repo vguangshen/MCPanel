@@ -38,6 +38,9 @@ public partial class MainWindow
         AccountApiPageControl.MinHeight = 0d;
         AccountApiPageControl.VerticalAlignment = VerticalAlignment.Stretch;
         AccountApiPageControl.HorizontalAlignment = HorizontalAlignment.Stretch;
+        RustDeskPageControl.MinHeight = 0d;
+        RustDeskPageControl.VerticalAlignment = VerticalAlignment.Stretch;
+        RustDeskPageControl.HorizontalAlignment = HorizontalAlignment.Stretch;
         LogViewerPageControl.MinHeight = 0d;
         LogViewerPageControl.VerticalAlignment = VerticalAlignment.Stretch;
         LogViewerPageControl.HorizontalAlignment = HorizontalAlignment.Stretch;

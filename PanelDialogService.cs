@@ -24,6 +24,12 @@ internal static class PanelDialogService
         return dialog.Result;
     }
 
+    public static void ShowWarning(Window? owner, string caption, string message) =>
+        Show(owner ?? FindOwner(), message, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
+
+    public static bool Confirm(Window? owner, string caption, string message) =>
+        Show(owner ?? FindOwner(), message, caption, MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
+
     public static Window? FindOwner()
     {
         return Application.Current?.Windows.OfType<Window>().FirstOrDefault(window => window.IsActive)
