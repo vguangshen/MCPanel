@@ -89,9 +89,9 @@ try {
     $window = [Windows.Automation.AutomationElement]::FromHandle($handle)
     $text = Get-Texts $window
     if ($UninstallRoot) {
-        if ($text -notmatch '完整卸载 MCPanel' -or $text -notmatch '确认并完整卸载' -or $text -notmatch '数据库、站点') { throw ('Complete uninstall controls are missing: ' + $text) }
+        if ($text -notmatch '完整卸载 MCGoPanel' -or $text -notmatch '确认并完整卸载' -or $text -notmatch '数据库、站点') { throw ('Complete uninstall controls are missing: ' + $text) }
     } elseif ($text -notmatch '准备你的部署工作台' -or $text -notmatch '创建桌面快捷方式' -or $text -notmatch 'VC\+\+ 2010' -or
-              $text -notmatch '网站部署' -or $text -notmatch '服务管理' -or $text -notmatch '开始安装|更新 MCPanel') {
+              $text -notmatch '网站部署' -or $text -notmatch '服务管理' -or $text -notmatch '开始安装|更新 MCGoPanel') {
         throw ('Branded MCPanel controls are missing: ' + $text)
     }
 
@@ -104,7 +104,7 @@ try {
         for ($attempt = 0; $attempt -lt 480; $attempt++) {
             Start-Sleep -Milliseconds 250
             $text = Get-Texts $window
-            if ($text -match 'MCPanel 已完整卸载') { $complete = $true; break }
+            if ($text -match 'MCGoPanel 已完整卸载') { $complete = $true; break }
             if ($text -match '重试完整卸载') { throw ('Interactive uninstall failed: ' + $text) }
         }
         if (!$complete) { throw 'Interactive uninstall did not show its completion state.' }
