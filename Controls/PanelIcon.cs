@@ -102,6 +102,7 @@ internal static class PanelIconCatalog
             ["\uE946"] = "M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M12,11 V17 M12,7 V7.1", // Info
             ["\uE73E"] = "M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M8,12.5 L11,15.5 16.5,9", // Completed
             ["\uE968"] = "M9,3 H15 V9 H9 Z M3,16 H9 V22 H3 Z M15,16 H21 V22 H15 Z M12,9 V12 M6,16 V12 H18 V16", // Network
+            ["\uE71A"] = "M5,5 H19 V19 H5 Z", // Stop
             ["\uE768"] = "M7,3 L21,12 7,21 Z", // Resume
             ["\uE769"] = "M5,4 H9 V20 H5 Z M15,4 H19 V20 H15 Z", // Pause
             ["\uE74D"] = "M3,6 H21 M9,6 V3 H15 V6 M5,6 L6,21 H18 L19,6 M10,10 V17 M14,10 V17" // Delete

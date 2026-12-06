@@ -739,15 +739,13 @@ public sealed class TomcatPortItem : ObservableObject
         {
             if (SetProperty(ref _isStartupPaused, value, nameof(IsStartupPaused)))
             {
-                OnPropertyChanged(nameof(StartupActionText));
+                OnPropertyChanged(nameof(StartupActionIcon));
                 OnPropertyChanged(nameof(StartupActionToolTip));
             }
         }
     }
-    public string StartupActionText => IsStartupPaused ? "恢复" : "暂停";
-    public string StartupActionToolTip => IsStartupPaused
-        ? $"下次启动共享 Tomcat 时恢复加载 {ProductId}"
-        : $"下次启动共享 Tomcat 时跳过 {ProductId}";
+    public string StartupActionIcon => IsStartupPaused ? "\uE768" : "\uE71A";
+    public string StartupActionToolTip => IsStartupPaused ? "下次启动时加载" : "下次启动时跳过";
 
     public void Apply(TomcatProductDeploymentInfo deployment)
     {

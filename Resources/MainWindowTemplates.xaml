@@ -1286,27 +1286,26 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="70" />
-                                                <ColumnDefinition Width="32" />
-                                                <ColumnDefinition Width="42" />
+                                                <ColumnDefinition Width="48" />
+                                                <ColumnDefinition Width="30" />
+                                                <ColumnDefinition Width="30" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding ProductId}" FontSize="13" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"
-                                                       Margin="0,0,8,0" TextTrimming="CharacterEllipsis"
-                                                       ToolTip="{Binding ProductId}" />
+                                                       Margin="0,0,4,0" TextWrapping="Wrap" />
                                             <TextBox Grid.Column="1" Text="{Binding PortText, UpdateSourceTrigger=PropertyChanged}"
-                                                     Height="32" Padding="8,4" VerticalContentAlignment="Center"
+                                                     Height="32" Padding="3,4" VerticalContentAlignment="Center"
                                                      HorizontalContentAlignment="Center" MaxLength="5"
                                                      ToolTip="产品独立端口（9000-10000）" />
-                                            <Button Grid.Column="2" Width="28" Height="28" MinWidth="0"
+                                            <Button Grid.Column="2" Width="26" Height="28" MinWidth="0"
                                                     Padding="0" Margin="4,0,0,0" VerticalAlignment="Center"
                                                     Style="{DynamicResource EnvironmentPrimaryButton}" FontSize="12"
                                                     Content="&#xE74E;" ToolTip="保存端口"
                                                     IsEnabled="{Binding CanSave}"
                                                     Click="TomcatPortSave_Click" />
-                                            <Button Grid.Column="3" Width="38" Height="28" MinWidth="0"
+                                            <Button Grid.Column="3" Width="26" Height="28" MinWidth="0"
                                                     Padding="0" Margin="4,0,0,0" VerticalAlignment="Center"
-                                                    Content="{Binding StartupActionText}" FontSize="11"
+                                                    Content="{Binding StartupActionIcon}" FontSize="14"
                                                     ToolTip="{Binding StartupActionToolTip}"
                                                     AutomationProperties.Name="{Binding StartupActionToolTip}"
                                                     IsEnabled="{Binding CanSave}"

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Windows;
@@ -15,6 +16,7 @@ public sealed partial class ReliabilityTests
     [DataTestMethod]
     [DataRow(560d)]
     [DataRow(760d)]
+    [DataRow(780d)]
     [DataRow(1280d)]
     public void TomcatBackContentCannotStretchEnvironmentCards(double width)
     {
@@ -32,7 +34,12 @@ public sealed partial class ReliabilityTests
                 var tomcatCard = cards.Single(card => ReferenceEquals(card.DataContext, tomcat));
                 for (var index = 0; index < 24; index++)
                 {
-                    var id = "card-layout-test-" + index;
+                    var id = index switch
+                    {
+                        22 => "PT1002",
+                        23 => "YT00129",
+                        _ => "card-layout-test-" + index
+                    };
                     tomcat.TomcatPorts.Add(new TomcatPortItem(new TomcatProductDeploymentInfo(
                         id, "Catalina" + (9000 + index), "Catalina", "webapps", "/" + id,
                         @"C:\MCPanel-layout-fixture", 9000 + index, "http://localhost/" + id)));
@@ -53,6 +60,10 @@ public sealed partial class ReliabilityTests
                     innerScroll.ScrollToBottom();
                     PumpEnvironmentCardUi(window);
                     Assert.AreEqual(innerScroll.ScrollableHeight, innerScroll.VerticalOffset, 1d);
+                    foreach (var port in tomcat.TomcatPorts.Skip(22))
+                    {
+                        AssertTomcatProductPortRow(tomcatCard, port);
+                    }
                     var lastEditor = FindVisualChildren<TextBox>(tomcatCard)
                         .Single(editor => ReferenceEquals(editor.DataContext, tomcat.TomcatPorts.Last()));
                     var point = lastEditor.TransformToAncestor(innerScroll).Transform(new Point());
@@ -136,6 +147,31 @@ public sealed partial class ReliabilityTests
             }
             finally { window.Close(); }
         });
+    }
+
+    private static void AssertTomcatProductPortRow(Border card, TomcatPortItem port)
+    {
+        var productCode = FindVisualChildren<TextBlock>(card).Single(text =>
+            ReferenceEquals(text.DataContext, port) && text.Text == port.ProductId);
+        var textWidth = new FormattedText(productCode.Text, CultureInfo.CurrentUICulture, productCode.FlowDirection,
+            new Typeface(productCode.FontFamily, productCode.FontStyle, productCode.FontWeight, productCode.FontStretch),
+            productCode.FontSize, productCode.Foreground, VisualTreeHelper.GetDpi(productCode).PixelsPerDip).Width;
+        Assert.IsTrue(productCode.ActualWidth + 1d >= textWidth,
+            $"Product code {port.ProductId} must fit without clipping or ellipsis.");
+
+        var startupButton = FindVisualChildren<Button>(card).Single(button =>
+            ReferenceEquals(button.DataContext, port) && Equals(button.Content, "\uE71A"));
+        Assert.AreEqual("下次启动时跳过", startupButton.ToolTip);
+        Assert.AreEqual("\uE71A", FindVisualChildren<PanelIcon>(startupButton).Single().Text);
+
+        port.IsStartupPaused = true;
+        card.UpdateLayout();
+        Assert.AreEqual("下次启动时加载", startupButton.ToolTip);
+        Assert.AreEqual("\uE768", startupButton.Content);
+        Assert.AreEqual("\uE768", FindVisualChildren<PanelIcon>(startupButton).Single().Text);
+
+        port.IsStartupPaused = false;
+        card.UpdateLayout();
     }
 
     private static ItemsControl ShowInstalledEnvironmentCards(MainWindow window, double width)
