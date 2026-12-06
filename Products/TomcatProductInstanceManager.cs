@@ -543,21 +543,13 @@ public sealed class TomcatProductInstanceManager
         var mainServerXml = Path.Combine(sourceConf, "server.xml");
         var document = XDocument.Load(mainServerXml, LoadOptions.PreserveWhitespace);
         var root = document.Root ?? throw new InvalidDataException("Tomcat server.xml 缺少 Server 根节点。");
-        var targetService = root.Elements("Service").FirstOrDefault(service =>
-            service.Elements("Connector").Any(connector =>
-                int.TryParse(connector.Attribute("port")?.Value, out var port) && port == info.Port) &&
-            service.Descendants("Context").Any(context =>
-                string.Equals(Path.GetFullPath(context.Attribute("docBase")?.Value ?? string.Empty),
-                    Path.GetFullPath(info.PhysicalPath), StringComparison.OrdinalIgnoreCase)));
+        var targetService = ProductDeploymentService.FindTomcatProductServiceForInstance(root, info);
         if (targetService is null)
         {
             throw new InvalidDataException($"主 server.xml 中未找到 {info.ProductId} 对应的 Service。");
         }
 
-        foreach (var service in root.Elements("Service").Where(service => !ReferenceEquals(service, targetService)).ToList())
-        {
-            service.Remove();
-        }
+        ProductDeploymentService.KeepOnlyTomcatProductService(root, targetService);
 
         root.SetAttributeValue("port", SelectShutdownPort(instanceRoot, info.Port));
         root.SetAttributeValue("shutdown", "SHUTDOWN");

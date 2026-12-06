@@ -119,7 +119,10 @@ public sealed partial class ProductDeploymentService
             .Where(port => port.HasValue)
             .Select(port => port!.Value);
         var port = SelectCanonicalTomcatRuntimePort(info.Port, configured?.Port, generatedPorts);
-        return port == info.Port ? info : WithTomcatPort(info, port);
+        return (port == info.Port ? info : WithTomcatPort(info, port)) with
+        {
+            IsStartupPaused = configured?.IsStartupPaused == true
+        };
     }
 
     internal static int SelectCanonicalTomcatRuntimePort(
@@ -198,15 +201,13 @@ public sealed partial class ProductDeploymentService
             var serverXml = Path.Combine(tomcatRoot, "conf", "server.xml");
             var document = XDocument.Load(serverXml, LoadOptions.PreserveWhitespace);
             var root = document.Root ?? throw new InvalidDataException("Tomcat server.xml 缺少 Server 根节点。");
-            var ownServices = root.Elements("Service")
-                .Where(service => service.Descendants("Context")
-                    .Any(context => ContextMatchesProduct(context, productId)))
-                .ToList();
+            var ownServices = FindTomcatProductServices(root, PathUtil.SafeProductName(current.ProductId)).ToList();
+            var startupPaused = ownServices.Any(service => service.IsPaused);
 
-            var configuredByAnotherService = root.Descendants("Connector")
-                .Where(connector => !ownServices.Any(service => connector.Ancestors("Service").Contains(service)))
-                .Any(connector => int.TryParse(connector.Attribute("port")?.Value,
-                    NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) && port == newPort);
+            var configuredByAnotherService = ReadTomcatServiceEntries(root)
+                .Where(entry => !ownServices.Any(service => ReferenceEquals(service.Node, entry.Node)))
+                .SelectMany(entry => ReadTomcatConnectorPorts(entry.Service))
+                .Contains(newPort);
             var reservedByAnotherProduct = LoadTomcatDeploymentInfos()
                 .Any(info => !string.Equals(info.ProductId, productId, StringComparison.OrdinalIgnoreCase) &&
                              info.Port == newPort);
@@ -217,7 +218,7 @@ public sealed partial class ProductDeploymentService
 
             foreach (var service in ownServices)
             {
-                service.Remove();
+                service.Node.Remove();
             }
 
             var safeProductId = PathUtil.SafeProductName(current.ProductId);
@@ -229,12 +230,13 @@ public sealed partial class ProductDeploymentService
                 HostAppBase = $"webapps{newPort}",
                 ContextPath = $"/{safeProductId}",
                 Port = newPort,
-                Url = $"http://localhost:{newPort}/{safeProductId}/"
+                Url = $"http://localhost:{newPort}/{safeProductId}/",
+                IsStartupPaused = startupPaused
             };
             Directory.CreateDirectory(Path.Combine(tomcatRoot, updated.HostAppBase));
-            root.Add(CreateTomcatProductService(root, updated));
+            AddTomcatProductService(root, updated);
 
-            await SaveTomcatServerXmlAsync(serverXml, document, cancellationToken);
+            SaveTomcatServerXml(serverXml, document, cancellationToken);
             var stateFile = GetTomcatStateFile(safeProductId);
             Directory.CreateDirectory(Path.GetDirectoryName(stateFile)!);
             cancellationToken.ThrowIfCancellationRequested();
@@ -315,7 +317,7 @@ public sealed partial class ProductDeploymentService
 
             if (existing is not null)
             {
-                existing.Service.Remove();
+                existing.Entry.Node.Remove();
             }
 
             var port = SelectTomcatProductPort(
@@ -334,10 +336,13 @@ public sealed partial class ProductDeploymentService
                 $"/{productId}",
                 docBase!,
                 port,
-                $"http://localhost:{port}/{productId}/");
+                $"http://localhost:{port}/{productId}/")
+            {
+                IsStartupPaused = existing?.Entry.IsPaused == true
+            };
             Directory.CreateDirectory(Path.Combine(tomcatRoot, appBase));
-            root.Add(CreateTomcatProductService(root, deployment));
-            await SaveTomcatServerXmlAsync(serverXml, document, cancellationToken);
+            AddTomcatProductService(root, deployment);
+            SaveTomcatServerXml(serverXml, document, cancellationToken);
             return deployment;
         }
         finally
@@ -361,13 +366,11 @@ public sealed partial class ProductDeploymentService
             var serverXml = Path.Combine(tomcatRoot, "conf", "server.xml");
             var document = XDocument.Load(serverXml, LoadOptions.PreserveWhitespace);
             var root = document.Root ?? throw new InvalidDataException("Tomcat server.xml 缺少 Server 根节点。");
-            var ownServices = root.Elements("Service")
-                .Where(service => service.Descendants("Context")
-                    .Any(context => ContextMatchesProduct(context, safeProductId)))
-                .ToList();
+            var ownServices = FindTomcatProductServices(root, safeProductId).ToList();
+            var startupPaused = ownServices.Any(service => service.IsPaused);
             foreach (var service in ownServices)
             {
-                service.Remove();
+                service.Node.Remove();
             }
 
             // Old or partially generated instance files may contain Connector
@@ -391,12 +394,13 @@ public sealed partial class ProductDeploymentService
                 HostAppBase = $"webapps{port}",
                 ContextPath = $"/{safeProductId}",
                 Port = port,
-                Url = $"http://localhost:{port}/{safeProductId}/"
+                Url = $"http://localhost:{port}/{safeProductId}/",
+                IsStartupPaused = startupPaused
             };
 
             Directory.CreateDirectory(Path.Combine(tomcatRoot, deployment.HostAppBase));
-            root.Add(CreateTomcatProductService(root, deployment));
-            await SaveTomcatServerXmlAsync(serverXml, document, cancellationToken);
+            AddTomcatProductService(root, deployment);
+            SaveTomcatServerXml(serverXml, document, cancellationToken);
             var stateFile = GetTomcatStateFile(safeProductId);
             Directory.CreateDirectory(Path.GetDirectoryName(stateFile)!);
             cancellationToken.ThrowIfCancellationRequested();
@@ -488,8 +492,8 @@ public sealed partial class ProductDeploymentService
                 return;
             }
 
-            existing.Service.Remove();
-            await SaveTomcatServerXmlAsync(serverXml, document, cancellationToken);
+            existing.Entry.Node.Remove();
+            SaveTomcatServerXml(serverXml, document, cancellationToken);
         }
         finally
         {
@@ -517,7 +521,7 @@ public sealed partial class ProductDeploymentService
         }
     }
 
-    private static TomcatProductDeploymentInfo? ReadTomcatProductService(string tomcatRoot, string productId)
+    internal static TomcatProductDeploymentInfo? ReadTomcatProductService(string tomcatRoot, string productId)
     {
         try
         {
@@ -549,7 +553,10 @@ public sealed partial class ProductDeploymentService
                 contextPath,
                 docBase!,
                 match.Port,
-                $"http://localhost:{match.Port}{contextPath}/");
+                $"http://localhost:{match.Port}{contextPath}/")
+            {
+                IsStartupPaused = match.Entry.IsPaused
+            };
         }
         catch
         {
@@ -559,16 +566,9 @@ public sealed partial class ProductDeploymentService
 
     private static TomcatServiceMatch? FindTomcatProductService(XElement server, string productId)
     {
-        foreach (var service in server.Elements("Service"))
+        foreach (var entry in FindTomcatProductServices(server, productId))
         {
-            var context = service.Descendants("Context")
-                .FirstOrDefault(element => ContextMatchesProduct(element, productId));
-            if (context is null)
-            {
-                continue;
-            }
-
-            var connector = service.Elements("Connector")
+            var connector = entry.Service.Elements("Connector")
                 .FirstOrDefault(element =>
                     int.TryParse(element.Attribute("port")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _) &&
                     !string.Equals(element.Attribute("protocol")?.Value, "AJP/1.3", StringComparison.OrdinalIgnoreCase));
@@ -579,7 +579,7 @@ public sealed partial class ProductDeploymentService
                     out var port) &&
                 IsValidObservedTomcatProductPort(port))
             {
-                return new TomcatServiceMatch(service, port);
+                return new TomcatServiceMatch(entry, port);
             }
         }
 
@@ -617,9 +617,8 @@ public sealed partial class ProductDeploymentService
         int? preferredPort,
         bool allowActivePreferredPort)
     {
-        var configuredPorts = server.Descendants("Connector")
-            .Select(element => int.TryParse(element.Attribute("port")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) ? port : -1)
-            .Where(port => port > 0)
+        var configuredPorts = ReadTomcatServiceEntries(server)
+            .SelectMany(entry => ReadTomcatConnectorPorts(entry.Service))
             .ToHashSet();
         var stateDirectory = Path.GetDirectoryName(GetTomcatStateFile(productId));
         if (!string.IsNullOrWhiteSpace(stateDirectory) && Directory.Exists(stateDirectory))
@@ -682,33 +681,33 @@ public sealed partial class ProductDeploymentService
     internal static bool IsValidObservedTomcatProductPort(int port) =>
         IsValidObservedRuntimePort(port) && port != 8080;
 
-    private static async Task SaveTomcatServerXmlAsync(string serverXml, XDocument document, CancellationToken cancellationToken)
+    private static void SaveTomcatServerXml(string serverXml, XDocument document, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var backup = $"{serverXml}.mcpanel.bak";
         if (!File.Exists(backup))
         {
             File.Copy(serverXml, backup);
         }
 
-        var temporary = $"{serverXml}.tmp";
         var settings = new System.Xml.XmlWriterSettings
         {
-            Async = true,
             Encoding = new UTF8Encoding(false),
             Indent = true,
             IndentChars = "  ",
             NewLineChars = Environment.NewLine,
             NewLineHandling = System.Xml.NewLineHandling.Replace
         };
-        using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 4096, true))
+        using var stream = new MemoryStream();
         using (var writer = System.Xml.XmlWriter.Create(stream, settings))
         {
             document.Save(writer);
-            await writer.FlushAsync();
         }
 
-        XDocument.Load(temporary);
-        FileCompat.Move(temporary, serverXml, overwrite: true);
+        // A named Mutex must be released by its owning thread. Keep the write
+        // synchronous and replace the complete file before allowing another writer.
+        cancellationToken.ThrowIfCancellationRequested();
+        AtomicFile.WriteAllBytes(serverXml, stream.ToArray());
     }
 
     private static string? FindTomcatRoot()
@@ -736,7 +735,10 @@ public sealed partial class ProductDeploymentService
     private static string GetTomcatStateFile(string safeName) =>
         Path.Combine(ComponentPaths.ProductStateRoot, $"{safeName}.tomcat.json");
 
-    private sealed record TomcatServiceMatch(XElement Service, int Port);
+    private sealed record TomcatServiceMatch(TomcatServiceEntry Entry, int Port)
+    {
+        public XElement Service => Entry.Service;
+    }
 
     private static void EnterTomcatConfigurationMutex()
     {

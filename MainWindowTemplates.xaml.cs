@@ -92,6 +92,9 @@ public partial class MainWindowTemplates : ResourceDictionary
     private void TomcatPortSave_Click(object sender, RoutedEventArgs e) =>
         GetOwner(sender)?.TomcatPortSave_Click(sender, e);
 
+    private void TomcatProductStartup_Click(object sender, RoutedEventArgs e) =>
+        GetOwner(sender)?.TomcatProductStartup_Click(sender, e);
+
     private void DatabaseToolPath_Click(object sender, MouseButtonEventArgs e) =>
         GetOwner(sender)?.DatabaseToolPath_Click(sender, e);
 

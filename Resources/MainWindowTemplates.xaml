@@ -1286,16 +1286,14 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="82" />
+                                                <ColumnDefinition Width="70" />
                                                 <ColumnDefinition Width="32" />
+                                                <ColumnDefinition Width="42" />
                                             </Grid.ColumnDefinitions>
-                                            <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
-                                                <TextBlock Text="{Binding ProductId}" FontSize="13" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextBrush}" />
-                                                <TextBlock Text="{Binding ContextPath, StringFormat=上下文：{0}}"
-                                                           FontSize="10" Foreground="{DynamicResource MutedBrush}"
-                                                           Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
+                                            <TextBlock Text="{Binding ProductId}" FontSize="13" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"
+                                                       Margin="0,0,8,0" TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding ProductId}" />
                                             <TextBox Grid.Column="1" Text="{Binding PortText, UpdateSourceTrigger=PropertyChanged}"
                                                      Height="32" Padding="8,4" VerticalContentAlignment="Center"
                                                      HorizontalContentAlignment="Center" MaxLength="5"
@@ -1306,6 +1304,14 @@
                                                     Content="&#xE74E;" ToolTip="保存端口"
                                                     IsEnabled="{Binding CanSave}"
                                                     Click="TomcatPortSave_Click" />
+                                            <Button Grid.Column="3" Width="38" Height="28" MinWidth="0"
+                                                    Padding="0" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                    Content="{Binding StartupActionText}" FontSize="11"
+                                                    ToolTip="{Binding StartupActionToolTip}"
+                                                    AutomationProperties.Name="{Binding StartupActionToolTip}"
+                                                    IsEnabled="{Binding CanSave}"
+                                                    Style="{DynamicResource TomcatProductStartupButton}"
+                                                    Click="TomcatProductStartup_Click" />
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
@@ -1315,7 +1321,7 @@
 
                     <TextBlock Grid.Row="2" Text="{Binding TomcatPortNotice}" FontSize="11"
                                Foreground="{DynamicResource MemoryBrush}"
-                               TextTrimming="CharacterEllipsis" />
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding TomcatPortNotice}" />
                 </Grid>
                 </local:CardFacePanel>
             </Border>

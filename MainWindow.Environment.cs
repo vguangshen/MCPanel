@@ -508,6 +508,44 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
         }
     }
 
+    internal async void TomcatProductStartup_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: TomcatPortItem portItem } button || portItem.IsBusy ||
+            FindAncestorBorder(button, "EnvironmentCard")?.DataContext is not EnvironmentItem environmentItem)
+        {
+            return;
+        }
+
+        using var operation = TryBeginComponentOperation(environmentItem.Kind);
+        if (operation is null) return;
+        portItem.IsBusy = true;
+        try
+        {
+            var paused = await ProductDeploymentService.SetTomcatProductStartupPausedAsync(
+                portItem.ProductId, !portItem.IsStartupPaused);
+            portItem.IsStartupPaused = paused;
+            // The user can flip the card while the setting is being saved.
+            var visibleItem = environmentItem.TomcatPorts.FirstOrDefault(
+                item => string.Equals(item.ProductId, portItem.ProductId, StringComparison.OrdinalIgnoreCase));
+            if (visibleItem is not null)
+            {
+                visibleItem.IsStartupPaused = paused;
+            }
+            environmentItem.TomcatPortNotice = paused
+                ? $"下次启动 Tomcat 时跳过 {portItem.ProductId}。"
+                : $"下次启动 Tomcat 时加载 {portItem.ProductId}。";
+        }
+        catch (Exception ex)
+        {
+            environmentItem.TomcatPortNotice = "启动设置保存失败";
+            MessageBox.Show(ex.Message, "Tomcat 产品启动设置", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            portItem.IsBusy = false;
+        }
+    }
+
     internal void CredentialCopy_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button || button.Tag is not string value)

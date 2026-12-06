@@ -359,7 +359,7 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
     public string TomcatPortNotice { get => _tomcatPortNotice; set => SetProperty(ref _tomcatPortNotice, value); }
     public string TomcatPortSubtitle => TomcatPorts.Count == 0
         ? "当前没有已部署的 Tomcat 产品"
-        : $"{TomcatPorts.Count} 个产品 · 修改前请先停止对应应用";
+        : $"{TomcatPorts.Count} 个产品 · 改端口前请先停止应用";
 
     public void RefreshTomcatPorts()
     {
@@ -703,6 +703,7 @@ public sealed class TomcatPortItem : ObservableObject
     private string _contextPath;
     private string _url;
     private bool _isBusy;
+    private bool _isStartupPaused;
 
     public TomcatPortItem(TomcatProductDeploymentInfo deployment)
     {
@@ -711,6 +712,7 @@ public sealed class TomcatPortItem : ObservableObject
         _portText = deployment.Port.ToString(CultureInfo.InvariantCulture);
         _contextPath = deployment.ContextPath;
         _url = deployment.Url;
+        _isStartupPaused = deployment.IsStartupPaused;
     }
 
     public string ProductId { get; }
@@ -730,6 +732,22 @@ public sealed class TomcatPortItem : ObservableObject
         }
     }
     public bool CanSave => !IsBusy;
+    public bool IsStartupPaused
+    {
+        get => _isStartupPaused;
+        internal set
+        {
+            if (SetProperty(ref _isStartupPaused, value, nameof(IsStartupPaused)))
+            {
+                OnPropertyChanged(nameof(StartupActionText));
+                OnPropertyChanged(nameof(StartupActionToolTip));
+            }
+        }
+    }
+    public string StartupActionText => IsStartupPaused ? "恢复" : "暂停";
+    public string StartupActionToolTip => IsStartupPaused
+        ? $"下次启动共享 Tomcat 时恢复加载 {ProductId}"
+        : $"下次启动共享 Tomcat 时跳过 {ProductId}";
 
     public void Apply(TomcatProductDeploymentInfo deployment)
     {
@@ -737,6 +755,7 @@ public sealed class TomcatPortItem : ObservableObject
         PortText = deployment.Port.ToString(CultureInfo.InvariantCulture);
         ContextPath = deployment.ContextPath;
         Url = deployment.Url;
+        IsStartupPaused = deployment.IsStartupPaused;
     }
 }
 

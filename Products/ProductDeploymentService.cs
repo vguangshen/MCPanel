@@ -12,7 +12,11 @@ namespace MCPanel;
 public sealed record ProductDeploymentResult(string Message, string DeployPath);
 public sealed record ProductUninstallProgress(double Percent, string Status);
 public sealed record IisProductDeploymentInfo(string ProductId, string SiteName, string ApplicationPath, string ApplicationPool, string PhysicalPath, int Port, string Url);
-public sealed record TomcatProductDeploymentInfo(string ProductId, string ServiceName, string EngineName, string HostAppBase, string ContextPath, string PhysicalPath, int Port, string Url);
+public sealed record TomcatProductDeploymentInfo(string ProductId, string ServiceName, string EngineName, string HostAppBase, string ContextPath, string PhysicalPath, int Port, string Url)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsStartupPaused { get; init; }
+}
 
 public sealed partial class ProductDeploymentService
 {
