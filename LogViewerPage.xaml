@@ -154,22 +154,17 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Border Style="{DynamicResource Card}" Padding="20,16" Margin="0,0,0,12">
+        <Border Style="{DynamicResource PageHeaderCard}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <StackPanel>
-                    <TextBlock Text="组件日志" FontSize="22" FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextBrush}" />
-                    <TextBlock Text="选择模块即可查看它最新的日志：自动打开最近写入的文件并显示末尾内容。" TextWrapping="Wrap"
-                               FontSize="13" Margin="0,6,0,0"
-                               Foreground="{DynamicResource MutedBrush}" />
-                </StackPanel>
-
-                <ListBox x:Name="ModuleList" Grid.Row="1" Margin="0,14,0,0"
+                <!-- No page title: the top navigation names the page. Picking a
+                     module opens its most recently written log and shows its tail. -->
+                <ListBox x:Name="ModuleList" Grid.Row="1" Margin="0"
+                         ToolTip="选择模块即可查看它最新的日志：自动打开最近写入的文件并显示末尾内容。"
                          Background="Transparent" BorderThickness="0" Padding="0"
                          ItemContainerStyle="{StaticResource ModuleChip}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"

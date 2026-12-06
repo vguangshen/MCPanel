@@ -26,6 +26,11 @@ public partial class App : Application
     internal bool IsExiting => _isExiting;
     internal bool HasTrayIcon => _trayIcon is not null;
 
+    /// <summary>Status-bar update flow; outlives MainWindow so tray-mode downloads survive.</summary>
+    internal ApplicationUpdateCoordinator Updates =>
+        _updates ??= new ApplicationUpdateCoordinator(new ApplicationUpdateService(), ExitApplication);
+    private ApplicationUpdateCoordinator? _updates;
+
     public App()
     {
         DispatcherUnhandledException += (_, args) =>
@@ -242,6 +247,11 @@ public partial class App : Application
             // the Account API page's enable switch decides whether the API is
             // started inside that process.
             _ = EnsureAccountApiAtStartup();
+
+            // Every primary launch (normal or --tray) silently checks for a
+            // newer release and downloads it in the background; the status
+            // bar then offers a one-click apply.
+            _ = StartSilentUpdateCheckAsync();
         }
         catch (Exception ex)
         {
@@ -290,6 +300,7 @@ public partial class App : Application
         }
 
         AccountApiManagerService.StopEmbeddedRuntime();
+        _updates?.Dispose();
 
         base.OnExit(e);
     }
@@ -334,6 +345,26 @@ public partial class App : Application
                     MessageBoxImage.Error);
             });
         _ = RepairWebPermissionsAfterUpgradeAsync();
+    }
+
+    private async Task StartSilentUpdateCheckAsync()
+    {
+        new ApplicationUpdateService().CleanupStaleUpdaterFiles();
+        // An updater that is still replacing files must finish first.
+        if (UpdaterProgress.DescribeRunningUpdate(ComponentPaths.ApplicationRoot) is not null)
+            return;
+        try
+        {
+            // Let the first window and startup services settle before the
+            // network check competes with them.
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            if (_isExiting || Dispatcher.HasShutdownStarted) return;
+            await Updates.CheckAsync(userInitiated: false);
+        }
+        catch (Exception error)
+        {
+            SuppressedErrorLog.Record("软件更新", error, "启动时静默检查");
+        }
     }
 
     private async Task RepairWebPermissionsAfterUpgradeAsync()

@@ -137,6 +137,10 @@
     <DataTemplate x:Key="CustomWebsiteCardTemplate">
         <Border Style="{DynamicResource Card}" Padding="18,15" Margin="0,0,0,10" MinHeight="122">
             <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="54" />
                     <ColumnDefinition Width="1.65*" />
@@ -148,10 +152,8 @@
                                Foreground="{DynamicResource TonalTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <StackPanel Grid.Column="1" Margin="0,0,18,0">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" FontSize="17" FontWeight="SemiBold"
-                                   MaxWidth="310" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
+                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" Foreground="{DynamicResource TextBrush}" FontSize="17" FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{Binding PhysicalPath}" ToolTip="{Binding PhysicalPath}" Foreground="{DynamicResource MutedBrush}"
                                FontSize="11" Margin="0,10,0,0" TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{Binding Url}" ToolTip="{Binding Url}" Foreground="{DynamicResource TonalTextBrush}"
@@ -162,7 +164,25 @@
                     <TextBlock Text="{Binding SecuritySummary}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,9,0,0" />
                     <TextBlock Text="{Binding PoolSummary}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,9,0,0" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <WrapPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <!-- Wide windows keep the actions on the right; compact windows move
+                     them under the details so the name and summary keep their width. -->
+                <WrapPanel>
+                    <WrapPanel.Style>
+                        <Style TargetType="WrapPanel">
+                            <Setter Property="Grid.Column" Value="3" />
+                            <Setter Property="VerticalAlignment" Value="Center" />
+                            <Setter Property="HorizontalAlignment" Value="Right" />
+                            <Style.Triggers>
+                                <Trigger Property="local:ResponsiveDensity.IsCompact" Value="True">
+                                    <Setter Property="Grid.Row" Value="1" />
+                                    <Setter Property="Grid.Column" Value="1" />
+                                    <Setter Property="Grid.ColumnSpan" Value="3" />
+                                    <Setter Property="HorizontalAlignment" Value="Left" />
+                                    <Setter Property="Margin" Value="0,12,0,0" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </WrapPanel.Style>
                     <Button Content="访问" Style="{DynamicResource WebsitePrimaryActionButton}" Margin="0,0,7,0" Click="CustomWebsiteBrowse_Click" />
                     <Button Content="目录" Style="{DynamicResource WebsiteActionButton}" Margin="0,0,7,0" Click="CustomWebsiteOpenRoot_Click" />
                     <Button Content="编辑" Style="{DynamicResource WebsiteActionButton}" Margin="0,0,7,0" Click="CustomWebsiteEdit_Click" />
@@ -407,17 +427,21 @@
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
+                    <!-- Title above the actions: the button row gets the panel's full
+                         width and wraps onto a second line in narrow windows instead
+                         of running past the card edge. -->
                     <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel>
                             <TextBlock Text="网站管理" Foreground="{DynamicResource TextBrush}" FontSize="13" FontWeight="SemiBold" />
                             <TextBlock Text="打开、维护部署绑定，或从面板中移除该产品。"
-                                       Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,18,0" />
+                                       Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0"
+                                       TextWrapping="Wrap" />
                         </StackPanel>
-                        <WrapPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" ItemHeight="34">
+                        <WrapPanel Grid.Row="1" Margin="0,10,0,0" HorizontalAlignment="Left" ItemHeight="42">
                             <Button Content="单独启动" Style="{DynamicResource WebsitePrimaryActionButton}" Margin="0,0,8,0"
                                     VerticalAlignment="Center"
                                     Tag="Start" Click="InstalledProductTomcatAction_Click"
@@ -608,9 +632,9 @@
                                    VerticalAlignment="Center" />
                     </Grid>
                 </Border>
-                <WrapPanel Grid.Row="2" Margin="0,8,0,0">
+                <UniformGrid Grid.Row="2" Columns="4" Margin="0,8,0,0">
                     <Button Content="安装"
-                            Width="58"
+                            MinWidth="0"
                             Height="28"
                             FontSize="11"
                             Padding="8,0"
@@ -620,7 +644,7 @@
                             Tag="{Binding InstallActionTag}"
                             IsEnabled="{Binding CanInstall}" />
                     <Button Content="卸载"
-                            Width="58"
+                            MinWidth="0"
                             Height="28"
                             FontSize="11"
                             Padding="8,0"
@@ -630,7 +654,7 @@
                             Tag="{Binding UninstallActionTag}"
                             IsEnabled="{Binding CanUninstall}" />
                     <Button Content="连接"
-                            Width="58"
+                            MinWidth="0"
                             Height="28"
                             FontSize="11"
                             Padding="8,0"
@@ -640,36 +664,77 @@
                             Tag="{Binding ConnectActionTag}"
                             IsEnabled="{Binding CanConnect}" />
                     <Button Content="配置路径"
-                            Width="76"
+                            MinWidth="0"
                             Height="28"
                             FontSize="11"
-                            Padding="8,0"
+                            Padding="4,0"
                             Style="{DynamicResource RoundedRectTonalButton}"
                             Click="DatabaseToolAction_Click"
                             Tag="{Binding ConfigureActionTag}"
                             IsEnabled="{Binding CanConfigure}" />
-                </WrapPanel>
+                </UniformGrid>
             </Grid>
         </Border>
     </DataTemplate>
 
     <!-- Dashboard and progress-list templates -->
+    <!-- Thin rounded usage bar for a disk; the fill turns amber at 85 % and red at 95 %. -->
+    <Style x:Key="DriveUsageBar" TargetType="ProgressBar">
+        <Setter Property="Height" Value="6" />
+        <Setter Property="Minimum" Value="0" />
+        <Setter Property="Maximum" Value="100" />
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
+        <Setter Property="Background" Value="{DynamicResource DisabledBrush}" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="3" />
+                        <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="3" HorizontalAlignment="Left" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- One row per disk: label, usage bar and percentage, then used / total
+         and free space. Rows stretch to the column width. -->
     <DataTemplate x:Key="DriveStatTemplate">
-            <Grid Width="152" Height="48" Margin="0,0,6,0" HorizontalAlignment="Center">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="50" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid Width="48" Height="48" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <local:CircularProgress Value="{Binding PercentUsed}" ProgressBrush="{DynamicResource PrimaryBrush}" TrackBrush="{DynamicResource DisabledBrush}" Width="48" Height="48" StrokeThickness="5" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding PercentUsed, StringFormat={}{0:N0}%}" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" />
-                </Grid>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" FontSize="14" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding SizeText}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-            </Grid>
-        </DataTemplate>
+        <Grid Margin="{local:Density Normal='0,0,12,10', Compact='0,0,12,7'}" ToolTip="{Binding SizeText}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="34" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Grid.RowSpan="2" Text="{Binding Label}" Foreground="{DynamicResource TextBrush}"
+                       FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <ProgressBar x:Name="DriveBar" Grid.Column="1" Style="{StaticResource DriveUsageBar}" Value="{Binding PercentUsed, Mode=OneWay}"
+                         VerticalAlignment="Center" AutomationProperties.Name="{Binding Label, StringFormat={}{0} 磁盘使用率}" />
+            <TextBlock x:Name="DrivePercent" Grid.Column="2" Text="{Binding PercentUsed, StringFormat={}{0:N0}%}" MinWidth="40" TextAlignment="Right"
+                       Foreground="{DynamicResource TextBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
+            <DockPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,3,0,0" LastChildFill="True">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding FreeText, StringFormat=可用 {0}}" Foreground="{DynamicResource MutedBrush}"
+                           FontSize="11" Margin="8,0,0,0" TextWrapping="NoWrap" />
+                <TextBlock Text="{Binding SizeText}" Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding UsageLevel}" Value="High">
+                <Setter TargetName="DriveBar" Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                <Setter TargetName="DrivePercent" Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding UsageLevel}" Value="Critical">
+                <Setter TargetName="DriveBar" Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                <Setter TargetName="DrivePercent" Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
 
     <DataTemplate x:Key="ServiceStatusTemplate">
         <Border CornerRadius="8" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="1"
@@ -946,7 +1011,7 @@
     <DataTemplate x:Key="EnvironmentCardTemplate">
             <Border x:Name="EnvironmentCard" Style="{DynamicResource Card}"
                     Margin="{local:Density Normal='0,0,16,16', Compact='0,0,10,10'}"
-                    Padding="{local:Density Normal='18,16', Compact='14,12'}" RenderTransformOrigin="0.5,0.5">
+                    Padding="{local:Density Normal='18,16', Compact='12,12'}" RenderTransformOrigin="0.5,0.5">
                 <Border.RenderTransform>
                     <ScaleTransform ScaleX="1" />
                 </Border.RenderTransform>
@@ -963,14 +1028,17 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding Title}" FontSize="{local:Density Normal='18', Compact='16'}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                <Button Width="26" Height="26" MinWidth="0" Padding="0" Margin="7,0,0,0"
+                            <!-- A left-aligned DockPanel keeps the folder button right after
+                                 the title but gives the title a finite width, so a long
+                                 title trims instead of pushing the button out of the card. -->
+                            <DockPanel HorizontalAlignment="Left" LastChildFill="True">
+                                <Button DockPanel.Dock="Right" Width="26" Height="26" MinWidth="0" Padding="0" Margin="7,0,0,0"
                                         Style="{DynamicResource PathIconButton}"
                                         Content="&#xE8B7;" ToolTip="打开安装目录"
                                         Visibility="{Binding InstallDirectoryVisibility}"
                                         Click="EnvironmentOpenDirectory_Click" />
-                            </StackPanel>
+                                <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" FontSize="{local:Density Normal='18', Compact='16'}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </DockPanel>
                             <TextBlock Text="{Binding OptionLabel}" ToolTip="{Binding OptionLabel}" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Height="28" VerticalAlignment="Top" Margin="12,0,0,0">
@@ -1007,6 +1075,34 @@
                             <TextBlock Grid.Column="3" Text="{Binding DownloadSpeedText}" Visibility="{Binding DownloadSpeedVisibility}" FontSize="12" Foreground="{DynamicResource PrimaryBrush}" Margin="8,0,0,0" />
                         </Grid>
                         <ProgressBar Style="{DynamicResource MetricProgress}" Value="{Binding Progress, Mode=OneWay}" Maximum="100" IsIndeterminate="{Binding IsProgressIndeterminate}" />
+                        <!-- Result of the last install / uninstall: shown here instead of a pop-up. -->
+                        <Border x:Name="EnvironmentResultLine" Margin="0,10,0,0" Padding="10,7,4,7" CornerRadius="8"
+                                Visibility="{Binding ResultVisibility}"
+                                Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="1">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <local:PanelIcon Text="{Binding ResultIcon}" Foreground="{Binding ResultBrush}" FontSize="15"
+                                                 VerticalAlignment="Top" Margin="0,1,8,0" />
+                                <TextBlock Grid.Column="1" Text="{Binding ResultText}" ToolTip="{Binding ResultText}"
+                                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="34"
+                                           FontSize="12" LineHeight="17" LineStackingStrategy="BlockLineHeight"
+                                           Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                <Button Grid.Column="2" Content="查看日志" Style="{DynamicResource FooterLinkButton}" FontSize="12"
+                                        Margin="10,0,2,0" VerticalAlignment="Top"
+                                        Visibility="{Binding ResultLogVisibility}"
+                                        AutomationProperties.Name="查看日志"
+                                        Click="EnvironmentResultLog_Click" />
+                                <Button Grid.Column="3" Content="&#xE8BB;" Style="{DynamicResource PathIconButton}"
+                                        Width="20" Height="20" FontSize="11" Margin="6,-1,0,0" VerticalAlignment="Top"
+                                        ToolTip="关闭" AutomationProperties.Name="关闭结果提示"
+                                        Click="EnvironmentResultDismiss_Click" />
+                            </Grid>
+                        </Border>
                     </StackPanel>
                     <WrapPanel Grid.Row="2" HorizontalAlignment="Left">
                             <Button Content="{Binding ActionText}" Style="{DynamicResource EnvironmentCardPrimaryButton}" HorizontalAlignment="Left" Click="EnvironmentInstall_Click" IsEnabled="{Binding CanInstall}" Visibility="{Binding InstallButtonVisibility}" />
@@ -1090,7 +1186,7 @@
                     <ItemsControl ItemsSource="{Binding CredentialFields}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <UniformGrid Columns="2" />
+                                <UniformGrid Columns="{Binding DataContext.EnvironmentCredentialColumnCount, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=2}" />
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>

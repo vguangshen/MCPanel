@@ -31,16 +31,23 @@ public sealed partial class ReliabilityTests
                     window.UpdateLayout();
                     window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                     window.UpdateLayout();
+                    // The navigation is in the header, so pages get the full width
+                    // (minus 32 DIP margins): 600 -> 568, 760 -> 728, 1280 -> 1232.
                     var expectedColumns = width == 600d ? 1 : width == 760d ? 2 : 3;
-                    Assert.AreEqual(expectedColumns, model.EnvironmentColumnCount);
+                    Assert.AreEqual(width == 600d ? 2 : expectedColumns, model.EnvironmentColumnCount);
                     Assert.AreEqual(expectedColumns, model.HomeServiceColumnCount);
                     Assert.IsTrue(model.VisibleProductRows.All(row =>
                         expectedColumns >= 2 || row.SecondColumnWidth.Value == 0d));
 
+                    // Page toolbars have no title to wrap under, so the search
+                    // boxes stay on one row and keep a usable width at every size.
                     var siteSearch = (FrameworkElement)window.FindName("WebsiteSearchHost");
-                    Assert.AreEqual(width < 1000d ? 1 : 0, Grid.GetRow(siteSearch));
+                    Assert.AreEqual(0, Grid.GetRow(siteSearch));
                     var productSearch = (FrameworkElement)window.FindName("ProductsSearchHost");
-                    Assert.AreEqual(width < 950d ? 1 : 0, Grid.GetRow(productSearch));
+                    Assert.AreEqual(0, Grid.GetRow(productSearch));
+                    var storeStatus = (FrameworkElement)window.FindName("ProductStoreStatusText");
+                    Assert.AreEqual(width < 1000d ? Visibility.Collapsed : Visibility.Visible, storeStatus.Visibility,
+                        "窄窗口的产品工具栏应隐藏状态文字，为搜索框留出空间。");
 
                     logs.Visibility = Visibility.Visible;
                     window.UpdateLayout();
@@ -77,7 +84,7 @@ public sealed partial class ReliabilityTests
                 Assert.IsNotNull(settingsScrollBarStyle!.BasedOn,
                     "面板设置外层滚动条必须基于软件自带滚动条样式。");
                 var appearance = (Border)window.FindName("AppearanceSettingsCard");
-                var updater = (Border)window.FindName("SoftwareUpdateCard");
+                double? wideGeneralHeight = null, wideStartupHeight = null;
                 var startup = (Border)window.FindName("StartupSettingsCard");
                 double? wideHeight = null;
                 foreach (var width in new[] { 1440d, 1024d, 1280d, 1024d, 1440d })
@@ -107,16 +114,30 @@ public sealed partial class ReliabilityTests
                         .Transform(new Point(0d, bottomCard.ActualHeight));
                     Assert.IsTrue(bottom.Y <= scroll.ActualHeight + 1d,
                         "日志卡片底部必须可以通过纵向滚动到达。");
-                    Assert.IsTrue(Grid.GetRow((Grid)updater.Parent) >= 0 && Grid.GetRow((Grid)updater.Parent) <= 1);
-                    Assert.IsTrue(Grid.GetColumn((Grid)updater.Parent) >= 0 && Grid.GetColumn((Grid)updater.Parent) <= 1);
-                    Assert.AreEqual(228d, updater.MinHeight, 0.1d,
-                        "更新卡片不得累积上次布局的实际高度。");
+                    var general = (Border)window.FindName("GeneralSettingsCard");
+                    if (narrow)
+                    {
+                        Assert.IsTrue(double.IsNaN(general.Height) && double.IsNaN(startup.Height),
+                            "设置卡片高度由网格决定，不能写死。");
+                    }
                     if (width == 1440d)
                     {
                         if (wideHeight.HasValue)
+                        {
                             Assert.AreEqual(wideHeight.Value, appearance.ActualHeight, 1d,
                                 "反复缩放后应恢复原来的卡片高度。");
+                            Assert.AreEqual(wideGeneralHeight!.Value, general.ActualHeight, 1d,
+                                "反复缩放后常规设置卡片高度不能累积增长。");
+                            Assert.AreEqual(wideStartupHeight!.Value, startup.ActualHeight, 1d,
+                                "反复缩放后开机自启动卡片高度不能累积增长。");
+                        }
+                        var columns = (Grid)general.Parent;
+                        var appearanceBottom = appearance.TransformToAncestor(columns).Transform(new Point(0d, appearance.ActualHeight)).Y;
+                        var startupBottom = startup.TransformToAncestor(columns).Transform(new Point(0d, startup.ActualHeight)).Y;
+                        Assert.AreEqual(appearanceBottom, startupBottom, 1.01d, "宽窗口设置页左右两列底边应对齐。");
                         wideHeight = appearance.ActualHeight;
+                        wideGeneralHeight = general.ActualHeight;
+                        wideStartupHeight = startup.ActualHeight;
                     }
                 }
             }
@@ -215,7 +236,7 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void CompactShellUsesIconNavigationAndKeepsPagesInsideViewport()
+    public void CompactShellKeepsTopNavigationAndPagesInsideViewport()
     {
         Exception? failure = null;
         var completed = new ManualResetEventSlim();
@@ -232,24 +253,49 @@ public sealed partial class ReliabilityTests
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                 window.UpdateLayout();
 
+                // Like the original ITMC panel, navigation sits in the header,
+                // so pages get the full window width.
+                var header = (Border)window.FindName("HeaderBar");
                 var navRail = (Grid)window.FindName("NavRail");
-                var navShell = (Grid)((Border)((DockPanel)navRail.Parent).Parent).Parent;
-                Assert.AreEqual(72d, navShell.ColumnDefinitions[0].Width.Value, 0.1d,
-                    "1024 宽度下应折叠为图标导航，为内容卡片释放横向空间。");
-
+                Assert.AreEqual(0, Grid.GetRow(header));
+                Assert.IsTrue(navRail.IsDescendantOf(header), "导航应位于顶部标题栏中。");
                 var navItems = (StackPanel)window.FindName("NavItemsPanel");
+                Assert.AreEqual(Orientation.Horizontal, navItems.Orientation, "顶部导航应横向排列。");
                 Assert.IsTrue(navItems.Children.OfType<RadioButton>().All(button =>
-                        string.IsNullOrEmpty(button.Content as string)),
-                    "图标导航模式不应继续占用文字标签宽度。");
+                        !string.IsNullOrEmpty(button.Content as string)),
+                    "1024 宽度下顶部导航应显示文字标签。");
+                var lastNav = navItems.Children.OfType<RadioButton>().Last();
+                var lastRight = lastNav.TransformToAncestor(header).Transform(new Point(lastNav.ActualWidth, 0d)).X;
+                Assert.IsTrue(lastRight <= header.ActualWidth - 120d, "导航不能压到右上角窗口按钮。");
+                var pageSentinelHost = (Grid)((Border)window.FindName("PageFocusSentinel")).Parent;
+                Assert.AreEqual(header.ActualWidth - 32d, pageSentinelHost.ActualWidth, 1d,
+                    "页面内容应使用整个窗口宽度（仅保留边距）。");
 
                 var pageSentinel = (Border)window.FindName("PageFocusSentinel");
                 Assert.AreEqual(new Thickness(16d), ((Grid)pageSentinel.Parent).Margin,
                     "低高度或窄窗口应减少内容边距。");
 
                 var homePage = (ScrollViewer)window.FindName("HomePage");
-                var homeSummary = (Border)window.FindName("HomeSystemSummaryCard");
-                Assert.AreEqual(92d, homeSummary.Height, 0.1d,
-                    "紧凑首页仍应保留系统概览的安全高度，避免硬件信息行拥挤。");
+                Assert.IsNull(window.FindName("HomeSystemSummaryCard"),
+                    "顶部导航已标明页面，首页不再显示系统概览标题卡；硬件信息在面板设置中。");
+                var homeModel = (MainViewModel)window.DataContext;
+                homeModel.Drives.Clear();
+                foreach (var name in new[] { @"C:\", @"D:\", @"E:\", @"F:\" })
+                {
+                    homeModel.Drives.Add(new DriveItem(name, 90L << 30, 100L << 30));
+                }
+                window.UpdateLayout();
+                var resourceCard = (Border)window.FindName("HomeResourceCard");
+                Assert.IsTrue(double.IsNaN(resourceCard.Height), "资源卡片高度应随磁盘数量增长，不能写死而裁切磁盘。");
+                var driveList = (ItemsControl)window.FindName("HomeDriveList");
+                Assert.AreEqual(4, driveList.Items.Count);
+                foreach (var item in driveList.Items)
+                {
+                    var row = (FrameworkElement)driveList.ItemContainerGenerator.ContainerFromItem(item);
+                    var bottom = row.TransformToAncestor(resourceCard).Transform(new Point(0d, row.ActualHeight)).Y;
+                    Assert.IsTrue(row.ActualHeight > 20d && bottom <= resourceCard.ActualHeight + 0.5d,
+                        "每个磁盘行都必须完整显示在资源卡片内。");
+                }
                 Assert.IsTrue(homePage.ExtentHeight <= homePage.ViewportHeight + 3d,
                     $"1024x640 首页正常状态不应出现整页滚动；Extent={homePage.ExtentHeight}, Viewport={homePage.ViewportHeight}。");
 
@@ -264,7 +310,7 @@ public sealed partial class ReliabilityTests
                 var environmentPage = (Grid)window.FindName("EnvironmentPage");
                 var environmentItems = (ItemsControl)window.FindName("EnvironmentItemsControl");
                 Assert.IsTrue(environmentPage.ActualWidth >= 880d,
-                    $"图标导航后环境页应获得足够横向空间；实际 {environmentPage.ActualWidth:N1}。");
+                    $"顶部导航时环境页应获得足够横向空间；实际 {environmentPage.ActualWidth:N1}。");
                 Assert.AreEqual(6, environmentItems.Items.Count);
 
                 var logNav = navItems.Children
@@ -318,33 +364,73 @@ public sealed partial class ReliabilityTests
                     BindingFlags.Instance | BindingFlags.NonPublic);
                 Assert.IsNotNull(applyResponsiveLayout, "必须存在主窗口响应式布局入口。");
 
-                applyResponsiveLayout!.Invoke(window, new object[] { 1024d, 640d });
-                window.UpdateLayout();
+                var navItems = (StackPanel)window.FindName("NavItemsPanel");
+                var brandText = (TextBlock)window.FindName("HeaderBrandText");
+                bool IconOnly() => navItems.Children.OfType<RadioButton>().All(button =>
+                    string.IsNullOrEmpty(button.Content as string));
 
-                var navRail = (Grid)window.FindName("NavRail");
-                var navShell = (Grid)((Border)((DockPanel)navRail.Parent).Parent).Parent;
-                Assert.AreEqual(72d, navShell.ColumnDefinitions[0].Width.Value, 0.1d);
+                // The default ITMC-size window (800) keeps labels and the brand text.
+                applyResponsiveLayout!.Invoke(window, new object[] { 800d, 632d });
+                window.UpdateLayout();
+                Assert.IsFalse(IconOnly(), "默认 800 宽度的顶部导航应显示文字标签。");
+                Assert.AreEqual(Visibility.Visible, brandText.Visibility);
+
+                applyResponsiveLayout.Invoke(window, new object[] { 660d, 480d });
+                window.UpdateLayout();
+                Assert.IsTrue(IconOnly(), "很窄的窗口中顶部导航应只显示图标。");
+                Assert.AreEqual(Visibility.Collapsed, brandText.Visibility, "很窄的窗口应隐藏品牌文字。");
+                Assert.IsTrue(navItems.Children.OfType<RadioButton>().All(button =>
+                        !string.IsNullOrEmpty(button.ToolTip as string) &&
+                        !string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(button))),
+                    "仅图标导航必须保留提示文字和无障碍名称。");
+
+                // Sweep the whole width range, growing and shrinking: the tiles stay
+                // centred on the header and never touch the brand or window buttons.
+                var header = (FrameworkElement)window.FindName("HeaderBar");
+                var rail = (FrameworkElement)window.FindName("NavRail");
+                var brand = (FrameworkElement)window.FindName("HeaderBrand");
+                var windowButtons = (FrameworkElement)window.FindName("HeaderWindowButtons");
+                double Left(FrameworkElement element) => element.TransformToAncestor(header).Transform(new Point(0d, 0d)).X;
+                var widths = Enumerable.Range(0, 21).Select(step => 600d + step * 50d).ToList();
+                widths.AddRange(Enumerable.Reverse(widths));
+                foreach (var width in widths)
+                {
+                    applyResponsiveLayout.Invoke(window, new object[] { width, 632d });
+                    window.UpdateLayout();
+                    var railLeft = Left(rail);
+                    var railRight = railLeft + rail.ActualWidth;
+                    Assert.AreEqual(header.ActualWidth / 2d, railLeft + rail.ActualWidth / 2d, 1d,
+                        $"{width} 宽度下顶部导航应在窗口居中。");
+                    Assert.IsTrue(railLeft >= Left(brand) + brand.ActualWidth - 0.5d,
+                        $"{width} 宽度下顶部导航不能压住左侧图标。");
+                    Assert.IsTrue(railRight <= Left(windowButtons) + 0.5d,
+                        $"{width} 宽度下顶部导航不能压住窗口按钮。");
+                    Assert.AreEqual(rail.ActualWidth, navItems.ActualWidth, 0.5d,
+                        $"{width} 宽度下导航项不能被裁切。");
+                }
 
                 applyResponsiveLayout.Invoke(window, new object[] { 1440d, 900d });
                 window.UpdateLayout();
+                Assert.IsFalse(IconOnly(), "从紧凑窗口恢复宽窗口后必须恢复导航文字。");
+                Assert.AreEqual(Visibility.Visible, brandText.Visibility);
 
-                Assert.AreEqual(226d, navShell.ColumnDefinitions[0].Width.Value, 0.1d,
-                    "宽窗口请求应恢复标准导航栏宽度。");
-                var navItems = (StackPanel)window.FindName("NavItemsPanel");
-                Assert.IsTrue(navItems.Children.OfType<RadioButton>().All(button =>
-                        !string.IsNullOrWhiteSpace(button.Content?.ToString())),
-                    "从紧凑窗口恢复宽窗口后必须恢复导航文字。");
-
-                var appearance = (FrameworkElement)window.FindName("AppearanceSettingsCard");
-                var updater = (FrameworkElement)window.FindName("SoftwareUpdateCard");
-                var leftColumn = (Grid)appearance.Parent;
-                var rightColumn = (Grid)updater.Parent;
-                Assert.AreSame(leftColumn.Parent, rightColumn.Parent);
-                Assert.AreEqual(0, Grid.GetRow(leftColumn));
-                Assert.AreEqual(0, Grid.GetRow(rightColumn));
-                Assert.AreEqual(0, Grid.GetColumn(leftColumn));
-                Assert.AreEqual(1, Grid.GetColumn(rightColumn),
+                var general = (FrameworkElement)window.FindName("GeneralSettingsCard");
+                var startup = (FrameworkElement)window.FindName("StartupSettingsCard");
+                Assert.AreSame(window.FindName("SettingsCardsGrid"), general.Parent);
+                Assert.AreSame(general.Parent, startup.Parent);
+                Assert.AreEqual(1, Grid.GetColumn(general));
+                Assert.AreEqual(2, Grid.GetRowSpan(general), "数据库工具应跨左列系统信息与存储两行。");
+                var systemInfo = (FrameworkElement)window.FindName("SystemInfoSettingsCard");
+                Assert.AreEqual(0, Grid.GetColumn(systemInfo));
+                Assert.AreEqual(0, Grid.GetRow(systemInfo), "系统信息应位于设置页左列顶部。");
+                Assert.AreEqual(1, Grid.GetColumn(startup),
                     "宽窗口应保持设置页双列布局。");
+
+                applyResponsiveLayout.Invoke(window, new object[] { 660d, 480d });
+                window.UpdateLayout();
+                Assert.AreEqual(0, Grid.GetColumn(startup), "很窄的窗口应把设置卡片排成一列。");
+                Assert.AreEqual(1, Grid.GetRowSpan(general));
+                Assert.AreEqual(4, Grid.GetRow(startup), "单列时开机自启动排在最后。");
             }
             catch (Exception ex)
             {
@@ -378,7 +464,7 @@ public sealed partial class ReliabilityTests
             "账号 API 与日志页不能再被额外 ScrollViewer 包裹。");
 
         var densitySource = ReadRepositoryFile("MainWindow.ResponsivePageDensity.cs");
-        StringAssert.Contains(densitySource, "IconOnlyNavigationBreakpoint");
+        StringAssert.Contains(densitySource, "ChooseHeaderLayout");
         StringAssert.Contains(densitySource, "ResponsiveDensity.SetIsCompact(this, compactPageDensity)");
         Assert.IsFalse(densitySource.Contains("FindFirstVisualChild"), "页面密度应由 XAML 声明，不能再在视觉树里按尺寸查找控件。");
 

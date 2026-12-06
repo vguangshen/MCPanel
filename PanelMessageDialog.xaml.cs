@@ -22,13 +22,6 @@ public sealed partial class PanelMessageDialog : PanelModalWindow
         _buttons = buttons;
         Title = caption;
         TitleText.Text = string.IsNullOrWhiteSpace(caption) ? "MCPanel" : caption;
-        SubtitleText.Text = image switch
-        {
-            MessageBoxImage.Warning => "请确认风险后继续",
-            MessageBoxImage.Error => "操作未能完成",
-            MessageBoxImage.Question => "请选择后续操作",
-            _ => "操作提示"
-        };
         MessageText.Text = message;
         IconText.Text = image switch
         {

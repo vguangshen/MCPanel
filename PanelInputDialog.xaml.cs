@@ -12,6 +12,7 @@ internal enum PanelInputDialogMode
 public partial class PanelInputDialog : PanelModalWindow
 {
     private readonly PanelInputDialogMode _mode;
+    private Func<string, string?>? _passwordValidator;
 
     private PanelInputDialog(PanelInputDialogMode mode)
     {
@@ -75,6 +76,30 @@ public partial class PanelInputDialog : PanelModalWindow
         return dialog;
     }
 
+    public static PanelInputDialog CreateRustDeskPasswordEditor()
+    {
+        var dialog = new PanelInputDialog(PanelInputDialogMode.Password);
+        dialog.TitleText.Text = "设置 RustDesk 固定密码";
+        dialog.SubtitleText.Text = "远程连接本机时使用的固定密码，旧密码会立即失效。";
+        dialog.ContextBadgeText.Text = "RustDesk";
+        dialog.IconText.Text = "";
+        dialog.TextPanel.Visibility = Visibility.Collapsed;
+        dialog.PasswordPanel.Visibility = Visibility.Visible;
+        dialog._passwordValidator = password =>
+        {
+            try
+            {
+                RustDeskService.ValidatePassword(password);
+                return null;
+            }
+            catch (ArgumentException error)
+            {
+                return error.Message;
+            }
+        };
+        return dialog;
+    }
+
     public void ApplyTheme(bool dark) => PanelThemeService.Apply(dark, Resources);
 
     private void Confirm_Click(object sender, RoutedEventArgs e)
@@ -117,6 +142,14 @@ public partial class PanelInputDialog : PanelModalWindow
                 StatusText.Text = "两次输入的密码不一致。";
                 PasswordConfirmation.Focus();
                 PasswordConfirmation.SelectAll();
+                return;
+            }
+
+            if (_passwordValidator?.Invoke(password) is { } validationError)
+            {
+                StatusText.Text = validationError;
+                PasswordInput.Focus();
+                PasswordInput.SelectAll();
                 return;
             }
 

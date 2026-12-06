@@ -1,10 +1,8 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
-using System.Windows.Threading;
 
 namespace MCPanel;
 
@@ -12,12 +10,14 @@ public partial class MainWindow
 {
     private const double ResponsiveLayoutEpsilon = 0.5d;
     private const double CompactShellBreakpoint = 1180d;
-    private const double CompactSettingsBreakpoint = 1180d;
+    /// <summary>Below this width the settings cards stack in one column.</summary>
+    private const double CompactSettingsBreakpoint = 700d;
+    private const double SettingsCardGap = 12d;
+    /// <summary>Below this width the products toolbar hides its status text.</summary>
+    private const double ProductsStatusTextBreakpoint = 1000d;
     private const double CompactShellHeightBreakpoint = 760d;
-    private const double StandardNavWidth = 226d;
-    private const double CompactNavWidth = 190d;
-    private const double StartupCardResponsiveMinHeight = 84d;
-    private const double SoftwareUpdateStableMinHeight = 228d;
+    private const double HeaderHeight = 72d;
+    private const double HeaderHeightCompact = 64d;
 
     private static readonly object LowTierShadowHandlerLock = new();
     private static bool _lowTierShadowHandlerRegistered;
@@ -25,25 +25,17 @@ public partial class MainWindow
     private bool _applyingResponsiveLayout;
     private bool _nativeTextRenderingConfigured;
     private bool _renderingPerformanceConfigured;
-    private bool _settingsAlignmentHooked;
-    private bool _aligningSettingsCards;
-    private bool _settingsMaintenanceQueued;
 
     protected override void OnContentRendered(EventArgs e)
     {
         base.OnContentRendered(e);
-        EnsureSettingsAlignmentHook();
         ApplyResponsiveLayout();
-        StabilizeSoftwareUpdateCardHeight();
-        AlignSettingsCardBottoms();
     }
 
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
     {
         base.OnRenderSizeChanged(sizeInfo);
         ApplyResponsiveLayout(sizeInfo.NewSize.Width, sizeInfo.NewSize.Height);
-        StabilizeSoftwareUpdateCardHeight();
-        AlignSettingsCardBottoms();
     }
 
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
@@ -54,6 +46,13 @@ public partial class MainWindow
             IsInitialized &&
             !_applyingResponsiveLayout)
         {
+            // Maximized, Width/Height hold the restore size, not what is on screen.
+            if (WindowState != WindowState.Normal)
+            {
+                ApplyResponsiveLayout();
+                return;
+            }
+
             var requestedWidth = e.Property == WidthProperty && e.NewValue is double width
                 ? width
                 : Width;
@@ -62,8 +61,6 @@ public partial class MainWindow
                 : Height;
 
             ApplyResponsiveLayout(requestedWidth, requestedHeight);
-            StabilizeSoftwareUpdateCardHeight();
-            AlignSettingsCardBottoms();
         }
     }
 
@@ -115,14 +112,15 @@ public partial class MainWindow
             ConfigureNativeTextRendering();
             ConfigureRenderingPerformancePolicy();
 
+            var useActualSize = WindowState != WindowState.Normal;
             var responsiveWidth = IsUsableDimension(requestedWidth)
                 ? requestedWidth
-                : IsUsableDimension(Width)
+                : !useActualSize && IsUsableDimension(Width)
                     ? Width
                     : viewportWidth;
             var responsiveHeight = IsUsableDimension(requestedHeight)
                 ? requestedHeight
-                : IsUsableDimension(Height)
+                : !useActualSize && IsUsableDimension(Height)
                     ? Height
                     : viewportHeight;
 
@@ -131,9 +129,8 @@ public partial class MainWindow
 
             var compactWidth = responsiveWidth < CompactShellBreakpoint;
             var compactShell = compactWidth || responsiveHeight < CompactShellHeightBreakpoint;
-            ApplyShellDensity(compactShell, compactWidth);
+            ApplyShellDensity(compactShell);
             ApplyProductsHeaderDensity(responsiveWidth);
-            ApplySitesHeaderDensity(responsiveWidth);
             ApplyResponsivePageDensity(responsiveWidth, responsiveHeight);
             ApplySettingsResponsiveColumns(responsiveWidth < CompactSettingsBreakpoint);
         }
@@ -210,24 +207,12 @@ public partial class MainWindow
         }
     }
 
-    private void ApplyShellDensity(bool compactShell, bool compactWidth)
+    private void ApplyShellDensity(bool compactShell)
     {
         if (DesignSurface.RowDefinitions.Count >= 3)
         {
-            DesignSurface.RowDefinitions[0].Height = new GridLength(compactShell ? 56d : 64d);
+            DesignSurface.RowDefinitions[0].Height = new GridLength(compactShell ? HeaderHeightCompact : HeaderHeight);
             DesignSurface.RowDefinitions[2].Height = new GridLength(compactShell ? 30d : 32d);
-        }
-
-        NavRail.Margin = compactShell
-            ? new Thickness(0d, 10d, 0d, 0d)
-            : new Thickness(0d, 16d, 0d, 0d);
-
-        if (NavRail.Parent is DockPanel navDock &&
-            navDock.Parent is Border navBorder &&
-            navBorder.Parent is Grid shellGrid &&
-            shellGrid.ColumnDefinitions.Count >= 2)
-        {
-            shellGrid.ColumnDefinitions[0].Width = new GridLength(compactWidth ? CompactNavWidth : StandardNavWidth);
         }
 
         if (PageFocusSentinel.Parent is Grid contentHost)
@@ -236,190 +221,53 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// The products toolbar keeps its search box usable on narrow windows by
+    /// dropping the store status text there (the refresh button's tool tip
+    /// still shows it).
+    /// </summary>
     private void ApplyProductsHeaderDensity(double width)
     {
-        if (ProductsHeader.Child is not Grid headerGrid || headerGrid.ColumnDefinitions.Count < 3)
-        {
-            return;
-        }
-
-        var stacked = width < 950d;
-        headerGrid.ColumnDefinitions[1].Width = new GridLength(stacked ? 0d : width < CompactShellBreakpoint ? 300d : 420d);
-        headerGrid.ColumnDefinitions[2].Width = new GridLength(132d);
-        Grid.SetRow(ProductsSearchHost, stacked ? 1 : 0);
-        Grid.SetColumn(ProductsSearchHost, stacked ? 0 : 1);
-        Grid.SetColumnSpan(ProductsSearchHost, stacked ? 3 : 1);
-        ProductsSearchHost.Margin = stacked ? new Thickness(0d, 12d, 0d, 0d) : new Thickness(18d, 0d, 0d, 0d);
-        ProductsHeader.Padding = stacked ? new Thickness(16d, 12d, 16d, 12d) : new Thickness(20d, 16d, 20d, 16d);
+        ProductStoreStatusText.Visibility = width < ProductsStatusTextBreakpoint ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void ApplySitesHeaderDensity(double width)
-    {
-        var stacked = width < 1000d;
-        SitesHeaderGrid.ColumnDefinitions[1].Width = new GridLength(stacked ? 0d : 320d);
-        Grid.SetRow(WebsiteSearchHost, stacked ? 1 : 0);
-        Grid.SetColumn(WebsiteSearchHost, stacked ? 0 : 1);
-        Grid.SetColumnSpan(WebsiteSearchHost, stacked ? 3 : 1);
-        WebsiteSearchHost.Margin = stacked ? new Thickness(0d, 12d, 0d, 0d) : new Thickness(18d, 0d, 0d, 0d);
-    }
-
+    /// <summary>
+    /// Settings use two columns, like the other pages. Left: 系统信息, 存储与目录,
+    /// 外观主题; right: 数据库工具 (spanning the first two rows) and 开机自启动.
+    /// The grid keeps both columns' bottoms level. Narrow windows stack the
+    /// five cards in one column.
+    /// </summary>
     private void ApplySettingsResponsiveColumns(bool singleColumn)
     {
-        if (AppearanceSettingsCard.Parent is not Grid leftColumn ||
-            SoftwareUpdateCard.Parent is not Grid rightColumn ||
-            leftColumn.Parent is not Grid columnsGrid ||
-            !ReferenceEquals(rightColumn.Parent, columnsGrid) ||
-            columnsGrid.ColumnDefinitions.Count < 2)
+        if (SettingsCardsGrid is null || SettingsCardsGrid.ColumnDefinitions.Count < 2)
         {
             return;
         }
 
-        if (columnsGrid.RowDefinitions.Count < 2)
+        SettingsCardsGrid.ColumnDefinitions[1].Width = singleColumn
+            ? new GridLength(0d)
+            : new GridLength(1d, GridUnitType.Star);
+
+        // (card, two-column row, column, row span, single-column row)
+        var placements = new (FrameworkElement Card, int Row, int Column, int Span, int StackedRow)[]
         {
-            columnsGrid.RowDefinitions.Clear();
-            columnsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            columnsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        }
-
-        if (singleColumn)
-        {
-            columnsGrid.ColumnDefinitions[0].Width = new GridLength(1d, GridUnitType.Star);
-            columnsGrid.ColumnDefinitions[1].Width = new GridLength(0d);
-            Grid.SetColumn(leftColumn, 0);
-            Grid.SetRow(leftColumn, 0);
-            Grid.SetColumn(rightColumn, 0);
-            Grid.SetRow(rightColumn, 1);
-            leftColumn.Margin = new Thickness(0d);
-            rightColumn.Margin = new Thickness(0d, 10d, 0d, 0d);
-            return;
-        }
-
-        columnsGrid.ColumnDefinitions[0].Width = new GridLength(0.94d, GridUnitType.Star);
-        columnsGrid.ColumnDefinitions[1].Width = new GridLength(1.06d, GridUnitType.Star);
-        Grid.SetColumn(leftColumn, 0);
-        Grid.SetRow(leftColumn, 0);
-        Grid.SetColumn(rightColumn, 1);
-        Grid.SetRow(rightColumn, 0);
-        leftColumn.Margin = new Thickness(0d, 0d, 7d, 0d);
-        rightColumn.Margin = new Thickness(7d, 0d, 0d, 0d);
-    }
-
-    private void EnsureSettingsAlignmentHook()
-    {
-        if (_settingsAlignmentHooked)
-        {
-            return;
-        }
-
-        _settingsAlignmentHooked = true;
-
-        BindingOperations.ClearBinding(StartupSettingsCard, FrameworkElement.HeightProperty);
-        StartupSettingsCard.Height = double.NaN;
-        StartupSettingsCard.MinHeight = Math.Max(StartupSettingsCard.MinHeight, StartupCardResponsiveMinHeight);
-        SoftwareUpdateCard.MinHeight = Math.Max(SoftwareUpdateCard.MinHeight, SoftwareUpdateStableMinHeight);
-
-        AppearanceSettingsCard.Loaded += (_, _) => QueueSettingsCardMaintenance();
-        StartupSettingsCard.Loaded += (_, _) => QueueSettingsCardMaintenance();
-        SoftwareUpdateCard.Loaded += (_, _) => QueueSettingsCardMaintenance();
-        SettingsPage.IsVisibleChanged += (_, _) => QueueSettingsCardMaintenance();
-        _model.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName == nameof(MainViewModel.IsUpdateBusy) ||
-                args.PropertyName == nameof(MainViewModel.UpdateStatus))
-            {
-                QueueSettingsCardMaintenance();
-            }
+            (SystemInfoSettingsCard, 0, 0, 1, 0),
+            (StorageSettingsCard, 1, 0, 1, 1),
+            (GeneralSettingsCard, 0, 1, 2, 2),
+            (AppearanceSettingsCard, 2, 0, 1, 3),
+            (StartupSettingsCard, 2, 1, 1, 4),
         };
-    }
 
-    private void QueueSettingsCardMaintenance()
-    {
-        if (_settingsMaintenanceQueued ||
-            Dispatcher.HasShutdownStarted ||
-            SettingsPage is null ||
-            !SettingsPage.IsVisible)
+        foreach (var (card, row, column, span, stackedRow) in placements)
         {
-            return;
-        }
-
-        _settingsMaintenanceQueued = true;
-        Dispatcher.BeginInvoke(
-            new Action(() =>
-            {
-                _settingsMaintenanceQueued = false;
-                StabilizeSoftwareUpdateCardHeight();
-                AlignSettingsCardBottoms();
-            }),
-            DispatcherPriority.Loaded);
-    }
-
-    private void StabilizeSoftwareUpdateCardHeight()
-    {
-        if (SoftwareUpdateCard is null)
-        {
-            return;
-        }
-
-        SoftwareUpdateCard.MinHeight = SoftwareUpdateStableMinHeight;
-    }
-
-    private void AlignSettingsCardBottoms()
-    {
-        if (_aligningSettingsCards ||
-            AppearanceSettingsCard is null ||
-            StartupSettingsCard is null ||
-            AppearanceSettingsCard.Parent is not Grid leftColumn ||
-            StartupSettingsCard.Parent is not Grid rightColumn ||
-            leftColumn.Parent is not Grid columnsGrid ||
-            !ReferenceEquals(rightColumn.Parent, columnsGrid) ||
-            Grid.GetColumn(leftColumn) == Grid.GetColumn(rightColumn) ||
-            AppearanceSettingsCard.ActualHeight <= 1d ||
-            StartupSettingsCard.ActualHeight <= 1d)
-        {
-            return;
-        }
-
-        try
-        {
-            _aligningSettingsCards = true;
-
-            columnsGrid.UpdateLayout();
-
-            var appearanceTop = AppearanceSettingsCard.TransformToAncestor(columnsGrid).Transform(new Point(0d, 0d)).Y;
-            var startupTop = StartupSettingsCard.TransformToAncestor(columnsGrid).Transform(new Point(0d, 0d)).Y;
-            var appearanceBottom = appearanceTop + AppearanceSettingsCard.ActualHeight;
-            var startupBottom = startupTop + StartupSettingsCard.ActualHeight;
-            var delta = startupBottom - appearanceBottom;
-
-            if (Math.Abs(delta) <= ResponsiveLayoutEpsilon)
-            {
-                return;
-            }
-
-            if (delta > 0d)
-            {
-                var targetHeight = AppearanceSettingsCard.ActualHeight + delta;
-                if (IsUsableDimension(targetHeight))
-                {
-                    AppearanceSettingsCard.Height = targetHeight;
-                }
-            }
-            else
-            {
-                var targetHeight = StartupSettingsCard.ActualHeight - delta;
-                if (IsUsableDimension(targetHeight))
-                {
-                    StartupSettingsCard.Height = Math.Max(StartupSettingsCard.MinHeight, targetHeight);
-                }
-            }
-        }
-        catch (InvalidOperationException)
-        {
-            // Layout may be between visual-tree states during navigation or shutdown.
-        }
-        finally
-        {
-            _aligningSettingsCards = false;
+            var actualRow = singleColumn ? stackedRow : row;
+            Grid.SetRow(card, actualRow);
+            Grid.SetColumn(card, singleColumn ? 0 : column);
+            Grid.SetRowSpan(card, singleColumn ? 1 : span);
+            var top = actualRow == 0 ? 0d : SettingsCardGap;
+            card.Margin = singleColumn
+                ? new Thickness(0d, top, 0d, 0d)
+                : new Thickness(column == 0 ? 0d : SettingsCardGap / 2d, top, column == 0 ? SettingsCardGap / 2d : 0d, 0d);
         }
     }
 }

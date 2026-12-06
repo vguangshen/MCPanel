@@ -152,7 +152,7 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void SoftwareUpdateCardOffersDirectUpdateWithoutGitHubConfiguration()
+    public void StatusBarUpdateLinkWorksWithoutGitHubConfiguration()
     {
         RunWebsiteUiTest(() =>
         {
@@ -161,23 +161,15 @@ public sealed partial class ReliabilityTests
             {
                 window.Show();
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                ((FrameworkElement)window.FindName("HomePage")).Visibility = Visibility.Collapsed;
-                ((FrameworkElement)window.FindName("SettingsPage")).Visibility = Visibility.Visible;
                 window.UpdateLayout();
-                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                var card = (Border)window.FindName("SoftwareUpdateCard");
-                var buttons = FindVisualChildren<Button>(card).Select(button => button.Content as string).ToArray();
-                CollectionAssert.Contains(buttons, "检查并更新");
-                CollectionAssert.Contains(buttons, "选择更新包");
-                Assert.IsFalse(buttons.Any(text => text?.Contains("GitHub") == true));
-                Assert.IsTrue(((Button)window.FindName("CheckOnlineUpdateButton")).IsEnabled);
-                Assert.IsFalse(FindVisualChildren<TextBlock>(card).Any(text => text.Text.Contains("私有")));
-                Assert.IsTrue(card.ActualWidth > 0 && card.ActualHeight > 0);
-                card.BringIntoView();
-                window.UpdateLayout();
-                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                var link = (Button)window.FindName("CheckForUpdatesLink");
+                Assert.AreEqual("检查更新", link.Content as string);
+                Assert.IsTrue(link.IsEnabled);
+                Assert.IsTrue(link.IsVisible && link.ActualWidth > 0 && link.ActualHeight > 0);
+                Assert.IsFalse((link.ToolTip as string)?.Contains("GitHub") == true);
+                Assert.IsNull(window.FindName("CheckOnlineUpdateButton"));
                 SaveVectorIconPreview(window, (int)Math.Ceiling(window.ActualWidth),
-                    (int)Math.Ceiling(window.ActualHeight), "public-update-settings");
+                    (int)Math.Ceiling(window.ActualHeight), "public-update-status-bar");
             }
             finally { window.Close(); }
         });

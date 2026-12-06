@@ -11,53 +11,49 @@
         </ResourceDictionary>
     </local:PanelModalWindow.Resources>
 
-    <Border Style="{StaticResource PanelModalSurface}">
+    <!-- Compact message box: icon and title on one line, the message right
+         under the title, buttons bottom-right. Height follows the text. -->
+    <Border Style="{StaticResource PanelModalCompactSurface}">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="58" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Border Style="{StaticResource PanelModalIconBadge}">
-                    <local:PanelIcon x:Name="IconText"
-                               FontSize="22"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center" />
-                </Border>
-                <StackPanel Grid.Column="1" Margin="12,1,0,0" VerticalAlignment="Center">
-                    <TextBlock x:Name="TitleText" Style="{StaticResource PanelModalTitle}" />
-                    <TextBlock x:Name="SubtitleText" Style="{StaticResource PanelModalSubtitle}" Text="操作提示" />
-                </StackPanel>
-            </Grid>
-
-            <Border Grid.Row="1"
-                    Style="{StaticResource PanelModalContentCard}"
-                    Margin="0,22,0,22"
-                    Padding="20,18">
-                <ScrollViewer x:Name="MessageScrollViewer"
-                              VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled"
-                              Focusable="True">
-                    <ScrollViewer.Resources>
-                        <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernVerticalScrollBar}" />
-                    </ScrollViewer.Resources>
-                    <TextBlock x:Name="MessageText"
-                               TextWrapping="Wrap"
-                               FontSize="14"
-                               LineHeight="23"
-                               Foreground="{DynamicResource DialogTextBrush}"
-                               VerticalAlignment="Top" />
-                </ScrollViewer>
+            <Border Grid.RowSpan="2" Style="{StaticResource PanelModalCompactIconBadge}">
+                <local:PanelIcon x:Name="IconText"
+                                 FontSize="19"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" />
             </Border>
+            <TextBlock x:Name="TitleText" Grid.Column="1" Margin="14,6,0,0" VerticalAlignment="Top"
+                       Style="{StaticResource PanelModalTitle}" FontSize="17" />
+
+            <ScrollViewer x:Name="MessageScrollViewer"
+                          Grid.Row="1" Grid.Column="1"
+                          Margin="14,6,0,0"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Focusable="True">
+                <ScrollViewer.Resources>
+                    <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernVerticalScrollBar}" />
+                </ScrollViewer.Resources>
+                <TextBlock x:Name="MessageText"
+                           TextWrapping="Wrap"
+                           FontSize="13.5"
+                           LineHeight="21"
+                           Foreground="{DynamicResource DialogTextBrush}"
+                           VerticalAlignment="Top" />
+            </ScrollViewer>
 
             <StackPanel x:Name="ButtonsPanel"
-                        Grid.Row="2"
+                        Grid.Row="2" Grid.ColumnSpan="2"
+                        Margin="0,20,0,0"
                         Orientation="Horizontal"
                         HorizontalAlignment="Right" />
         </Grid>

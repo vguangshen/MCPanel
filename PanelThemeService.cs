@@ -21,10 +21,8 @@ internal static class PanelThemeService
             ["LineBrush"] = ("#DADCE0", "#46505B"),
             ["CardLineBrush"] = ("#E3E7EE", "#4B5561"),
             ["InputBrush"] = ("#FFFFFF", "#151A20"),
-            ["NavSelectedBrush"] = ("#E8F0FE", "#183A63"),
             ["NavHoverBrush"] = ("#F1F3F4", "#202B36"),
             ["HeaderLogoBrush"] = ("#2B7DE9", "#2B7DE9"),
-            ["HeaderMutedBrush"] = ("#E8F0FE", "#D2E3FC"),
             ["TonalBrush"] = ("#E8F0FE", "#243D63"),
             // Use a light mint accent in dark mode so tonal text stays
             // legible on blue-gray controls instead of blending into them.
@@ -47,7 +45,6 @@ internal static class PanelThemeService
             ["DialogTextBrush"] = ("#202124", "#F3F6FA"),
             ["DialogMutedBrush"] = ("#5F6368", "#B7C1CF"),
             ["DialogPrimaryBrush"] = ("#1A73E8", "#2B64B2"),
-            ["DialogPrimaryHoverBrush"] = ("#1765CC", "#3570C4"),
             ["DialogTonalBrush"] = ("#E8F0FE", "#263A5A"),
             ["DialogTonalTextBrush"] = ("#174EA6", "#B8F2E6"),
             ["DialogDangerBrush"] = ("#D93025", "#FF8A80")

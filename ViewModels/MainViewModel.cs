@@ -28,15 +28,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string _productStoreStatus = "当前显示旧包内置产品清单；点击“刷新在线列表”可从 regservice.itmc.cn 获取客户可下载产品。";
     private string _settingsStatus = "设置会保存到当前软件目录，便于迁移和维护。";
     private string _storeDataRoot = string.Empty;
-    private string _hardwareCpuText = "CPU：检测中";
-    private string _hardwareMemoryText = "内存：检测中";
-    private string _hardwareOsText = "系统：检测中";
+    private string _hardwareCpuText = "检测中";
+    private string _hardwareMemoryText = "检测中";
+    private string _hardwareOsText = "检测中";
     private bool _isStartupEnabled;
     private PanelThemeMode _themeMode = PanelThemeMode.System;
     private string _panelMemoryUsageText = "正在读取...";
-    private string _updateStatus = "支持 HTTPS 在线更新与经过校验的本地更新包。";
-    private double _updateProgress;
-    private bool _isUpdateBusy;
     private string _productSearchKeyword = string.Empty;
     private string _websiteSearchKeyword = string.Empty;
     private string _selectedProductCategory = "全部";
@@ -153,7 +150,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         WebsiteSearchKeyword = string.Empty;
         WebsiteTypeFilter = 0;
     }
-    public Visibility InstalledWebsiteGroupVisibility => VisibleInstalledWebsites.IsEmpty ? Visibility.Collapsed : Visibility.Visible;
     public Visibility CustomWebsiteGroupVisibility => VisibleCustomWebsites.IsEmpty ? Visibility.Collapsed : Visibility.Visible;
     public Visibility WebsiteNoResultsVisibility => VisibleWebsiteCount == 0 && InstalledProducts.Count + CustomWebsites.Count > 0
         ? Visibility.Visible : Visibility.Collapsed;
@@ -168,7 +164,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void NotifyWebsiteFilter()
     {
         OnPropertyChanged(nameof(WebsiteSearchCountText));
-        OnPropertyChanged(nameof(InstalledWebsiteGroupVisibility));
         OnPropertyChanged(nameof(CustomWebsiteGroupVisibility));
         OnPropertyChanged(nameof(WebsiteNoResultsVisibility));
         OnPropertyChanged(nameof(WebsiteEmptyVisibility));
@@ -186,9 +181,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public int EnvironmentColumnCount { get => _environmentColumnCount; private set => SetProperty(ref _environmentColumnCount, value); }
     private int _environmentColumnCount = 3;
     public void SetEnvironmentColumnCount(int count) => EnvironmentColumnCount = Math.Max(1, Math.Min(3, count));
+    /// <summary>Columns of the account fields on a flipped environment card: one when the card is narrow.</summary>
+    public int EnvironmentCredentialColumnCount { get => _environmentCredentialColumnCount; private set => SetProperty(ref _environmentCredentialColumnCount, value); }
+    private int _environmentCredentialColumnCount = 2;
+    public void SetEnvironmentCredentialColumnCount(int count) => EnvironmentCredentialColumnCount = Math.Max(1, Math.Min(2, count));
     public int HomeServiceColumnCount { get => _homeServiceColumnCount; private set => SetProperty(ref _homeServiceColumnCount, value); }
     private int _homeServiceColumnCount = 3;
     public void SetHomeServiceColumnCount(int count) => HomeServiceColumnCount = Math.Max(1, Math.Min(3, count));
+    /// <summary>Columns of the home page disk list (one bar per drive).</summary>
+    public int HomeDriveColumnCount { get => _homeDriveColumnCount; private set => SetProperty(ref _homeDriveColumnCount, value); }
+    private int _homeDriveColumnCount = 1;
+    public void SetHomeDriveColumnCount(int count) => HomeDriveColumnCount = Math.Max(1, Math.Min(2, count));
     public Visibility ProductNoResultsVisibility => _visibleProductCount == 0 && Products.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public ObservableCollection<ProductCategoryFilter> ProductCategories { get; } = [];
     public ObservableCollection<DriveItem> Drives { get; } = [];
@@ -205,9 +208,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ? $"{Products.Count} 个产品"
         : $"{_visibleProductCount} / {Products.Count} 个产品";
     public string InstalledProductCountText => $"{InstalledProducts.Count + CustomWebsites.Count} 个网站";
-    public string InstalledProductStatus => InstalledProducts.Count + CustomWebsites.Count == 0
-        ? "当前没有网站。可以新建 IIS 网站，或先在“产品管理”中安装产品。"
-        : "集中管理产品网站与自定义 IIS 网站，包括域名、SSL 和平台绑定。";
     public Visibility WebsiteEmptyVisibility => InstalledProducts.Count + CustomWebsites.Count == 0
         ? Visibility.Visible
         : Visibility.Collapsed;
@@ -226,20 +226,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string StoreDataRoot { get => _storeDataRoot; set => SetProperty(ref _storeDataRoot, value); }
     public bool IsStartupEnabled { get => _isStartupEnabled; set => SetProperty(ref _isStartupEnabled, value); }
     public string PanelMemoryUsageText { get => _panelMemoryUsageText; set => SetProperty(ref _panelMemoryUsageText, value); }
-    public string UpdateStatus { get => _updateStatus; set => SetProperty(ref _updateStatus, value); }
-    public double UpdateProgress { get => _updateProgress; set => SetProperty(ref _updateProgress, value); }
-    public bool IsUpdateBusy
-    {
-        get => _isUpdateBusy;
-        set
-        {
-            if (!SetProperty(ref _isUpdateBusy, value)) return;
-            OnPropertyChanged(nameof(CanStartUpdate));
-            OnPropertyChanged(nameof(CanCancelUpdate));
-        }
-    }
-    public bool CanStartUpdate => !IsUpdateBusy;
-    public bool CanCancelUpdate => IsUpdateBusy;
     public PanelThemeMode ThemeMode
     {
         get => _themeMode;
@@ -334,9 +320,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void LoadHardwareSummary()
     {
-        HardwareCpuText = $"CPU：{SystemHardware.GetCpuName()} / {Environment.ProcessorCount} 逻辑处理器";
-        HardwareMemoryText = $"内存：{SystemMemory.GetTotalMemoryText()}";
-        HardwareOsText = $"系统：{SystemHardware.GetOsText()}";
+        HardwareCpuText = $"{SystemHardware.GetCpuName()} / {Environment.ProcessorCount} 逻辑处理器";
+        HardwareMemoryText = SystemMemory.GetTotalMemoryText();
+        HardwareOsText = SystemHardware.GetOsText();
     }
 
     public async Task ReplaceProductsAsync(IReadOnlyCollection<ProductItem> products)
@@ -551,7 +537,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SyncWebsiteRows();
 
         OnPropertyChanged(nameof(InstalledProductCountText));
-        OnPropertyChanged(nameof(InstalledProductStatus));
         OnPropertyChanged(nameof(WebsiteEmptyVisibility));
         OnPropertyChanged(nameof(WebsiteContentVisibility));
         RebuildVisibleProductRows();
@@ -584,7 +569,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SyncWebsiteRows();
 
         OnPropertyChanged(nameof(InstalledProductCountText));
-        OnPropertyChanged(nameof(InstalledProductStatus));
         OnPropertyChanged(nameof(WebsiteEmptyVisibility));
         OnPropertyChanged(nameof(WebsiteContentVisibility));
     }
@@ -684,7 +668,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void RefreshSystemState()
     {
         var span = DateTime.Now - _startedAt;
-        UptimeText = $"已不间断运行：{span.Days}天{span.Hours:D2}时{span.Minutes:D2}分{span.Seconds:D2}秒";
+        UptimeText = $"{span.Days}天{span.Hours:D2}时{span.Minutes:D2}分{span.Seconds:D2}秒";
         _targetCpuUsage = Compat.Clamp(_cpuSampler.NextValue(), 0, 100);
         _targetMemoryUsage = Compat.Clamp(SystemMemory.GetMemoryUsagePercent(), 0, 100);
 

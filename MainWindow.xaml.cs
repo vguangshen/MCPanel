@@ -65,8 +65,6 @@ public partial class MainWindow : Window
     private int _panelMemoryCleanupInProgress;
     private bool _productUninstallInProgress;
     private CancellationTokenSource? _productUninstallCancellation;
-    private CancellationTokenSource? _applicationUpdateCancellation;
-    private ApplicationUpdateAuthorization? _applicationUpdateAuthorization;
     private CancellationTokenSource? _databaseToolCancellation;
 
     internal bool IsDarkThemeActive => _isDarkThemeActive;
@@ -81,10 +79,13 @@ public partial class MainWindow : Window
         _model.ComponentOperations.BusyChanged += (_, _) =>
         {
             _runtimeRefresh.Invalidate();
+            // Installs, removals and service actions change which MySQL
+            // instances exist; rediscover instead of reusing the short cache.
             MySqlInstallationDetector.Invalidate();
             _nextRuntimeRefreshUtc = DateTime.MinValue;
         };
         InitializeComponent();
+        InitializeApplicationUpdateIndicator();
         InitializeAdminGate(initializeRuntime);
         _productWebsiteService = new ProductWebsiteService(_runtimeService);
         _productInstallQueue = new ProductInstallQueueService(_model.InstallationProgress, queueDataRoot, initializeRuntime);
@@ -98,6 +99,7 @@ public partial class MainWindow : Window
         SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
         SourceInitialized += (_, _) =>
         {
+            HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(ResponsiveWindowSizing.LimitMaximizedToWorkArea);
             FitWindowToMonitor();
             ApplyWindowCornerPreference();
         };
@@ -107,7 +109,6 @@ public partial class MainWindow : Window
         Closing += MainWindow_Closing;
         ContentRendered += (_, _) =>
         {
-            if (initializeRuntime) _applicationUpdateService.CleanupStaleUpdaterFiles();
             HomeNavButton.IsChecked = true;
             Dispatcher.BeginInvoke(
                 new Action(FocusActiveNavigationItem),
@@ -132,13 +133,10 @@ public partial class MainWindow : Window
             _productInstallQueue.Dispose();
             _productUninstallCancellation?.Cancel();
             _productUninstallCancellation?.Dispose();
-            _applicationUpdateCancellation?.Cancel();
-            _applicationUpdateCancellation?.Dispose();
-            var updateAuthorization = Interlocked.Exchange(ref _applicationUpdateAuthorization, null);
-            _applicationUpdateService.CancelUpdateAuthorization(updateAuthorization);
             _databaseToolCancellation?.Cancel();
             _databaseToolCancellation?.Dispose();
             AccountApiPageControl.Dispose();
+            RustDeskPageControl.Dispose();
             LogViewerPageControl.Dispose();
             _model.Dispose();
             _frpManager.Dispose();
@@ -211,7 +209,6 @@ public partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(updateResult))
         {
             _model.SettingsStatus = updateResult;
-            _model.UpdateStatus = updateResult;
         }
         Loaded += async (_, _) =>
         {
@@ -509,6 +506,7 @@ public partial class MainWindow : Window
             "Products" => ProductsPage,
             "Environment" => EnvironmentPage,
             "AccountApi" => AccountApiPageControl,
+            "RustDesk" => RustDeskPageControl,
             "Logs" => LogViewerPageControl,
             "Settings" => SettingsPage,
             _ => HomePage
@@ -519,6 +517,7 @@ public partial class MainWindow : Window
         SetPageVisibility(ProductsPage, activePage == ProductsPage);
         SetPageVisibility(EnvironmentPage, activePage == EnvironmentPage);
         SetPageVisibility(AccountApiPageControl, activePage == AccountApiPageControl);
+        SetPageVisibility(RustDeskPageControl, activePage == RustDeskPageControl);
         SetPageVisibility(LogViewerPageControl, activePage == LogViewerPageControl);
         SetPageVisibility(SettingsPage, activePage == SettingsPage);
         SearchBox.Focusable = page == "Products";
@@ -540,6 +539,15 @@ public partial class MainWindow : Window
         else
         {
             AccountApiPageControl.Deactivate();
+        }
+
+        if (page == "RustDesk")
+        {
+            _ = RustDeskPageControl.ActivateAsync();
+        }
+        else
+        {
+            RustDeskPageControl.Deactivate();
         }
 
         if (page == "Logs")

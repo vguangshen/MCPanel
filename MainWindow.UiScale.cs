@@ -29,8 +29,6 @@ public partial class MainWindow
         DesignSurface.LayoutTransform = transform;
         Resources[PanelUiScale.TransformResourceKey] = transform;
         ApplyResponsiveLayout();
-        StabilizeSoftwareUpdateCardHeight();
-        AlignSettingsCardBottoms();
     }
 
     /// <summary>

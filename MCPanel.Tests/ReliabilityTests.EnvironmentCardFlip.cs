@@ -13,7 +13,7 @@ namespace MCPanel.Tests;
 public sealed partial class ReliabilityTests
 {
     [DataTestMethod]
-    [DataRow(600d)]
+    [DataRow(560d)]
     [DataRow(760d)]
     [DataRow(1280d)]
     public void TomcatBackContentCannotStretchEnvironmentCards(double width)
@@ -60,7 +60,7 @@ public sealed partial class ReliabilityTests
                         "The last port must remain reachable within the card's scroll viewport.");
                 }
 
-                SetEnvironmentCardViewport(window, width == 1280d ? 600d : 1280d);
+                SetEnvironmentCardViewport(window, width == 1280d ? 560d : 1280d);
                 SetEnvironmentCardViewport(window, width);
                 AssertEnvironmentCardBounds(before, CaptureEnvironmentCardBounds(items));
             }
@@ -161,7 +161,7 @@ public sealed partial class ReliabilityTests
         PumpEnvironmentCardUi(window);
         Assert.AreEqual(width, window.ActualWidth, 1d);
         Assert.AreEqual(640d, window.ActualHeight, 1d);
-        Assert.AreEqual(width == 600d ? 1 : width == 760d ? 2 : 3,
+        Assert.AreEqual(width < 592d ? 1 : width < 772d ? 2 : 3,
             ((MainViewModel)window.DataContext).EnvironmentColumnCount);
     }
 

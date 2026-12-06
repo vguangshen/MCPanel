@@ -38,12 +38,14 @@ public sealed partial class ReliabilityTests
         StringAssert.Contains(actions, "\"Restart\" => _runtimeService.RestartAsync(kind)");
         StringAssert.Contains(actions, "\"CatalinaRun\" => _runtimeService.StartTomcatInCatalinaConsoleAsync()");
 
-        const string successPopup = "MessageBox.Show(message, \"环境\", MessageBoxButton.OK, MessageBoxImage.Information);";
-        Assert.AreEqual(1, CountOccurrences(handler, successPopup));
+        // No success pop-up at all: the uninstall result is shown on the card.
+        Assert.AreEqual(0, CountOccurrences(handler, "MessageBox.Show("),
+            "环境运行操作不应弹窗，结果显示在卡片上。");
+        const string cardResult = "item.ShowResult(UninstallResultKind(item.Kind), message);";
         var uninstallGuard = handler.IndexOf("if (action == \"Uninstall\")", StringComparison.Ordinal);
-        var popup = handler.IndexOf(successPopup, StringComparison.Ordinal);
-        Assert.IsTrue(uninstallGuard >= 0 && popup > uninstallGuard,
-            "环境运行操作的成功弹窗只能保留给卸载结果，启动/停止/重启/Catalina 不应弹窗。");
+        var result = handler.IndexOf(cardResult, StringComparison.Ordinal);
+        Assert.IsTrue(uninstallGuard >= 0 && result > uninstallGuard,
+            "只有卸载结果显示在卡片的结果栏，启动/停止/重启/Catalina 只更新状态文字。");
     }
 
     private static int CountOccurrences(string text, string value)

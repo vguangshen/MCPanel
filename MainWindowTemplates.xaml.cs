@@ -62,6 +62,12 @@ public partial class MainWindowTemplates : ResourceDictionary
     private void EnvironmentRuntime_Click(object sender, RoutedEventArgs e) =>
         GetOwner(sender)?.EnvironmentRuntime_Click(sender, e);
 
+    private void EnvironmentResultLog_Click(object sender, RoutedEventArgs e) =>
+        GetOwner(sender)?.EnvironmentResultLog_Click(sender, e);
+
+    private void EnvironmentResultDismiss_Click(object sender, RoutedEventArgs e) =>
+        GetOwner(sender)?.EnvironmentResultDismiss_Click(sender, e);
+
     private void ConnectMySql_Click(object sender, RoutedEventArgs e) =>
         GetOwner(sender)?.ConnectMySql_Click(sender, e);
 

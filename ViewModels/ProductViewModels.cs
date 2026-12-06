@@ -999,9 +999,16 @@ public sealed class ProductItem(string productId, string name, string level, str
 }
 public sealed class DriveItem : ObservableObject
 {
+    /// <summary>Usage at or above this percentage is shown as a warning.</summary>
+    public const double HighUsagePercent = 85d;
+    /// <summary>Usage at or above this percentage is shown as critical.</summary>
+    public const double CriticalUsagePercent = 95d;
+
     private double _percentUsed;
     private double _targetPercentUsed;
     private string _sizeText;
+    private string _freeText;
+    private string _usageLevel;
 
     public DriveItem(string name, long usedBytes, long totalBytes)
     {
@@ -1009,9 +1016,14 @@ public sealed class DriveItem : ObservableObject
         _targetPercentUsed = CalculatePercent(usedBytes, totalBytes);
         _percentUsed = _targetPercentUsed;
         _sizeText = FormatSize(usedBytes, totalBytes);
+        _freeText = FormatBytes(Math.Max(0L, totalBytes - usedBytes));
+        _usageLevel = LevelFor(_targetPercentUsed);
     }
 
     public string Name { get; }
+
+    /// <summary>The drive letter without the trailing separator, e.g. "C:".</summary>
+    public string Label => Name.TrimEnd('\\', '/');
 
     public double PercentUsed
     {
@@ -1019,16 +1031,32 @@ public sealed class DriveItem : ObservableObject
         private set => SetProperty(ref _percentUsed, value);
     }
 
+    /// <summary>"used / total", e.g. "252.10 GB / 501 GB".</summary>
     public string SizeText
     {
         get => _sizeText;
         private set => SetProperty(ref _sizeText, value);
     }
 
+    public string FreeText
+    {
+        get => _freeText;
+        private set => SetProperty(ref _freeText, value);
+    }
+
+    /// <summary>"Normal", "High" (≥ 85 %) or "Critical" (≥ 95 %); drives the bar colour.</summary>
+    public string UsageLevel
+    {
+        get => _usageLevel;
+        private set => SetProperty(ref _usageLevel, value);
+    }
+
     public void UpdateTarget(long usedBytes, long totalBytes)
     {
         _targetPercentUsed = CalculatePercent(usedBytes, totalBytes);
         SizeText = FormatSize(usedBytes, totalBytes);
+        FreeText = FormatBytes(Math.Max(0L, totalBytes - usedBytes));
+        UsageLevel = LevelFor(_targetPercentUsed);
     }
 
     public void SnapToTarget()
@@ -1036,9 +1064,23 @@ public sealed class DriveItem : ObservableObject
         PercentUsed = _targetPercentUsed;
     }
 
+    private static string LevelFor(double percent) =>
+        percent >= CriticalUsagePercent ? "Critical" : percent >= HighUsagePercent ? "High" : "Normal";
+
     private static double CalculatePercent(long usedBytes, long totalBytes) => totalBytes <= 0 ? 0 : usedBytes * 100d / totalBytes;
-    private static string FormatSize(long usedBytes, long totalBytes) => $"{ToGb(usedBytes):N2} GB/{ToGb(totalBytes):N0} GB";
-    private static double ToGb(long bytes) => bytes / 1024d / 1024d / 1024d;
+    private static string FormatSize(long usedBytes, long totalBytes) => $"{FormatBytes(usedBytes)} / {FormatBytes(totalBytes)}";
+
+    /// <summary>GB below 1 TB, otherwise TB, so large disks never need a thousands separator.</summary>
+    internal static string FormatBytes(long bytes)
+    {
+        var gb = Math.Max(0L, bytes) / 1024d / 1024d / 1024d;
+        if (gb >= 1000d)
+        {
+            return $"{gb / 1024d:0.##} TB";
+        }
+
+        return gb >= 100d ? $"{gb:0} GB" : $"{gb:0.#} GB";
+    }
 }
 
 

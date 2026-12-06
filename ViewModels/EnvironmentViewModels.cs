@@ -195,6 +195,57 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
     public Visibility InstallDirectoryVisibility => IsInstalled && !string.IsNullOrWhiteSpace(InstallDirectory)
         ? Visibility.Visible
         : Visibility.Collapsed;
+
+    // The outcome of the last install / uninstall / runtime action, shown on
+    // the card itself instead of in a pop-up. It survives the status refresh
+    // that follows every operation and is cleared when the next one starts.
+    private EnvironmentResultKind _resultKind;
+    private string _resultText = string.Empty;
+    private string? _resultLogPath;
+    public EnvironmentResultKind ResultKind => _resultKind;
+    public string ResultText => _resultText;
+    public string? ResultLogPath => _resultLogPath;
+    public Visibility ResultVisibility => _resultText.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility ResultLogVisibility => string.IsNullOrWhiteSpace(_resultLogPath) ? Visibility.Collapsed : Visibility.Visible;
+    public string ResultIcon => _resultKind switch
+    {
+        EnvironmentResultKind.Failure => "",
+        EnvironmentResultKind.Warning => "",
+        _ => ""
+    };
+    public Brush ResultBrush => _resultKind switch
+    {
+        EnvironmentResultKind.Failure => Brushes.IndianRed,
+        EnvironmentResultKind.Warning => Brushes.Goldenrod,
+        _ => RuntimeStatusVisuals.Brush(RuntimeStatusKind.Running)
+    };
+
+    public void ShowResult(EnvironmentResultKind kind, string text, string? logPath = null)
+    {
+        _resultKind = kind;
+        _resultText = text?.Trim() ?? string.Empty;
+        _resultLogPath = string.IsNullOrWhiteSpace(logPath) ? null : logPath;
+        RaiseResultProperties();
+    }
+
+    public void ClearResult()
+    {
+        if (_resultText.Length == 0 && _resultLogPath is null) return;
+        _resultText = string.Empty;
+        _resultLogPath = null;
+        RaiseResultProperties();
+    }
+
+    private void RaiseResultProperties()
+    {
+        OnPropertyChanged(nameof(ResultKind));
+        OnPropertyChanged(nameof(ResultText));
+        OnPropertyChanged(nameof(ResultLogPath));
+        OnPropertyChanged(nameof(ResultVisibility));
+        OnPropertyChanged(nameof(ResultLogVisibility));
+        OnPropertyChanged(nameof(ResultIcon));
+        OnPropertyChanged(nameof(ResultBrush));
+    }
     public IReadOnlyList<MySqlReleaseDefinition> MySqlReleaseOptions => MySqlReleaseCatalog.Options;
     public string SelectedMySqlReleaseId
     {
@@ -541,6 +592,7 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
 
     public void SetBusyState(string badgeText, string statusText, double? progress = null)
     {
+        ClearResult();
         _statusKind = RuntimeStatusKind.Starting;
         _installRestartRequired = false;
         _iisUninstallRestartRequired = false;
@@ -723,4 +775,11 @@ public static class RuntimeStatusVisuals
         RuntimeStatusKind.NotInstalled => Brushes.Gray,
         _ => Brushes.SlateGray
     };
+}
+
+public enum EnvironmentResultKind
+{
+    Success,
+    Warning,
+    Failure
 }

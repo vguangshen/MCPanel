@@ -29,16 +29,23 @@ public partial class ReliabilityTests
 
         foreach (var path in new[]
                  {
-                     "PanelMessageDialog.xaml",
                      "CustomWebsiteDialog.xaml",
                      "ProductWebsiteDialog.xaml",
-                     "NginxProxyDialog.xaml",
-                     "PanelInputDialog.xaml"
+                     "NginxProxyDialog.xaml"
                  })
         {
             var xaml = ReadRepositoryFile(path);
             StringAssert.Contains(xaml, "<local:PanelModalWindow");
             StringAssert.Contains(xaml, "Style=\"{StaticResource PanelModalSurface}\"");
+        }
+
+        // Message boxes and one-field prompts use the compact card that sizes to its text.
+        StringAssert.Contains(chrome, "x:Key=\"PanelModalCompactSurface\"");
+        foreach (var path in new[] { "PanelMessageDialog.xaml", "PanelInputDialog.xaml" })
+        {
+            var xaml = ReadRepositoryFile(path);
+            StringAssert.Contains(xaml, "<local:PanelModalWindow");
+            StringAssert.Contains(xaml, "Style=\"{StaticResource PanelModalCompactSurface}\"");
         }
 
         StringAssert.Contains(main, "x:Name=\"DownloadQueueFlyoutLayer\"");

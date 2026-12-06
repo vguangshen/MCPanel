@@ -157,7 +157,7 @@ public sealed partial class ReliabilityTests
                     PanelThemeService.Apply(dark, window.Resources);
                     window.UpdateLayout();
                     window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                    Assert.AreEqual(7, FindVisualChildren<RadioButton>(window)
+                    Assert.AreEqual(8, FindVisualChildren<RadioButton>(window)
                         .Count(button => button.Tag is string glyph && PanelIconCatalog.Find(glyph) is not null &&
                                          FindVisualChildren<PanelIcon>(button).Any(icon => icon.Text == glyph)));
                     Assert.IsTrue(FindVisualChildren<PanelIcon>(window).Any(icon => icon.Text == "\uE921"));

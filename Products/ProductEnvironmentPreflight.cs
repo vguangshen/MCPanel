@@ -7,7 +7,7 @@ internal sealed record ProductEnvironmentPreflightResult(IReadOnlyList<Environme
     public string BuildMessage()
     {
         var names = Missing.Select(ProductEnvironmentPreflight.DisplayName);
-        return $"安装此产品前需要先安装：{string.Join("、", names)}。请先进入左侧“环境”页面完成安装后再重试。";
+        return $"安装此产品前需要先安装：{string.Join("、", names)}。请先进入顶部“环境”页面完成安装后再重试。";
     }
 }
 

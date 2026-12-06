@@ -43,13 +43,13 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
             if (item.Kind == EnvironmentKind.MySql)
             {
                 // Check the server for a MySQL/MariaDB installed by other software
-                // before anything is downloaded.
+                // before anything is downloaded, and report it on the card.
                 var external = await Task.Run(() => MySqlInstallationDetector.PickPreferredExternal(
                     MySqlInstallationDetector.DetectExternal(fresh: true)));
                 if (external is not null)
                 {
                     await RefreshComponentStateAsync(item);
-                    MessageBox.Show(EnvironmentInstaller.BuildExternalMySqlInstallMessage(external), "环境", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    item.ShowResult(EnvironmentResultKind.Warning, EnvironmentInstaller.BuildExternalMySqlInstallMessage(external));
                     return;
                 }
             }
@@ -83,7 +83,8 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
             if (item.Kind == EnvironmentKind.FrpTunnel)
             {
                 await RefreshComponentStateAsync(item);
-                MessageBox.Show("FRP 客户端已安装并启动，已注册为自动启动的 Windows 服务。可以点击“管理”修改连接和映射配置。", "环境", MessageBoxButton.OK, MessageBoxImage.Information);
+                item.ShowResult(EnvironmentResultKind.Success,
+                    "FRP 客户端已安装并启动，已注册为自动启动的 Windows 服务。可以点击“管理”修改连接和映射配置。");
             }
             else
             {
@@ -91,7 +92,7 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
                 item.Progress = 100;
                 item.BadgeText = "已安装";
                 item.BadgeBrush = RuntimeStatusVisuals.Brush(RuntimeStatusKind.Running);
-                MessageBox.Show($"{item.Title} 安装流程已完成。", "环境", MessageBoxButton.OK, MessageBoxImage.Information);
+                item.ShowResult(EnvironmentResultKind.Success, $"{item.Title} 安装完成。");
             }
         }
         catch (InstallRestartRequiredException ex)
@@ -100,7 +101,7 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
             item.BadgeText = "需重启";
             item.BadgeBrush = Brushes.Goldenrod;
             item.MarkInstallRestartRequired();
-            MessageBox.Show(ex.Message, "环境", MessageBoxButton.OK, MessageBoxImage.Information);
+            item.ShowResult(EnvironmentResultKind.Warning, ex.Message);
         }
         catch (Exception ex)
         {
@@ -124,7 +125,7 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
             item.StatusText = message;
             item.Progress = 0;
             await RefreshEnvironmentStatesAsync(preserveBusy: true);
-            MessageBox.Show(message, "环境", MessageBoxButton.OK, MessageBoxImage.Information);
+            item.ShowResult(UninstallResultKind(item.Kind), message);
         }
         catch (Exception ex)
         {
@@ -229,7 +230,7 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
             await RefreshEnvironmentStatesAsync(preserveBusy: true);
             item.StatusText = message;
             if (action == "Uninstall")
-                MessageBox.Show(message, "环境", MessageBoxButton.OK, MessageBoxImage.Information);
+                item.ShowResult(UninstallResultKind(item.Kind), message);
         }
         catch (Exception ex)
         {
@@ -332,7 +333,7 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
             item.StatusText = $"连接 MySQL 失败：{ex.Message}";
             item.BadgeText = "失败";
             item.BadgeBrush = Brushes.IndianRed;
-            MessageBox.Show(item.StatusText, "环境", MessageBoxButton.OK, MessageBoxImage.Information);
+            item.ShowResult(EnvironmentResultKind.Failure, item.StatusText);
             await RefreshRuntimeStatesAfterOperationAsync();
         }
         finally
@@ -397,7 +398,7 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
             item.StatusText = $"连接 SQL Server 失败：{ex.Message}";
             item.BadgeText = "失败";
             item.BadgeBrush = Brushes.IndianRed;
-            MessageBox.Show(item.StatusText, "环境", MessageBoxButton.OK, MessageBoxImage.Information);
+            item.ShowResult(EnvironmentResultKind.Failure, item.StatusText);
             await RefreshRuntimeStatesAfterOperationAsync();
         }
         finally
@@ -731,8 +732,10 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
         EnvironmentItem item,
         string operation,
         Exception exception,
-        string dialogTitle = "环境")
+        string? dialogTitle = null)
     {
+        // Card actions report on the card (with a link to the log); only
+        // callers outside the 环境 page pass a title and still get a dialog.
         var fallbackLog = EnvironmentOperationDiagnostics.RecordFailure(item.Title, operation, exception);
         var attachedLog = EnvironmentOperationDiagnostics.FindAttachedLogPath(exception);
         var logPath = !string.IsNullOrWhiteSpace(attachedLog) && File.Exists(attachedLog)
@@ -746,7 +749,38 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
         item.StatusText = CompactEnvironmentStatus(fullMessage);
         item.BadgeText = iisCoreInstalledButNeedsRepair ? "需修复" : "失败";
         item.BadgeBrush = iisCoreInstalledButNeedsRepair ? Brushes.Goldenrod : Brushes.IndianRed;
-        ShowOperationFailureDialog(fullMessage, logPath, dialogTitle);
+        item.ShowResult(
+            iisCoreInstalledButNeedsRepair ? EnvironmentResultKind.Warning : EnvironmentResultKind.Failure,
+            fullMessage,
+            !string.IsNullOrWhiteSpace(logPath) && File.Exists(logPath) ? logPath : null);
+        if (dialogTitle is not null)
+        {
+            ShowOperationFailureDialog(fullMessage, logPath, dialogTitle);
+        }
+    }
+
+    // An IIS uninstall that Windows staged until the next restart is not done yet.
+    private static EnvironmentResultKind UninstallResultKind(EnvironmentKind kind) =>
+        kind == EnvironmentKind.Iis && EnvironmentRuntimeService.HasIisUninstallContinuation
+            ? EnvironmentResultKind.Warning
+            : EnvironmentResultKind.Success;
+
+    internal void EnvironmentResultLog_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not EnvironmentItem { ResultLogPath: { } logPath }) return;
+        try
+        {
+            ShellOpen.File(logPath);
+        }
+        catch (Exception openError)
+        {
+            MessageBox.Show($"无法打开日志：{openError.Message}{Environment.NewLine}{logPath}", "环境", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    internal void EnvironmentResultDismiss_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is EnvironmentItem item) item.ClearResult();
     }
 
     private void ShowServiceOperationFailure(ServiceItem service, string operation, Exception exception)

@@ -117,51 +117,6 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Style="{DynamicResource Card}" Padding="16,10" Margin="0,0,0,8">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="42" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Border Width="36" Height="36" CornerRadius="7" Background="{DynamicResource TonalBrush}" VerticalAlignment="Center">
-                    <local:PanelIcon Text="&#xE8D4;" FontSize="18" Foreground="{DynamicResource TonalTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <StackPanel Grid.Column="1" Margin="12,0,16,0" VerticalAlignment="Center">
-                    <TextBlock Text="账号管理 API" Style="{DynamicResource SectionTitle}" FontSize="18" />
-                    <TextBlock Text="连接云端账号管理与本机服务；数据库配置由云端统一管理。" Margin="0,3,0,0" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <ToggleButton IsChecked="{Binding AccountApiEnabled, Mode=OneWay}"
-                                      Style="{DynamicResource PanelToggleSwitch}"
-                                      Click="Enabled_Click"
-                                      IsEnabled="{Binding CanToggleEnabled}"
-                                      ToolTip="开启后由 MCPanel 托管运行；关闭后停止内置 Account API。"
-                                      AutomationProperties.Name="启用账号 API" />
-                        <TextBlock Margin="8,0,0,0"
-                                   VerticalAlignment="Center"
-                                   FontSize="11"
-                                   FontWeight="SemiBold">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Text" Value="未启用" />
-                                    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding AccountApiEnabled}" Value="True">
-                                            <Setter Property="Text" Value="已启用" />
-                                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </StackPanel>
-
-                </StackPanel>
-            </Grid>
-        </Border>
-
         <Grid x:Name="MetricsGrid" Grid.Row="1" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -171,7 +126,35 @@
             </Grid.ColumnDefinitions>
             <Border Grid.Column="0" Style="{DynamicResource Card}" Padding="12,8" Margin="0,0,6,0">
                 <StackPanel>
-                    <TextBlock Text="内置 API 版本" Style="{StaticResource AccountCaption}" />
+                    <!-- The page has no title header any more: the enable switch lives with the API status. -->
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,-4,0,-4">
+                            <ToggleButton IsChecked="{Binding AccountApiEnabled, Mode=OneWay}"
+                                          Style="{DynamicResource PanelToggleSwitch}"
+                                          Click="Enabled_Click"
+                                          IsEnabled="{Binding CanToggleEnabled}"
+                                          ToolTip="开启后由 MCPanel 托管运行；关闭后停止内置 Account API。"
+                                          AutomationProperties.Name="启用账号 API" />
+                            <TextBlock Margin="8,0,0,0"
+                                       VerticalAlignment="Center"
+                                       FontSize="11"
+                                       FontWeight="SemiBold">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="未启用" />
+                                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding AccountApiEnabled}" Value="True">
+                                                <Setter Property="Text" Value="已启用" />
+                                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                        <TextBlock Text="内置 API 版本" Style="{StaticResource AccountCaption}" VerticalAlignment="Center" />
+                    </DockPanel>
                     <TextBlock Text="{Binding VersionText}" Style="{StaticResource AccountMetricValue}" Margin="0,3,0,0" />
                     <TextBlock Text="{Binding RuntimeStateText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
@@ -248,7 +231,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="内置 Account API 运行状态" FontSize="14" FontWeight="SemiBold" />
+                            <TextBlock Text="内置 Account API 运行状态" Style="{DynamicResource CardTitle}" />
                             <TextBlock Text="{Binding HeaderHintText}" Style="{StaticResource AccountCaption}" FontSize="10" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <Button Grid.Column="1" Content="刷新" Style="{DynamicResource RoundedRectTonalButton}" Height="27" Padding="10,0" Click="Refresh_Click" IsEnabled="{Binding CanInteract}" />
@@ -325,7 +308,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBlock Text="安全认证" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="安全认证" Style="{DynamicResource CardTitle}" />
                     <TextBlock Grid.Row="1" Text="网页后台与内置 API 使用同一枚 HMAC 密钥。" Style="{StaticResource AccountCaption}" FontSize="10" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Row="2" Text="当前签名密钥" Style="{StaticResource AccountCaption}" Margin="0,7,0,3" />
                     <Grid Grid.Row="3">
@@ -363,7 +346,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="数据库连接健康" FontSize="16" FontWeight="SemiBold" />
+                            <TextBlock Text="数据库连接健康" Style="{DynamicResource CardTitle}" />
                             <TextBlock Text="内置 /health 检查 SQL Server / MySQL。" Style="{StaticResource AccountCaption}" FontSize="10" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -395,7 +378,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="审计与运行日志" FontSize="16" FontWeight="SemiBold" />
+                            <TextBlock Text="审计与运行日志" Style="{DynamicResource CardTitle}" />
                             <TextBlock Text="{Binding LogHintText}" Style="{StaticResource AccountCaption}" FontSize="10" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">

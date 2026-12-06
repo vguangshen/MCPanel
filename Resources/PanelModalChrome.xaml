@@ -17,6 +17,29 @@
         </Setter>
     </Style>
 
+    <!-- Message boxes and one-field prompts: a narrow card that grows with its
+         text (up to the overlay height, then the message scrolls). The large
+         PanelModalSurface stays for the form dialogs. -->
+    <Style x:Key="PanelModalCompactSurface" TargetType="Border" BasedOn="{StaticResource PanelModalSurface}">
+        <Setter Property="Width" Value="440" />
+        <Setter Property="Height" Value="Auto" />
+        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="Padding" Value="22,20,22,18" />
+        <Setter Property="Effect">
+            <Setter.Value>
+                <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.28" Color="#000000" />
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="PanelModalCompactIconBadge" TargetType="Border">
+        <Setter Property="Width" Value="36" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Background" Value="{DynamicResource DialogTonalBrush}" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+
     <Style x:Key="PanelModalContentCard" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource DialogLineBrush}" />

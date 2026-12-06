@@ -92,7 +92,7 @@ public sealed class CustomWebsiteService
             var appcmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "inetsrv", "appcmd.exe");
             if (!File.Exists(appcmd))
             {
-                throw new InvalidOperationException("请先进入左侧“环境”页面安装 Web Server / IIS，再创建网站。");
+                throw new InvalidOperationException("请先进入顶部“环境”页面安装 Web Server / IIS，再创建网站。");
             }
 
             if (definition.SslEnabled && definition.RedirectHttpToHttps &&

@@ -86,7 +86,8 @@ public class PanelModalWindow : Window
         card.LayoutTransform = PanelUiScale.Transform;
         card.MaxWidth = Math.Max(1d, (Width - 24d) / scale);
         card.MaxHeight = Math.Max(1d, (Height - 24d) / scale);
-        if (card.Child is not Grid body) return;
+        // Compact cards size to their content and scroll their own message.
+        if (double.IsNaN(card.Height) || card.Child is not Grid body) return;
         if ((Height - 24d) / scale < StandardCardHeight && body.Parent is Border)
         {
             card.Child = null;

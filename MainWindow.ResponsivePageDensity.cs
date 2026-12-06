@@ -10,8 +10,10 @@ namespace MCPanel;
 
 public partial class MainWindow
 {
-    private const double IconOnlyNavigationBreakpoint = 1100d;
-    private const double IconOnlyNavigationWidth = 72d;
+    /// <summary>Width of one tile when the top navigation shows icons only (labels move to tool tips).</summary>
+    private const double IconOnlyNavigationItemWidth = 40d;
+    /// <summary>Labelled navigation width, measured once while the labels are shown.</summary>
+    private double _labeledNavigationWidth;
     private const double ShortViewportBreakpoint = 760d;
     private const double NarrowHomeContentBreakpoint = 620d;
 
@@ -23,14 +25,20 @@ public partial class MainWindow
     /// </summary>
     private void ApplyResponsivePageDensity(double width, double height)
     {
-        var iconOnlyNavigation = width < IconOnlyNavigationBreakpoint;
+        var (iconOnlyNavigation, showBrandText) = ChooseHeaderLayout(width);
         var compactPageDensity = width < CompactShellBreakpoint || height < ShortViewportBreakpoint;
 
+        HeaderBrandText.Visibility = showBrandText ? Visibility.Visible : Visibility.Collapsed;
         ApplyIconOnlyNavigation(iconOnlyNavigation);
-        var contentWidth = width - (iconOnlyNavigation ? IconOnlyNavigationWidth : width < CompactShellBreakpoint ? 190d : 226d) - (width < CompactShellBreakpoint ? 32d : 48d);
+        // Navigation lives in the header, so pages get the full window width.
+        var contentWidth = width - (width < CompactShellBreakpoint ? 32d : 48d);
         _model.SetProductColumnCount(contentWidth >= 850d ? 3 : contentWidth >= 580d ? 2 : 1);
-        _model.SetEnvironmentColumnCount(contentWidth >= 850d ? 3 : contentWidth >= 560d ? 2 : 1);
+        _model.SetEnvironmentColumnCount(contentWidth >= 740d ? 3 : contentWidth >= 560d ? 2 : 1);
+        // Two account fields side by side need about 300 DIP inside a card.
+        _model.SetEnvironmentCredentialColumnCount(contentWidth / _model.EnvironmentColumnCount - 40d >= 300d ? 2 : 1);
         _model.SetHomeServiceColumnCount(contentWidth >= 850d ? 3 : contentWidth >= 620d ? 2 : 1);
+        // Disk bars sit beside the 240 DIP gauges; two columns once each bar keeps ~400 DIP.
+        _model.SetHomeDriveColumnCount(contentWidth >= 1100d ? 2 : 1);
 
         ResponsiveDensity.SetIsCompact(this, compactPageDensity);
         ResponsiveDensity.SetIsNarrow(this, contentWidth < NarrowHomeContentBreakpoint);
@@ -38,22 +46,54 @@ public partial class MainWindow
         AccountApiPageControl.MinHeight = 0d;
         AccountApiPageControl.VerticalAlignment = VerticalAlignment.Stretch;
         AccountApiPageControl.HorizontalAlignment = HorizontalAlignment.Stretch;
+        RustDeskPageControl.MinHeight = 0d;
+        RustDeskPageControl.VerticalAlignment = VerticalAlignment.Stretch;
+        RustDeskPageControl.HorizontalAlignment = HorizontalAlignment.Stretch;
         LogViewerPageControl.MinHeight = 0d;
         LogViewerPageControl.VerticalAlignment = VerticalAlignment.Stretch;
         LogViewerPageControl.HorizontalAlignment = HorizontalAlignment.Stretch;
     }
 
-    private void ApplyIconOnlyNavigation(bool iconOnly)
+    /// <summary>
+    /// The page tiles are centred on the whole window, so each side column
+    /// gets half of what the tiles leave over. Keep the brand text and the
+    /// tile labels only while both sides still hold their content; otherwise
+    /// drop the brand text first, then the labels (the switch point is
+    /// measured from the real widths, not a fixed breakpoint).
+    /// </summary>
+    private (bool IconOnly, bool BrandText) ChooseHeaderLayout(double width)
     {
-        if (NavRail.Parent is DockPanel navDock &&
-            navDock.Parent is Border navBorder &&
-            navBorder.Parent is Grid shellGrid &&
-            shellGrid.ColumnDefinitions.Count >= 2 &&
-            iconOnly)
+        var labeledWidth = MeasureLabeledNavigationWidth();
+
+        HeaderWindowButtons.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var buttonsWidth = HeaderWindowButtons.DesiredSize.Width;
+        var brandMargin = HeaderBrand.Margin.Left + HeaderBrand.Margin.Right;
+        var brandIconWidth = MainBrandLogo.Width + brandMargin;
+        HeaderBrandText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var brandFullWidth = brandIconWidth + HeaderBrandText.DesiredSize.Width + HeaderBrandText.Margin.Left + HeaderBrandText.Margin.Right;
+
+        bool Fits(double navigation, double brand) => width >= navigation + 2d * Math.Max(brand, buttonsWidth);
+        if (Fits(labeledWidth, brandFullWidth)) return (false, true);
+        if (Fits(labeledWidth, brandIconWidth)) return (false, false);
+        // Icon-only tiles pair with the logo alone, as in the narrowest layout.
+        return (true, false);
+    }
+
+    private double MeasureLabeledNavigationWidth()
+    {
+        var labeled = NavItemsPanel.Children.OfType<RadioButton>().All(button => button.ToolTip is null);
+        if (labeled)
         {
-            shellGrid.ColumnDefinitions[0].Width = new GridLength(IconOnlyNavigationWidth);
+            NavItemsPanel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            if (NavItemsPanel.DesiredSize.Width > 1d) _labeledNavigationWidth = NavItemsPanel.DesiredSize.Width;
         }
 
+        // Before the first measure, assume a typical width for eight labelled tiles.
+        return _labeledNavigationWidth > 1d ? _labeledNavigationWidth : 520d;
+    }
+
+    private void ApplyIconOnlyNavigation(bool iconOnly)
+    {
         foreach (var button in NavItemsPanel.Children.OfType<RadioButton>())
         {
             if (!_navigationLabels.TryGetValue(button, out var originalContent))
@@ -69,19 +109,15 @@ public partial class MainWindow
             {
                 button.Content = string.Empty;
                 button.ToolTip = label;
-                button.Width = 56d;
-                button.HorizontalAlignment = HorizontalAlignment.Center;
-                button.Margin = new Thickness(8d, 3d, 8d, 3d);
-                button.Padding = new Thickness(11d, 0d, 11d, 0d);
+                button.MinWidth = IconOnlyNavigationItemWidth;
+                button.Padding = new Thickness(6d, 0d, 6d, 0d);
             }
             else
             {
                 button.Content = originalContent;
                 button.ToolTip = null;
-                button.Width = double.NaN;
-                button.HorizontalAlignment = HorizontalAlignment.Stretch;
-                button.Margin = new Thickness(10d, 3d, 10d, 3d);
-                button.Padding = new Thickness(14d, 0d, 14d, 0d);
+                button.ClearValue(MinWidthProperty);
+                button.ClearValue(PaddingProperty);
             }
         }
     }

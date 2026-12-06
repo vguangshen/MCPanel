@@ -636,11 +636,12 @@ public sealed partial class ApplicationUpdateService
         {
         }
 
+        var helperExited = authorization.HelperProcess is null;
         try
         {
-            if (authorization.HelperProcess is { HasExited: false })
+            if (authorization.HelperProcess is { } helper)
             {
-                authorization.HelperProcess.WaitForExit(3000);
+                helperExited = helper.HasExited || helper.WaitForExit(3000);
             }
         }
         catch
@@ -652,7 +653,16 @@ public sealed partial class ApplicationUpdateService
             authorization.HelperProcess = null;
         }
 
-        TryDeleteDirectory(authorization.HelperRoot);
+        // A helper that is still starting (cold start, antivirus scan of the
+        // fresh runtime copy) has not looked for cancel.flag yet. Deleting the
+        // folder now would remove the flag before the locked MCPanel.exe stops
+        // the delete, leaving an elevated helper waiting for hours. Keep the
+        // flag; the helper exits on it and stale folders are removed by
+        // CleanupStaleUpdaterFiles on a later start.
+        if (helperExited)
+        {
+            TryDeleteDirectory(authorization.HelperRoot);
+        }
     }
 
     public void LaunchUpdater(PreparedApplicationUpdate update) =>
@@ -720,15 +730,25 @@ internal void LaunchUpdater(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "MCPanel", "Updater", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(helperRoot);
-        CopyUpdaterRuntime(AppContext.BaseDirectory, helperRoot);
-        var planFile = Path.Combine(helperRoot, "update-plan.json");
-        AtomicFile.WriteAllText(planFile, JsonSerializer.Serialize(plan, JsonOptions));
-        var helperExe = Path.Combine(helperRoot, "MCPanel.exe");
-        using var updater = ProcessRunner.Start(
-            helperExe,
-            $"--apply-update {Compat.QuoteCommandLineArgument(planFile)}",
-            helperRoot,
-            elevated: !ProcessRunner.IsAdministrator() || RequiresElevation(installDirectory));
+        try
+        {
+            CopyUpdaterRuntime(AppContext.BaseDirectory, helperRoot);
+            var planFile = Path.Combine(helperRoot, "update-plan.json");
+            AtomicFile.WriteAllText(planFile, JsonSerializer.Serialize(plan, JsonOptions));
+            var helperExe = Path.Combine(helperRoot, "MCPanel.exe");
+            using var updater = ProcessRunner.Start(
+                helperExe,
+                $"--apply-update {Compat.QuoteCommandLineArgument(planFile)}",
+                helperRoot,
+                elevated: !ProcessRunner.IsAdministrator() || RequiresElevation(installDirectory));
+        }
+        catch
+        {
+            // A declined UAC prompt (Win32Exception 1223) or any start failure
+            // must not leave a full runtime copy behind for each retry.
+            TryDeleteDirectory(helperRoot);
+            throw;
+        }
     }
 
     public void DiscardPreparedUpdate(PreparedApplicationUpdate? update)

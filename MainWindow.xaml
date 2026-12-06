@@ -8,8 +8,8 @@
         mc:Ignorable="d"
         Title="MCPanel"
         Icon="Assets/AppIcon/mcpanel-logo.ico"
-        Width="1024"
-        Height="633"
+        Width="800"
+        Height="632"
         MinWidth="600"
         MinHeight="360"
         WindowStartupLocation="CenterScreen"
@@ -53,34 +53,52 @@
               FocusManager.IsFocusScope="True"
               Background="{DynamicResource PageBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="64" />
+            <RowDefinition Height="72" />
             <RowDefinition Height="*" />
             <RowDefinition Height="32" />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="{DynamicResource PrimaryBrush}" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+        <Border x:Name="HeaderBar" Grid.Row="0" Background="{DynamicResource PrimaryBrush}" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+            <!-- Top navigation: brand on the left, window buttons on the right and the
+                 page tiles centred on the whole window. The two outer columns share
+                 the leftover width equally, so the tiles stay centred while the window
+                 is resized; ChooseHeaderLayout (MainWindow.ResponsivePageDensity.cs) drops the brand text and then the tile
+                 labels before the sides would overlap. -->
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="250" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="212" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
+                <StackPanel x:Name="HeaderBrand" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="14,0,10,0">
                         <Image x:Name="MainBrandLogo" Source="pack://application:,,,/MCPanel;component/Assets/AppIcon/mcpanel-logo.png"
-                           Width="42"
-                           Height="42"
+                           Width="32"
+                           Height="32"
                            Stretch="Uniform"
                            RenderOptions.BitmapScalingMode="HighQuality" />
-                    <TextBlock Text="MCPanel" Foreground="White" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <TextBlock x:Name="HeaderBrandText" Text="MCPanel" Foreground="White" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
                 </StackPanel>
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-                    <Button Style="{StaticResource TitleBarButton}" Content="&#xE921;" Click="Minimize_Click"
+                <Grid x:Name="NavRail" Grid.Column="1" HorizontalAlignment="Center">
+                    <StackPanel x:Name="NavItemsPanel" Orientation="Horizontal" KeyboardNavigation.DirectionalNavigation="Cycle">
+                    <RadioButton x:Name="HomeNavButton" Style="{StaticResource NavItem}" Content="首页" Tag="&#xE80F;" IsChecked="True" Checked="Nav_Checked" CommandParameter="Home" />
+                    <RadioButton Style="{StaticResource NavItem}" Content="网站" Tag="&#xE7F4;" Checked="Nav_Checked" CommandParameter="Sites" />
+                    <RadioButton Style="{StaticResource NavItem}" Content="产品管理" Tag="&#xE8B7;" Checked="Nav_Checked" CommandParameter="Products" />
+                    <RadioButton Style="{StaticResource NavItem}" Content="环境" Tag="&#xE7F8;" Checked="Nav_Checked" CommandParameter="Environment" />
+                    <RadioButton Style="{StaticResource NavItem}" Content="账号 API" Tag="&#xE8D4;" Checked="Nav_Checked" CommandParameter="AccountApi" />
+                    <RadioButton Style="{StaticResource NavItem}" Content="远程协助" Tag="&#xE8AF;" Checked="Nav_Checked" CommandParameter="RustDesk" />
+                    <RadioButton Style="{StaticResource NavItem}" Content="日志" Tag="&#xE8D7;" Checked="Nav_Checked" CommandParameter="Logs" />
+                    <RadioButton Style="{StaticResource NavItem}" Content="面板设置" Tag="&#xE713;" Checked="Nav_Checked" CommandParameter="Settings" />
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel x:Name="HeaderWindowButtons" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="4,0,0,0">
+                    <Button Style="{StaticResource TitleBarButton}" Width="40" Content="&#xE921;" Click="Minimize_Click"
                             ToolTip="最小化" AutomationProperties.Name="最小化" />
-                    <Button x:Name="MaximizeButton" Style="{StaticResource TitleBarButton}" Content="&#xE922;" Click="Maximize_Click"
+                    <Button x:Name="MaximizeButton" Style="{StaticResource TitleBarButton}" Width="40" Content="&#xE922;" Click="Maximize_Click"
                             ToolTip="最大化" AutomationProperties.Name="最大化" />
-                    <Button Style="{StaticResource TitleBarButton}" Content="&#xE8BB;" Click="Close_Click"
+                    <Button Style="{StaticResource TitleBarButton}" Width="40" Content="&#xE8BB;" Click="Close_Click"
                             ToolTip="关闭到托盘" AutomationProperties.Name="关闭到托盘" />
                 </StackPanel>
 
@@ -88,29 +106,7 @@
         </Border>
 
         <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="226" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
-                <DockPanel>
-                    <Grid x:Name="NavRail" DockPanel.Dock="Top" Margin="0,16,0,0" ClipToBounds="True">
-                        <StackPanel x:Name="NavItemsPanel">
-                        <RadioButton x:Name="HomeNavButton" Style="{StaticResource NavItem}" Content="首页" Tag="&#xE80F;" IsChecked="True" Checked="Nav_Checked" CommandParameter="Home" />
-                        <RadioButton Style="{StaticResource NavItem}" Content="网站" Tag="&#xE7F4;" Checked="Nav_Checked" CommandParameter="Sites" />
-                        <RadioButton Style="{StaticResource NavItem}" Content="产品管理" Tag="&#xE8B7;" Checked="Nav_Checked" CommandParameter="Products" />
-                        <RadioButton Style="{StaticResource NavItem}" Content="环境" Tag="&#xE7F8;" Checked="Nav_Checked" CommandParameter="Environment" />
-                        <RadioButton Style="{StaticResource NavItem}" Content="账号 API" Tag="&#xE8D4;" Checked="Nav_Checked" CommandParameter="AccountApi" />
-                        <RadioButton Style="{StaticResource NavItem}" Content="日志" Tag="&#xE8D7;" Checked="Nav_Checked" CommandParameter="Logs" />
-                        <RadioButton Style="{StaticResource NavItem}" Content="面板设置" Tag="&#xE713;" Checked="Nav_Checked" CommandParameter="Settings" />
-                        </StackPanel>
-                    </Grid>
-
-                </DockPanel>
-            </Border>
-
-            <Grid Grid.Column="1" Margin="24" Background="{DynamicResource PageBrush}">
+            <Grid Margin="24" Background="{DynamicResource PageBrush}">
                 <Border x:Name="PageFocusSentinel"
                         Width="1"
                         Height="1"
@@ -131,89 +127,45 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <Border x:Name="HomeSystemSummaryCard"
-                            Style="{StaticResource Card}"
-                            Padding="{local:Density Normal='22,16', Compact='18,10'}"
-                            Height="{local:Density Normal='92', Narrow='NaN'}">
-                        <!-- Narrow windows stack the hardware lines under the heading. -->
+                    <!-- Resources: CPU / memory gauges beside one bar per disk.
+                         The card grows with the number of disks, so none is
+                         ever clipped; narrow windows put the disks under the
+                         gauges. Hardware details live in 面板设置 → 系统信息. -->
+                    <Border x:Name="HomeResourceCard" Grid.Row="0" Style="{StaticResource Card}"
+                            Padding="{local:Density Normal='16,12', Compact='14,10'}"
+                            Margin="0">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="{local:Density Normal='1.55*', Narrow='0'}" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="{local:Density Normal='0,0,24,0', Narrow='0'}">
-                                <TextBlock Text="系统概览" Style="{StaticResource SectionTitle}" FontSize="20" />
-                                <TextBlock Text="{Binding UptimeText}" Foreground="{DynamicResource MutedBrush}" FontSize="13" Margin="0,3,0,0" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="{local:Density Normal='0', Narrow='1'}" Grid.Column="{local:Density Normal='1', Narrow='0'}" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="{local:Density Normal='24,0,0,0', Narrow='0,10,0,0'}">
-                                <TextBlock x:Name="HomeHardwareCpuText"
-                                           Text="{Binding HardwareCpuText}"
-                                           Foreground="{DynamicResource TextBrush}"
-                                           FontSize="12"
-                                           TextAlignment="Right"
-                                           TextTrimming="CharacterEllipsis"
-                                           TextWrapping="NoWrap" />
-                                <TextBlock x:Name="HomeHardwareMemoryText"
-                                           Text="{Binding HardwareMemoryText}"
-                                           Foreground="{DynamicResource MutedBrush}"
-                                           FontSize="12"
-                                           TextAlignment="Right"
-                                           Margin="0,2,0,0"
-                                           TextWrapping="NoWrap" />
-                                <TextBlock x:Name="HomeHardwareOsText"
-                                           Text="{Binding HardwareOsText}"
-                                           Foreground="{DynamicResource MutedBrush}"
-                                           FontSize="12"
-                                           TextAlignment="Right"
-                                           Margin="0,2,0,0"
-                                           TextTrimming="CharacterEllipsis"
-                                           TextWrapping="NoWrap" />
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-
-                    <Border Grid.Row="1" Style="{StaticResource Card}"
-                            Padding="{local:Density Normal='16,10', Compact='14,7'}"
-                            Margin="{local:Density Normal='0,10,0,0', Compact='0,8,0,0'}"
-                            Height="{local:Density Normal='162', Compact='132', Narrow='NaN'}">
-                        <!-- Narrow windows move the disks under the CPU/memory gauges. -->
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="{local:Density Normal='260', Narrow='*'}" />
-                                <ColumnDefinition Width="{local:Density Normal='1', Narrow='0'}" />
+                                <ColumnDefinition Width="{local:Density Normal='240', Narrow='*'}" />
+                                <ColumnDefinition Width="{local:Density Normal='29', Narrow='0'}" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="资源统计" Style="{StaticResource SectionTitle}" FontSize="17" />
-                                <UniformGrid Columns="2" Margin="0,6,0,0">
-                                    <Grid Margin="0,0,14,0">
+                                <TextBlock Text="资源统计" Style="{StaticResource CardTitle}" />
+                                <UniformGrid Columns="2" Margin="0,8,0,0">
+                                    <Grid Margin="0,0,12,0">
                                         <Grid.RowDefinitions>
-                                            <RowDefinition Height="{local:Density Normal='90', Compact='72'}" />
+                                            <RowDefinition Height="{local:Density Normal='90', Compact='76'}" />
                                             <RowDefinition Height="{local:Density Normal='20', Compact='18'}" />
                                         </Grid.RowDefinitions>
-                                        <Grid Width="{local:Density Normal='86', Compact='70'}" Height="{local:Density Normal='86', Compact='70'}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <local:CircularProgress x:Name="CpuProgress" Value="{Binding CpuUsage}" ProgressBrush="{DynamicResource PrimaryBrush}" TrackBrush="{DynamicResource DisabledBrush}" Width="{local:Density Normal='86', Compact='70'}" Height="{local:Density Normal='86', Compact='70'}" StrokeThickness="9" />
+                                        <Grid Width="{local:Density Normal='86', Compact='72'}" Height="{local:Density Normal='86', Compact='72'}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <local:CircularProgress x:Name="CpuProgress" Value="{Binding CpuUsage}" ProgressBrush="{DynamicResource PrimaryBrush}" TrackBrush="{DynamicResource DisabledBrush}" Width="{local:Density Normal='86', Compact='72'}" Height="{local:Density Normal='86', Compact='72'}" StrokeThickness="9" />
                                             <TextBlock Text="{Binding AnimatedValue, ElementName=CpuProgress, StringFormat={}{0:N0}%}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                                         </Grid>
                                         <TextBlock Grid.Row="1" Text="CPU" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" FontSize="12" FontWeight="SemiBold" />
                                     </Grid>
                                     <Grid>
                                         <Grid.RowDefinitions>
-                                            <RowDefinition Height="{local:Density Normal='90', Compact='72'}" />
+                                            <RowDefinition Height="{local:Density Normal='90', Compact='76'}" />
                                             <RowDefinition Height="{local:Density Normal='20', Compact='18'}" />
                                         </Grid.RowDefinitions>
-                                        <Grid Width="{local:Density Normal='86', Compact='70'}" Height="{local:Density Normal='86', Compact='70'}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <local:CircularProgress x:Name="MemoryProgress" Value="{Binding MemoryUsage}" ProgressBrush="{DynamicResource MemoryBrush}" TrackBrush="{DynamicResource DisabledBrush}" Width="{local:Density Normal='86', Compact='70'}" Height="{local:Density Normal='86', Compact='70'}" StrokeThickness="9" />
+                                        <Grid Width="{local:Density Normal='86', Compact='72'}" Height="{local:Density Normal='86', Compact='72'}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <local:CircularProgress x:Name="MemoryProgress" Value="{Binding MemoryUsage}" ProgressBrush="{DynamicResource MemoryBrush}" TrackBrush="{DynamicResource DisabledBrush}" Width="{local:Density Normal='86', Compact='72'}" Height="{local:Density Normal='86', Compact='72'}" StrokeThickness="9" />
                                             <TextBlock Text="{Binding AnimatedValue, ElementName=MemoryProgress, StringFormat={}{0:N0}%}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                                         </Grid>
                                         <TextBlock Grid.Row="1" Text="内存" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" FontSize="12" FontWeight="SemiBold" />
@@ -221,28 +173,38 @@
                                 </UniformGrid>
                             </StackPanel>
 
-                            <Border Grid.Column="1" Background="{DynamicResource LineBrush}" Margin="6,4,20,4"
+                            <Border Grid.Column="1" Width="1" HorizontalAlignment="Left" Background="{DynamicResource LineBrush}" Margin="8,4,0,4"
                                     Visibility="{local:Density Normal='Visible', Narrow='Collapsed'}" />
 
-                            <StackPanel Grid.Row="{local:Density Normal='0', Narrow='1'}" Grid.Column="{local:Density Normal='2', Narrow='0'}" Margin="{local:Density Normal='0', Narrow='0,16,0,0'}">
-                                <TextBlock Text="磁盘" Style="{StaticResource SectionTitle}" FontSize="17" />
-                                <ItemsControl ItemsSource="{Binding Drives}"
+                            <Grid Grid.Row="{local:Density Normal='0', Narrow='1'}" Grid.Column="{local:Density Normal='2', Narrow='0'}" Margin="{local:Density Normal='0', Narrow='0,14,0,0'}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Drives.Count, StringFormat={}{0} 个分区}"
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Text="磁盘" Style="{StaticResource CardTitle}" />
+                                </DockPanel>
+                                <ItemsControl x:Name="HomeDriveList" Grid.Row="1"
+                                              ItemsSource="{Binding Drives}"
                                               ItemTemplate="{StaticResource DriveStatTemplate}"
-                                              Margin="0,8,0,0">
+                                              Margin="0,8,0,0"
+                                              Focusable="False">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
-                                            <WrapPanel ItemWidth="158" ItemHeight="48" />
+                                            <UniformGrid Columns="{Binding HomeDriveColumnCount}" VerticalAlignment="Top" />
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
                                 </ItemsControl>
-                            </StackPanel>
+                            </Grid>
                         </Grid>
                     </Border>
 
-                    <Border Grid.Row="2" Style="{StaticResource Card}" Margin="{local:Density Normal='0,10,0,0', Compact='0,8,0,0'}" Padding="0">
+                    <Border Grid.Row="1" Style="{StaticResource Card}" Margin="{local:Density Normal='0,10,0,0', Compact='0,8,0,0'}" Padding="0">
                         <DockPanel>
                             <Border DockPanel.Dock="Top" Padding="{local:Density Normal='16,8', Compact='14,5'}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-                                <TextBlock Text="套件服务" Style="{StaticResource SectionTitle}" FontSize="18" />
+                                <TextBlock Text="套件服务" Style="{StaticResource CardTitle}" />
                             </Border>
                             <ItemsControl ItemsSource="{Binding Services}"
                                           ItemTemplate="{StaticResource ServiceStatusTemplate}"
@@ -269,21 +231,19 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Border x:Name="ProductsHeader"
-                            Style="{StaticResource Card}"
-                            Padding="20,16">
+                    <!-- Toolbar (the page name is already in the top navigation):
+                         search with the download queue, store status, refresh. -->
+                    <Border
+                            Style="{StaticResource PageToolbar}">
                         <Grid>
-                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
+                                <!-- The search column takes the space up to 480; the spacer keeps the rest. -->
+                                <ColumnDefinition Width="1000*" MaxWidth="480" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="420" />
-                                <ColumnDefinition Width="132" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="产品仓库" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                                <TextBlock Text="{Binding ProductStoreStatus}" ToolTip="{Binding ProductStoreStatus}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}" FontSize="13" Margin="0,5,0,0" />
-                            </StackPanel>
-                            <Grid x:Name="ProductsSearchHost" Grid.Column="1" Margin="18,0,0,0">
+                            <Grid x:Name="ProductsSearchHost" Grid.Column="0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="64" />
@@ -389,10 +349,14 @@
                                     </Button>
                                 </Grid>
                             </Grid>
-                            <Button x:Name="RefreshProductsButton" Grid.Column="2" Content="刷新在线列表" Style="{StaticResource TonalButton}" Margin="14,0,0,0" Click="RefreshProducts_Click" />
+                            <TextBlock x:Name="ProductStoreStatusText" Grid.Column="2" Text="{Binding ProductStoreStatus}" ToolTip="{Binding ProductStoreStatus}"
+                                       Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center"
+                                       MaxWidth="260" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" />
+                            <Button x:Name="RefreshProductsButton" Grid.Column="3" Content="刷新在线列表" Style="{StaticResource TonalButton}" Margin="12,0,0,0"
+                                    ToolTip="{Binding ProductStoreStatus}" Click="RefreshProducts_Click" />
                         </Grid>
                     </Border>
-                    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="18,14,14,8" Margin="0,12,0,12">
+                    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="18,14,14,8" Margin="0,0,0,12">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -415,7 +379,7 @@
                         </Grid>
                     </Border>
 
-                    <ListBox x:Name="ProductsList"
+                    <ListBox
                              Grid.Row="2"
                              ItemsSource="{Binding VisibleProductRows}"
                              ItemTemplate="{StaticResource ProductGridRowTemplate}"
@@ -466,7 +430,7 @@
                           Width="460"
                           HorizontalAlignment="Right"
                           VerticalAlignment="Top"
-                          Margin="0,86,16,0"
+                          Margin="{local:Density Normal='0,86,16,8', Compact='0,60,16,8'}"
                           Visibility="Collapsed"
                           Focusable="False">
             <Grid x:Name="DownloadQueueFlyoutHost" Width="460">
@@ -524,7 +488,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <Grid x:Name="DownloadQueueHeader">
+                        <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -681,6 +645,11 @@
                     </Grid>
                     <Grid x:Name="ProductsLoginOverlay" Grid.RowSpan="3" Panel.ZIndex="100"
                           Background="{DynamicResource PageBrush}" Visibility="Visible">
+                        <!-- Scrolls in short windows so the 登录 button stays reachable. -->
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <ScrollViewer.Resources>
+                                <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernVerticalScrollBar}" />
+                            </ScrollViewer.Resources>
                         <Border Style="{StaticResource Card}" Width="380" Padding="28,26"
                                 HorizontalAlignment="Center" VerticalAlignment="Center">
                             <StackPanel>
@@ -701,6 +670,7 @@
                                         Click="AdminLogin_Click" IsDefault="False" />
                             </StackPanel>
                         </Border>
+                        </ScrollViewer>
                     </Grid>
                 </Grid>
 
@@ -711,21 +681,6 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Border Style="{StaticResource Card}"
-                            Padding="{local:Density Normal='22,18', Compact='16,12'}"
-                            Margin="{local:Density Normal='0,0,0,16', Compact='0,0,0,10'}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="环境管理" Style="{StaticResource SectionTitle}" />
-                                <TextBlock Text="安装和管理 IIS、Nginx、MySQL、SQL Server、Tomcat 与 FRP 内网穿透。" Foreground="{DynamicResource MutedBrush}" FontSize="14" Margin="0,6,0,0" />
-                            </StackPanel>
-                            <TextBlock Grid.Column="1" Text="6 个组件" Foreground="{DynamicResource MutedBrush}" FontSize="14" VerticalAlignment="Center" Margin="18,0,0,0" />
-                        </Grid>
-                    </Border>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <ScrollViewer.Resources>
                             <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernVerticalScrollBar}" />
@@ -743,6 +698,7 @@
                 </Grid>
 
                 <local:AccountApiPage x:Name="AccountApiPageControl" Visibility="Collapsed" />
+                <local:RustDeskPage x:Name="RustDeskPageControl" Visibility="Collapsed" />
                 <local:LogViewerPage x:Name="LogViewerPageControl" Visibility="Collapsed" />
 
                 <ScrollViewer x:Name="SettingsPage"
@@ -761,250 +717,179 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                    <Border Style="{StaticResource Card}" Padding="20,14" Margin="0,0,0,10">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="面板设置" Style="{StaticResource SectionTitle}" FontSize="20" />
-                                <TextBlock Text="{Binding SettingsStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="12"
-                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
-                                <TextBlock Text="当前版本" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding VersionText}" Foreground="{DynamicResource TonalTextBrush}" FontSize="13"
-                                           FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-
-                    <Grid Grid.Row="1">
+                    <!-- Two columns like the other pages. Left: 系统信息, 存储与目录,
+                         外观主题; right: 数据库工具 (spanning the first two rows)
+                         and 开机自启动 beside 外观主题. The heights pair up closely,
+                         so no card is stretched into an empty block and both
+                         columns end on the same line without any code. Narrow
+                         windows stack all five cards in one column
+                         (ApplySettingsResponsiveColumns). -->
+                    <Grid x:Name="SettingsCardsGrid" Grid.Row="0">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="0.94*" />
-                            <ColumnDefinition Width="1.06*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-                        <Grid Grid.Column="0" Margin="0,0,7,0" VerticalAlignment="Top">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-
-                            <Border Grid.Row="0" Style="{StaticResource Card}" Padding="20,16">
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Text="常规设置" Style="{StaticResource SectionTitle}" FontSize="18" />
-                                        <TextBlock Text="数据库工具与本地配置管理。" Foreground="{DynamicResource MutedBrush}"
-                                                   FontSize="12" Margin="0,4,0,0" />
-                                    </StackPanel>
-
-                                    <StackPanel Grid.Row="1" Margin="0,16,0,0">
-                                        <TextBlock Text="数据库工具" Style="{StaticResource SectionTitle}" FontSize="17" />
-                                        <TextBlock Text="仅检查手动配置路径、软件目录、Windows 默认安装位置和桌面快捷方式；不会扫描整块磁盘。"
-                                                   Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Row="2" Margin="0,11,0,0">
-                                        <ContentControl Content="{Binding NavicatTool}"
-                                                        ContentTemplate="{StaticResource DatabaseToolCardTemplate}" />
-
-                                        <ContentControl Content="{Binding SqlServerTool}"
-                                                        ContentTemplate="{StaticResource DatabaseToolCardTemplate}"
-                                                        Margin="0,8,0,0" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-
-                            <Border x:Name="AppearanceSettingsCard" Grid.Row="1" Style="{StaticResource Card}" Padding="20,16" Margin="0,10,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="外观主题" Style="{StaticResource SectionTitle}" FontSize="18" />
-                                    <TextBlock Text="选择面板的显示主题，支持跟随系统、浅色与夜间模式。"
-                                               Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,4,0,0"
-                                               TextWrapping="Wrap" />
-                                    <UniformGrid Columns="3" Margin="0,12,0,0">
-                                        <RadioButton Content="跟随系统" Tag="System" GroupName="ThemeMode" Style="{StaticResource ThemeSegmentButton}" Margin="0,0,8,0" IsChecked="{Binding IsThemeSystemSelected, Mode=OneWay}" Click="ThemeMode_Click" />
-                                        <RadioButton Content="浅色" Tag="Light" GroupName="ThemeMode" Style="{StaticResource ThemeSegmentButton}" Margin="0,0,8,0" IsChecked="{Binding IsThemeLightSelected, Mode=OneWay}" Click="ThemeMode_Click" />
-                                        <RadioButton Content="夜间" Tag="Dark" GroupName="ThemeMode" Style="{StaticResource ThemeSegmentButton}" IsChecked="{Binding IsThemeDarkSelected, Mode=OneWay}" Click="ThemeMode_Click" />
-                                    </UniformGrid>
-
-                                </StackPanel>
-                            </Border>
-                        </Grid>
-
-                        <Grid Grid.Column="1" Margin="7,0,0,0">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-
-                            <Border Grid.Row="0" Style="{StaticResource Card}" Padding="20,10" Margin="0,0,0,8">
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Text="存储与目录" Style="{StaticResource SectionTitle}" FontSize="18" />
-                                        <TextBlock Text="统一管理运行环境、产品、缓存和诊断文件的位置。" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,4,0,0" />
-                                    </StackPanel>
-                                    <Border Grid.Row="1" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource CardLineBrush}"
-                                             BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,8,0,0">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                            <local:PanelIcon Text="&#xE8B7;" FontSize="14" Foreground="{DynamicResource TonalTextBrush}" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="1" Text="{Binding StoreDataRoot}" Foreground="{DynamicResource TextBrush}" FontSize="11"
-                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding StoreDataRoot}" />
-                                        </Grid>
-                                    </Border>
-                                    <TextBlock Grid.Row="2" Text="所有路径均位于当前软件目录下，迁移时可以和程序及相关数据一并转移。"
-                                                Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0" />
-                                    <UniformGrid Grid.Row="3" Columns="4" Margin="0,8,0,0">
-                                        <Button Content="数据目录" MinWidth="0" Height="34" FontSize="12" Padding="8,0" Style="{StaticResource RoundedRectButton}" Margin="0,0,7,0" Click="SettingsAction_Click" Tag="OpenStoreData" />
-                                        <Button Content="运行环境" MinWidth="0" Height="34" FontSize="12" Padding="8,0" Style="{StaticResource RoundedRectTonalButton}" Margin="0,0,7,0" Click="SettingsAction_Click" Tag="OpenRuntime" />
-                                        <Button Content="产品目录" MinWidth="0" Height="34" FontSize="12" Padding="8,0" Style="{StaticResource RoundedRectTonalButton}" Margin="0,0,7,0" Click="SettingsAction_Click" Tag="OpenProducts" />
-                                        <Button Content="诊断日志" MinWidth="0" Height="34" FontSize="12" Padding="8,0" Style="{StaticResource RoundedRectTonalButton}" Margin="0" Click="SettingsAction_Click" Tag="OpenLogs" />
-                                    </UniformGrid>
-                                    <Grid Grid.Row="4" HorizontalAlignment="Right" Margin="0,8,0,0">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                                            <TextBlock Text="面板运行内存" Foreground="{DynamicResource TextBrush}" FontSize="12" FontWeight="SemiBold" />
-                                            <TextBlock Text="{Binding PanelMemoryUsageText}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="8,1,0,0" />
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Content="清理内存" Width="78" Height="30" FontSize="11" Style="{StaticResource RoundedRectTonalButton}"
-                                                ToolTip="回收可释放的托管内存并整理面板工作集，不会删除产品文件。"
-                                                Click="SettingsAction_Click" Tag="ClearPanelMemory" />
-                                    </Grid>
-                                </Grid>
-                            </Border>
-
-                            <Border x:Name="SoftwareUpdateCard" Grid.Row="1" Style="{StaticResource Card}" Padding="20,10" Margin="0,0,0,8">
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="1" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="48" />
-                                    </Grid.RowDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Text="软件更新" Style="{StaticResource SectionTitle}" FontSize="18" />
-                                        <TextBlock Text="程序文件可安全更新，StoreData、Web 产品与运行环境保持不变。"
-                                                   Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-
-                                    <Grid Grid.Row="1" Margin="0,10,0,8">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <local:PanelIcon Text="&#xE896;" FontSize="18"
-                                                   Foreground="{DynamicResource TonalTextBrush}" VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="1">
-                                            <TextBlock Text="在线更新" Foreground="{DynamicResource TextBrush}" FontSize="13" FontWeight="SemiBold" />
-                                            <TextBlock Text="检查最新版本并下载更新，无需额外配置"
-                                                       Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,12,0"
-                                                       TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                        <Button x:Name="CheckOnlineUpdateButton" Grid.Column="2" Content="检查并更新" Width="112" Height="34" FontSize="11"
-                                                Style="{StaticResource WebsitePrimaryActionButton}" IsEnabled="{Binding CanStartUpdate}"
-                                                Click="CheckOnlineUpdate_Click" />
-                                    </Grid>
-
-                                    <Border Grid.Row="2" Background="{DynamicResource LineBrush}" />
-
-                                    <Grid Grid.Row="3" Margin="0,8,0,0">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <local:PanelIcon Text="&#xE8B7;" FontSize="17"
-                                                   Foreground="{DynamicResource TonalTextBrush}" VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="1">
-                                            <TextBlock Text="本地更新" Foreground="{DynamicResource TextBrush}" FontSize="13" FontWeight="SemiBold" />
-                                            <TextBlock Text="选择离线 ZIP，完成版本、路径与校验检查后安装"
-                                                       Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,12,0"
-                                                       TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                        <Button Grid.Column="2" Content="选择更新包" Width="112" Height="34" FontSize="11"
-                                                Style="{StaticResource WebsiteActionButton}" IsEnabled="{Binding CanStartUpdate}"
-                                                Click="LocalUpdate_Click" />
-                                    </Grid>
-
-                                    <Grid Grid.Row="4" Margin="0,8,0,0">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <Ellipse Width="6" Height="6" Fill="{DynamicResource TonalTextBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" />
-                                        <TextBlock Grid.Column="1" Text="{Binding UpdateStatus}" Foreground="{DynamicResource MutedBrush}"
-                                                   FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding UpdateStatus}" />
-                                    </Grid>
-
-                                    <Grid Grid.Row="5" Height="40" Margin="0,8,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <Grid Grid.Column="0" Height="30" Margin="0,0,14,0" VerticalAlignment="Center">
-                                            <ProgressBar x:Name="ApplicationUpdateProgress"
-                                                         Style="{StaticResource ProductNativeProgress}"
-                                                         Value="{Binding UpdateProgress, Mode=OneWay}"
-                                                         Maximum="100"
-                                                         Height="10"
-                                                         VerticalAlignment="Center"
-                                                         AutomationProperties.Name="软件更新进度" />
-                                            <TextBlock x:Name="ApplicationUpdateProgressText"
-                                                       Text="{Binding UpdateProgress, StringFormat={}{0:N0}%}"
-                                                       Foreground="{DynamicResource TextBrush}"
-                                                       FontSize="11"
-                                                       FontWeight="SemiBold"
-                                                       HorizontalAlignment="Center"
-                                                       VerticalAlignment="Center"
-                                                       IsHitTestVisible="False" />
-                                        </Grid>
-                                        <Button Grid.Column="1" Content="取消" Width="70" Height="30" FontSize="11"
-                                                HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                Style="{StaticResource WebsiteActionButton}"
-                                                IsEnabled="{Binding CanCancelUpdate}"
-                                                Visibility="{Binding IsUpdateBusy, Converter={StaticResource BooleanToVisibility}}"
-                                                Click="CancelApplicationUpdate_Click" />
-                                    </Grid>
-                                 </Grid>
-                              </Border>
-
-                            <Border x:Name="StartupSettingsCard"
-                                    Grid.Row="2"
-                                    Style="{StaticResource Card}"
-                                    Height="{Binding ActualHeight, ElementName=AppearanceSettingsCard, Converter={StaticResource SubtractConverter}, ConverterParameter=21.5, Mode=OneWay}"
-                                    MinHeight="84"
-                                    Padding="20,14"
-                                    Margin="0,0,0,8">
-                                <Grid>
+                        <Border x:Name="SystemInfoSettingsCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource Card}" Padding="20,16" Margin="0,0,6,0">
+                            <StackPanel>
+                                <TextBlock Text="系统信息" Style="{StaticResource CardTitle}" />
+                                <Grid Margin="0,10,0,0">
+                                    <Grid.Resources>
+                                        <Style x:Key="InfoLabel" TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                            <Setter Property="FontSize" Value="12" />
+                                            <Setter Property="Margin" Value="0,0,12,7" />
+                                        </Style>
+                                        <Style x:Key="InfoValue" TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                            <Setter Property="FontSize" Value="12" />
+                                            <Setter Property="Margin" Value="0,0,0,7" />
+                                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                            <Setter Property="TextWrapping" Value="NoWrap" />
+                                            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                                        </Style>
+                                    </Grid.Resources>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="开机自启动" Style="{StaticResource SectionTitle}" FontSize="17" />
-                                        <TextBlock Text="登录 Windows 后仅驻留托盘，单击托盘图标再打开面板"
-                                                   Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0"
-                                                   TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <ToggleButton Grid.Column="1"
-                                                  Style="{StaticResource PanelToggleSwitch}"
-                                                  IsChecked="{Binding IsStartupEnabled, Mode=TwoWay}"
-                                                  Click="StartupToggle_Click"
-                                                  ToolTip="登录 Windows 后自动启动 MCPanel 并驻留托盘"
-                                                  AutomationProperties.Name="开机自启动"
-                                                  Margin="18,0,0,0" />
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="处理器" Style="{StaticResource InfoLabel}" />
+                                    <TextBlock x:Name="SettingsHardwareCpuText" Grid.Row="0" Grid.Column="1" Text="{Binding HardwareCpuText}" Style="{StaticResource InfoValue}" />
+                                    <TextBlock Grid.Row="1" Text="内存" Style="{StaticResource InfoLabel}" />
+                                    <TextBlock x:Name="SettingsHardwareMemoryText" Grid.Row="1" Grid.Column="1" Text="{Binding HardwareMemoryText}" Style="{StaticResource InfoValue}" />
+                                    <TextBlock Grid.Row="2" Text="操作系统" Style="{StaticResource InfoLabel}" />
+                                    <TextBlock x:Name="SettingsHardwareOsText" Grid.Row="2" Grid.Column="1" Text="{Binding HardwareOsText}" Style="{StaticResource InfoValue}" />
+                                    <TextBlock Grid.Row="3" Text="面板运行" Style="{StaticResource InfoLabel}" />
+                                    <TextBlock x:Name="SettingsUptimeText" Grid.Row="3" Grid.Column="1" Text="{Binding UptimeText}" Style="{StaticResource InfoValue}" />
+                                    <TextBlock Grid.Row="4" Text="面板版本" Style="{StaticResource InfoLabel}" Margin="0,0,12,0" />
+                                    <TextBlock x:Name="SettingsVersionText" Grid.Row="4" Grid.Column="1" Text="{Binding VersionText}" Style="{StaticResource InfoValue}"
+                                               Foreground="{DynamicResource TonalTextBrush}" FontWeight="SemiBold" Margin="0" />
                                 </Grid>
-                            </Border>
+                            </StackPanel>
+                        </Border>
 
-                         </Grid>
+                        <Border x:Name="StorageSettingsCard" Grid.Row="1" Grid.Column="0" Style="{StaticResource Card}" Padding="20,16" Margin="0,12,6,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="存储与目录" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Text="统一管理运行环境、产品、缓存和诊断文件的位置。" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <Border Grid.Row="1" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource CardLineBrush}"
+                                         BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,8,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <local:PanelIcon Text="&#xE8B7;" FontSize="14" Foreground="{DynamicResource TonalTextBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding StoreDataRoot}" Foreground="{DynamicResource TextBrush}" FontSize="11"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding StoreDataRoot}" />
+                                    </Grid>
+                                </Border>
+                                <TextBlock Grid.Row="2" Text="所有路径均位于当前软件目录下，迁移时可以和程序及相关数据一并转移。"
+                                            Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0" />
+                                <UniformGrid Grid.Row="3" Columns="4" Margin="0,8,0,0">
+                                    <Button Content="数据目录" MinWidth="0" Height="34" FontSize="12" Padding="8,0" Style="{StaticResource RoundedRectButton}" Margin="0,0,7,0" Click="SettingsAction_Click" Tag="OpenStoreData" />
+                                    <Button Content="运行环境" MinWidth="0" Height="34" FontSize="12" Padding="8,0" Style="{StaticResource RoundedRectTonalButton}" Margin="0,0,7,0" Click="SettingsAction_Click" Tag="OpenRuntime" />
+                                    <Button Content="产品目录" MinWidth="0" Height="34" FontSize="12" Padding="8,0" Style="{StaticResource RoundedRectTonalButton}" Margin="0,0,7,0" Click="SettingsAction_Click" Tag="OpenProducts" />
+                                    <Button Content="诊断日志" MinWidth="0" Height="34" FontSize="12" Padding="8,0" Style="{StaticResource RoundedRectTonalButton}" Margin="0" Click="SettingsAction_Click" Tag="OpenLogs" />
+                                </UniformGrid>
+                                <Grid Grid.Row="4" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock Text="面板运行内存" Foreground="{DynamicResource TextBrush}" FontSize="12" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding PanelMemoryUsageText}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="8,1,0,0" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="清理内存" Width="78" Height="30" FontSize="11" Style="{StaticResource RoundedRectTonalButton}"
+                                            ToolTip="回收可释放的托管内存并整理面板工作集，不会删除产品文件。"
+                                            Click="SettingsAction_Click" Tag="ClearPanelMemory" />
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <Border x:Name="GeneralSettingsCard" Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Style="{StaticResource Card}" Padding="20,16" Margin="6,0,0,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="数据库工具" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Text="仅检查手动配置路径、软件目录、Windows 默认安装位置和桌面快捷方式；不会扫描整块磁盘。"
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Margin="0,12,0,0">
+                                    <ContentControl Content="{Binding NavicatTool}"
+                                                    ContentTemplate="{StaticResource DatabaseToolCardTemplate}" />
+
+                                    <ContentControl Content="{Binding SqlServerTool}"
+                                                    ContentTemplate="{StaticResource DatabaseToolCardTemplate}"
+                                                    Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border x:Name="AppearanceSettingsCard" Grid.Row="2" Grid.Column="0" Style="{StaticResource Card}" Padding="20,16" Margin="0,12,6,0">
+                            <StackPanel>
+                                <TextBlock Text="外观主题" Style="{StaticResource CardTitle}" />
+                                <TextBlock Text="选择面板的显示主题，支持跟随系统、浅色与夜间模式。"
+                                           Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,4,0,0"
+                                           TextWrapping="Wrap" />
+                                <UniformGrid Columns="3" Margin="0,12,0,0">
+                                    <RadioButton Content="跟随系统" Tag="System" GroupName="ThemeMode" Style="{StaticResource ThemeSegmentButton}" Margin="0,0,8,0" IsChecked="{Binding IsThemeSystemSelected, Mode=OneWay}" Click="ThemeMode_Click" />
+                                    <RadioButton Content="浅色" Tag="Light" GroupName="ThemeMode" Style="{StaticResource ThemeSegmentButton}" Margin="0,0,8,0" IsChecked="{Binding IsThemeLightSelected, Mode=OneWay}" Click="ThemeMode_Click" />
+                                    <RadioButton Content="夜间" Tag="Dark" GroupName="ThemeMode" Style="{StaticResource ThemeSegmentButton}" IsChecked="{Binding IsThemeDarkSelected, Mode=OneWay}" Click="ThemeMode_Click" />
+                                </UniformGrid>
+
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="StartupSettingsCard" Grid.Row="2" Grid.Column="1" Style="{StaticResource Card}" MinHeight="84" Padding="20,16" Margin="6,12,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="开机自启动" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Text="登录 Windows 后仅驻留托盘，单击托盘图标再打开面板"
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleButton Grid.Column="1"
+                                              Style="{StaticResource PanelToggleSwitch}"
+                                              IsChecked="{Binding IsStartupEnabled, Mode=TwoWay}"
+                                              Click="StartupToggle_Click"
+                                              ToolTip="登录 Windows 后自动启动 MCPanel 并驻留托盘"
+                                              AutomationProperties.Name="开机自启动"
+                                              Margin="18,0,0,0" />
+                            </Grid>
+                        </Border>
                     </Grid>
+                    <!-- Status line for settings actions (open folder, tool installs, startup). -->
+                    <DockPanel Grid.Row="1" Margin="2,12,2,0">
+                        <local:PanelIcon Text="&#xE946;" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding SettingsStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding SettingsStatus}" />
+                    </DockPanel>
                     </Grid>
                 </ScrollViewer>
 
@@ -1016,34 +901,22 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Border Style="{StaticResource Card}" Padding="18,14">
-                        <Grid x:Name="SitesHeaderGrid">
-                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="320" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="已安装网站" Style="{StaticResource SectionTitle}" />
-                                <TextBlock Text="{Binding WebsiteSearchCountText}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
-                                           ToolTip="管理平台绑定、域名和 SSL，输入关键词快速定位软件。"
-                                           FontSize="13" Margin="0,6,0,0" />
-                            </StackPanel>
-                            <Button x:Name="BindPlatformButton" Grid.Column="2" Style="{StaticResource WebsitePrimaryActionButton}"
-                                    Height="40" MinWidth="150" Margin="12,0,0,0" VerticalAlignment="Center"
-                                    AutomationProperties.Name="手动绑定平台" Click="BindPlatformMenu_Click">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="手动绑定平台" VerticalAlignment="Center" />
-                                    <local:PanelIcon Text="&#xE70D;" FontSize="10" Margin="10,0,0,0" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                            <Popup x:Name="PlatformBindingMenu" Grid.Column="2" Placement="Bottom" PlacementTarget="{Binding ElementName=BindPlatformButton}"
-                                   StaysOpen="False" AllowsTransparency="True" VerticalOffset="6">
-                                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="6" MinWidth="180">
-                                    <StackPanel KeyboardNavigation.TabNavigation="Cycle" KeyDown="PlatformBindingMenu_KeyDown">
-                                        <Button x:Name="BindJavaPlatformOption" Content="绑定 Java 平台" Style="{StaticResource RoundedRectTonalButton}" Height="36" Margin="0,0,0,4" Click="BindJavaPlatform_Click" />
-                                        <Button x:Name="BindDotNetPlatformOption" Content="绑定 .NET 平台" Style="{StaticResource RoundedRectTonalButton}" Height="36" Click="BindIisPlatform_Click" />
-                                    </StackPanel>
-                                </Border>
-                            </Popup>
-                            <Grid x:Name="WebsiteSearchHost" Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center">
+                    <!-- Toolbar (the page name is already in the top navigation):
+                         search · platform filter · count · 绑定平台 menu, one row. -->
+                    <Border Style="{StaticResource PageToolbar}" Margin="0">
+                        <Grid>
+                            <Grid.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
+                                <ResourceDictionary Source="Resources/PanelDialogControls.xaml" />
+                            </ResourceDictionary.MergedDictionaries></ResourceDictionary></Grid.Resources>
+                            <!-- The search column takes the space up to 420; the count column keeps the rest. -->
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1000*" MaxWidth="420" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid x:Name="WebsiteSearchHost" Grid.Column="0" VerticalAlignment="Center"
+                                  ToolTip="管理平台绑定、域名和 SSL，输入关键词快速定位软件。">
                                 <Border Height="40" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6">
                                     <Grid>
                                         <local:PanelIcon Text="&#xE721;" FontSize="16" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="14,0,0,0" IsHitTestVisible="False" />
@@ -1061,18 +934,68 @@
                                     </Grid>
                                 </Border>
                             </Grid>
-                        </Grid>
-                    </Border>
-                    <StackPanel Grid.Row="1" Margin="0,10,0,0">
-                        <Grid>
-                            <Grid.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
-                                <ResourceDictionary Source="Resources/PanelDialogControls.xaml" />
-                            </ResourceDictionary.MergedDictionaries></ResourceDictionary></Grid.Resources>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="132" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <ComboBox SelectedIndex="{Binding WebsiteTypeFilter}" Height="32" Margin="0,0,8,0" AutomationProperties.Name="网站类型筛选">
+                            <ComboBox x:Name="WebsiteTypeFilterBox" Grid.Column="1" Width="132" Height="40" Margin="8,0,0,0" VerticalAlignment="Center"
+                                      SelectedIndex="{Binding WebsiteTypeFilter}" AutomationProperties.Name="网站类型筛选" ToolTip="按平台类型筛选网站">
                                 <ComboBoxItem Content="全部平台" /><ComboBoxItem Content="Java 平台" /><ComboBoxItem Content=".NET / IIS" />
                             </ComboBox>
+                            <TextBlock Grid.Column="2" Text="{Binding WebsiteSearchCountText}" Foreground="{DynamicResource MutedBrush}"
+                                       FontSize="12" Margin="12,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Button x:Name="BindPlatformButton" Grid.Column="3" Style="{StaticResource ToolbarMenuButton}"
+                                    Margin="12,0,0,0" VerticalAlignment="Center"
+                                    AutomationProperties.Name="绑定平台" ToolTip="手动绑定已下载到本机的 Java 或 .NET 平台"
+                                    Click="BindPlatformMenu_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <local:PanelIcon Text="&#xE71B;" FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="绑定平台" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                    <local:PanelIcon x:Name="BindPlatformChevron" Text="&#xE70D;" FontSize="10" Margin="10,1,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <!-- Right-aligned under the button (PlatformBindingMenu_Placement). -->
+                            <Popup x:Name="PlatformBindingMenu" Grid.Column="3" Placement="Custom" PlacementTarget="{Binding ElementName=BindPlatformButton}"
+                                   StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
+                                   Opened="PlatformBindingMenu_Opened" Closed="PlatformBindingMenu_Closed">
+                                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                        CornerRadius="8" Padding="6" Width="280" Margin="0,0,8,8">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.22" />
+                                    </Border.Effect>
+                                    <StackPanel KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Cycle" KeyDown="PlatformBindingMenu_KeyDown">
+                                        <TextBlock Text="选择要绑定的平台" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="10,4,10,4" />
+                                        <Button x:Name="BindJavaPlatformOption" Style="{StaticResource MenuOptionButton}"
+                                                AutomationProperties.Name="绑定 Java 平台" Click="BindJavaPlatform_Click">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource TonalBrush}" VerticalAlignment="Center">
+                                                    <local:PanelIcon Text="&#xE943;" FontSize="16" Foreground="{DynamicResource TonalTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="Java 平台" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                                    <TextBlock Text="Tomcat 网站目录，WAR / Web 应用" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Button>
+                                        <Button x:Name="BindDotNetPlatformOption" Style="{StaticResource MenuOptionButton}" Margin="0,2,0,0"
+                                                AutomationProperties.Name="绑定 .NET 平台" Click="BindIisPlatform_Click">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource TonalBrush}" VerticalAlignment="Center">
+                                                    <local:PanelIcon Text="&#xE774;" FontSize="16" Foreground="{DynamicResource TonalTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text=".NET 平台" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                                    <TextBlock Text="IIS 网站目录，ASP.NET 应用" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Button>
+                                        <Border Height="1" Background="{DynamicResource LineBrush}" Margin="4,6,4,6" />
+                                        <TextBlock Text="需要先在“环境”页安装对应的 Tomcat 或 IIS。" Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                                                   TextWrapping="Wrap" Margin="10,0,10,4" />
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
                         </Grid>
+                    </Border>
+                    <StackPanel Grid.Row="1" Margin="0">
                         <Border Visibility="{Binding WebsiteRecordErrorVisibility}" Background="{DynamicResource WarningBrush}" CornerRadius="6" Padding="10" Margin="0,8,0,0">
                             <DockPanel><Button DockPanel.Dock="Right" Content="恢复平台记录备份" Style="{StaticResource WebsiteActionButton}" Click="RestorePlatformRecords_Click" Margin="12,0,0,0" />
                                 <TextBlock Text="{Binding WebsiteRecordError}" Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap" /></DockPanel>
@@ -1108,7 +1031,7 @@
                                        FontSize="22"
                                        FontWeight="SemiBold"
                                        HorizontalAlignment="Center" />
-                            <TextBlock Text="使用顶部按钮绑定已下载的平台，或先在产品管理中安装产品。也可以添加自定义 IIS 网站。"
+                            <TextBlock Text="使用右上角“绑定平台”绑定已下载的平台，或先在产品管理中安装产品。也可以添加自定义 IIS 网站。"
                                        Foreground="{DynamicResource MutedBrush}"
                                        FontSize="13"
                                        TextAlignment="Center"
@@ -1128,8 +1051,68 @@
 
         <Border Grid.Row="2" Background="{DynamicResource FooterBrush}" Padding="24,0">
             <Grid>
-                <TextBlock Text="功能：环境安装、网站部署、反向代理、数据库工具与日志查看。" Foreground="{DynamicResource MutedBrush}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding VersionText, StringFormat=MCPanel  软件版本({0})}" Foreground="{DynamicResource MutedBrush}" FontSize="13" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="功能：环境安装、网站部署、反向代理、数据库工具与日志查看。" Foreground="{DynamicResource MutedBrush}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,16,0" />
+                <TextBlock Grid.Column="1" Text="{Binding VersionText, StringFormat=MCPanel  软件版本({0})}" Foreground="{DynamicResource MutedBrush}" FontSize="13" VerticalAlignment="Center" />
+                <!-- Application update: text link → background download ring →
+                     "ready" badge that applies the update on click. DataContext is
+                     the App-owned ApplicationUpdateCoordinator (set in code). -->
+                <Grid x:Name="ApplicationUpdateIndicator" Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <Button x:Name="CheckForUpdatesLink"
+                            Style="{StaticResource FooterLinkButton}"
+                            Content="{Binding CheckLinkText}"
+                            IsEnabled="{Binding CanCheck}"
+                            ToolTip="{Binding ToolTipText}"
+                            AutomationProperties.Name="检查更新"
+                            Visibility="{Binding IsCheckLinkVisible, Converter={StaticResource BooleanToVisibility}}"
+                            Click="CheckForUpdatesLink_Click" />
+                    <!-- Clicking the ring while an apply waits for product
+                         installs calls that apply off (back to "ready"). -->
+                    <Button x:Name="ApplicationUpdateProgressHost"
+                            IsEnabled="{Binding CanCancelApply}"
+                            Cursor="Hand"
+                            Focusable="False"
+                            ToolTip="{Binding ToolTipText}"
+                            ToolTipService.ShowOnDisabled="True"
+                            AutomationProperties.Name="取消更新"
+                            Click="ApplicationUpdateProgressHost_Click"
+                            Visibility="{Binding IsProgressVisible, Converter={StaticResource BooleanToVisibility}}">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="Transparent">
+                                    <ContentPresenter />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Cursor" Value="Arrow" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <local:CircularProgress x:Name="ApplicationUpdateProgressRing"
+                                                Width="24" Height="24"
+                                                StrokeThickness="2.5"
+                                                Value="{Binding Progress, Mode=OneWay}"
+                                                IsIndeterminate="{Binding IsProgressIndeterminate, Mode=OneWay}"
+                                                ProgressBrush="{DynamicResource PrimaryBrush}"
+                                                TrackBrush="{DynamicResource DisabledBrush}"
+                                                SnapsToDevicePixels="True"
+                                                UseLayoutRounding="True"
+                                                AutomationProperties.Name="更新下载进度" />
+                    </Button>
+                    <Button x:Name="ApplyUpdateButton"
+                            Style="{StaticResource FooterUpdateReadyButton}"
+                            Content="&#xE8B0;"
+                            ToolTip="{Binding ToolTipText}"
+                            ToolTipService.ShowDuration="30000"
+                            AutomationProperties.Name="立即更新"
+                            Visibility="{Binding IsReady, Converter={StaticResource BooleanToVisibility}}"
+                            Click="ApplyUpdateButton_Click" />
+                </Grid>
             </Grid>
         </Border>
 

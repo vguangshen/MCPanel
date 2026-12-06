@@ -52,14 +52,14 @@ and `/RESTARTEXITCODE=3010`. Uninstall from Windows Settings, or run
 
 ## Current Scope
 
-- Material-style shell with navigation for Home, Sites, Products, Environment, AI diagnostics, and settings.
-- Home dashboard with uptime, version, CPU, memory, disk, and suite service status.
+- Material-style shell with a centred top navigation bar for Home (首页), Sites (网站), Products (产品管理), Environment (环境), Account API (账号 API), Remote Assistance (远程协助), Logs (日志), and Settings (面板设置); the tiles drop their labels to icons when the window is narrow.
+- Home dashboard with CPU and memory gauges, per-disk usage bars, and suite service status; hardware details, uptime, and version are on the Settings page.
 - Product management with local legacy product fallback, online catalog refresh, product search, download status, and progress.
 - Product installation checks IIS/Tomcat and database prerequisites before downloading, then re-applies the original Store version/database configuration after every SVN update.
 - Java/Tomcat products are restored in the background after Windows logon without opening the main panel window.
 - Closing the main window hides it to the system tray while the lightweight queue supervision and durable install recovery remain active; use the tray icon to restore the window or the tray menu to exit MCPanel completely.
 - When panel auto-start is enabled, Windows starts `MCPanel.exe --tray`, so sign-in does not construct or display the main window. Existing Nginx, Tomcat, database, and FRP processes continue independently while the panel UI is closed.
-- Account API has a dedicated left navigation page for the embedded HTTP service, HMAC key lifecycle, health checks, redacted logs, start-stop, and optional logon auto-start. Its original routes and database methods are compiled into MCPanel; no standalone Account API executable is required.
+- Account API has a dedicated top-navigation page for the embedded HTTP service, HMAC key lifecycle, health checks, redacted logs, start-stop, and optional logon auto-start. Its original routes and database methods are compiled into MCPanel; no standalone Account API executable is required.
 - Product websites support Nginx-managed domains, PEM certificates, HTTPS redirect, WebSocket forwarding, and per-connection bandwidth limits.
 - The Sites page can create and manage independent IIS websites, application pools, host bindings, PFX certificates, HTTPS redirect, MIME mappings, and site bandwidth limits.
 - Product cache is stored beside the application under `Cache/products-cache.json`.
@@ -110,6 +110,49 @@ opening database connections. Use its database check button to run the existing
 The original cloud routes are unchanged. Stop the Account API before importing
 bridge settings, then enable it again to apply the imported listener and signing
 configuration.
+
+## RustDesk remote assistance
+
+The 远程协助 page installs MCPanelRD on the machine as the `MCPanelRD` Windows
+service. MCPanelRD is a controlled-side build of RustDesk 1.5.3 made for MCPanel
+(source: <https://github.com/vguangshen/rustdesk/tree/mcpanel>, AGPL-3.0; the
+changes are listed in its `MCPANEL.md`). Compared with the official client it
+accepts only the permanent password, never asks someone at the machine to
+click "accept", hides its tray icon and connection window, never checks for
+updates, and uses its own service, folder, config and device ID, so an
+official RustDesk on the same machine is left alone. You connect to it with
+an ordinary RustDesk client. MCPanel talks to it only through its command line;
+`MCPanelRD.exe --mcpanel-status` reports the ID, whether it is registered with
+the ID server and how many remote sessions are controlling the machine, which
+the page shows.
+
+The page registers MCPanelRD with your own hbbs/hbbr server and sets a
+permanent password, so you can reach every deployed school or company server
+by device ID. Install, server changes, password changes and
+start/stop each run one elevated PowerShell script (one UAC prompt). The script
+file is deleted right after it runs, and it is not transcribed, so the password
+never reaches a log.
+
+- The password MCPanel sets is DPAPI-protected in `StoreData\RustDesk\settings.json`.
+  The page shows and copies it, and 复制连接信息 copies the machine name, ID and
+  password for your deployment records.
+- For a roll-out, fill `RustDesk.IdServer`, `RustDesk.RelayServer`,
+  `RustDesk.ApiServer` and `RustDesk.Key` in `MCPanel.exe.config`. A machine
+  without its own saved settings shows these values, and 安装 applies them.
+  These keys are preserved across updates.
+- Every setting MCPanel writes is read back from the running service, and a
+  password change must be confirmed by the service, so a change the service
+  did not take is reported as a failure instead of being saved. A cleared field
+  falls back to the server compiled into the MCPanelRD build (none by default).
+- `RustDesk.PackageUrl` is empty by default, which resolves the latest
+  `MCPanelRD-x.y.z-<commit>-x86_64.zip` release of the fork on GitHub. The
+  build is unsigned, so a SHA-256 is required (GitHub's asset digest, or the
+  `.sha256` file published beside the zip). The elevated script copies the zip
+  into an admin-only folder under Program Files and checks the hash again there
+  before it unpacks and installs. Set a full http(s) URL to an MCPanelRD zip to
+  use an intranet mirror; such a mirror is not hash-checked.
+- Uninstalling MCPanel leaves MCPanelRD installed. Uninstall it from the page
+  first if remote access should end.
 
 ## Environment download URLs
 
@@ -171,8 +214,16 @@ and [directory deletion requirements](https://learn.microsoft.com/en-us/dotnet/a
 
 ## Public GitHub Release updates
 
-Click **Settings → Software update → Check and update** to retrieve the latest
-public release, download its update package, and install it. No GitHub login,
+Every time MCPanel starts (including the `--tray` logon start) it silently checks
+for the latest public release. When a newer version exists, the package is
+downloaded and verified in the background while a ring at the right end of the
+status bar, next to the version number, shows the progress. When it is ready the
+ring turns into an update button; clicking it applies the update right away
+(Windows asks for administrator consent, then MCPanel restarts). Running product
+downloads/installs finish first. Declining the consent prompt keeps the
+downloaded update for another click. The **检查更新** link beside the version
+number runs the same check on demand. Startup checks never show errors; they are
+recorded in `StoreData\Work\suppressed-errors.log`. No GitHub login,
 access token, or per-computer setup is required. The default public repository is
 `vguangshen/MCPanel`; optional deployment overrides remain available through
 `GitHubUpdateRepository` or the legacy HTTPS `UpdateManifestUrl` setting. Missing

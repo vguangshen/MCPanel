@@ -57,8 +57,37 @@ public partial class MainWindow
     private async void BindIisPlatform_Click(object sender, RoutedEventArgs e) => await BindPlatformAsync(false);
     private void BindPlatformMenu_Click(object sender, RoutedEventArgs e)
     {
+        PlatformBindingMenu.CustomPopupPlacementCallback ??= PlatformBindingMenu_Placement;
         PlatformBindingMenu.IsOpen = !PlatformBindingMenu.IsOpen;
         if (PlatformBindingMenu.IsOpen) BindJavaPlatformOption.Focus();
+    }
+
+    /// <summary>
+    /// Opens the menu under the button with their right edges aligned, so it
+    /// never hangs past the window's right edge. Falls back to opening above
+    /// the button when there is no room below.
+    /// </summary>
+    private CustomPopupPlacement[] PlatformBindingMenu_Placement(Size popupSize, Size targetSize, Point offset)
+    {
+        var scale = targetSize.Width / Math.Max(1d, BindPlatformButton.ActualWidth);
+        var x = targetSize.Width - popupSize.Width;
+        return new[]
+        {
+            new CustomPopupPlacement(new Point(x, targetSize.Height + 6d * scale), PopupPrimaryAxis.Horizontal),
+            new CustomPopupPlacement(new Point(x, -popupSize.Height - 6d * scale), PopupPrimaryAxis.Horizontal)
+        };
+    }
+
+    private void PlatformBindingMenu_Opened(object sender, EventArgs e)
+    {
+        BindPlatformButton.Tag = "Open";
+        BindPlatformChevron.Text = "";
+    }
+
+    private void PlatformBindingMenu_Closed(object sender, EventArgs e)
+    {
+        BindPlatformButton.Tag = null;
+        BindPlatformChevron.Text = "";
     }
     private void PlatformBindingMenu_KeyDown(object sender, KeyEventArgs e)
     {
@@ -722,7 +751,7 @@ private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) =>
         if (!_productWebsiteService.IsNginxInstalled())
         {
             MessageBox.Show(
-                "配置产品域名和 SSL 前，请先进入左侧“环境”页面安装 Nginx。",
+                "配置产品域名和 SSL 前，请先进入顶部“环境”页面安装 Nginx。",
                 "网站", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -754,7 +783,7 @@ private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) =>
         if (!_runtimeService.GetState(EnvironmentKind.Iis).IsInstalled)
         {
             MessageBox.Show(
-                "创建网站前，请先进入左侧“环境”页面安装 Web Server / IIS。",
+                "创建网站前，请先进入顶部“环境”页面安装 Web Server / IIS。",
                 "网站", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }

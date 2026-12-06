@@ -501,11 +501,16 @@ public sealed partial class ReliabilityTests
                     .Single(textBlock => textBlock.Text == "外观主题");
                 var databasePoint = databaseHeading.TransformToAncestor(settingsPage).Transform(new Point(0, 0));
                 var themePoint = themeHeading.TransformToAncestor(settingsPage).Transform(new Point(0, 0));
-                Assert.IsTrue(themePoint.Y > databasePoint.Y,
+                // Reading order: 外观主题 follows 数据库工具 — beside it (right
+                // column) on wide windows, below it when the cards stack.
+                Assert.IsTrue(themePoint.X > databasePoint.X + 1d || themePoint.Y > databasePoint.Y,
                     "外观主题应排列在数据库工具之后。");
+                var systemInfoCard = (Border)window.FindName("SystemInfoSettingsCard");
+                var systemInfoPoint = systemInfoCard.TransformToAncestor(settingsPage).Transform(new Point(0, 0));
+                Assert.IsTrue(systemInfoPoint.Y < databasePoint.Y,
+                    "系统信息应排在数据库工具之前。");
 
                 var appearanceCard = (Border)window.FindName("AppearanceSettingsCard");
-                var softwareUpdateCard = (Border)window.FindName("SoftwareUpdateCard");
                 var startupCard = (Border)window.FindName("StartupSettingsCard");
                 Assert.IsTrue(FindVisualChildren<TextBlock>(settingsPage)
                     .Any(textBlock => textBlock.Text == "面板运行内存"),
@@ -518,28 +523,44 @@ public sealed partial class ReliabilityTests
                     .Any(button => string.Equals(button.Tag as string, "ClearProductCache", StringComparison.Ordinal)),
                     "设置页不能继续暴露会删除产品缓存的按钮。");
                 var appearancePoint = appearanceCard.TransformToAncestor(settingsPage).Transform(new Point(0, 0));
-                var softwareUpdatePoint = softwareUpdateCard.TransformToAncestor(settingsPage).Transform(new Point(0, 0));
                 var startupPoint = startupCard.TransformToAncestor(settingsPage).Transform(new Point(0, 0));
-                Assert.IsTrue(startupPoint.Y > softwareUpdatePoint.Y,
-                    "开机自启动卡片应排列在软件更新卡片下方。");
+                Assert.IsNull(window.FindName("SoftwareUpdateCard"),
+                    "软件更新已移到状态栏，设置页不再显示更新卡片。");
+                Assert.IsTrue(startupPoint.Y >= 0d,
+                    "开机自启动卡片应位于设置页内容中。");
                 Assert.IsTrue(startupCard.ActualHeight > 82d,
                     "开机自启动卡片应在保留内容空间的基础上适当拉长。");
-                var appearanceColumn = (Grid)appearanceCard.Parent;
-                var startupColumn = (Grid)startupCard.Parent;
-                if (Grid.GetRow(appearanceColumn) != Grid.GetRow(startupColumn))
+                var generalCard = (Border)window.FindName("GeneralSettingsCard");
+                var generalPoint = generalCard.TransformToAncestor(settingsPage).Transform(new Point(0, 0));
+                Assert.AreSame(generalCard.Parent, startupCard.Parent, "设置卡片应位于同一个网格中。");
+                if (Grid.GetColumn(generalCard) == Grid.GetColumn(systemInfoCard))
                 {
-                    Assert.AreEqual(Grid.GetColumn(appearanceColumn), Grid.GetColumn(startupColumn),
-                        "窄窗口中的设置卡片应排列在同一列。");
                     Assert.IsTrue(startupPoint.Y > appearancePoint.Y + appearanceCard.ActualHeight,
                         "窄窗口中的开机自启动卡片应排列在外观主题卡片下方。");
+                    Assert.IsTrue(appearancePoint.Y > generalPoint.Y + generalCard.ActualHeight,
+                        "窄窗口中的外观主题应排列在数据库工具下方。");
                 }
                 else
                 {
+                    Assert.AreEqual(systemInfoPoint.Y, generalPoint.Y, 1.01d,
+                        "宽窗口中左右两列的卡片顶边应对齐。");
                     var cardBottomDelta = Math.Abs(
                         (appearancePoint.Y + appearanceCard.ActualHeight) -
                         (startupPoint.Y + startupCard.ActualHeight));
                     Assert.IsTrue(cardBottomDelta <= 1.01d,
-                        $"宽窗口中的开机自启动卡片底边应与外观主题卡片底边对齐，允许设备像素舍入误差；实际差值：{cardBottomDelta:0.##}。");
+                        $"宽窗口中左列外观主题与右列开机自启动的底边应对齐，允许设备像素舍入误差；实际差值：{cardBottomDelta:0.##}。");
+
+                    // No card may be stretched into an empty block: the last
+                    // child of each card must end close to the card's bottom.
+                    foreach (var card in new[] { systemInfoCard, appearanceCard })
+                    {
+                        var content = (Panel)card.Child;
+                        var last = content.Children.Cast<FrameworkElement>().Last();
+                        var lastBottom = last.TransformToAncestor(card).Transform(new Point(0, last.ActualHeight)).Y;
+                        var slack = card.ActualHeight - card.Padding.Bottom - card.BorderThickness.Bottom - lastBottom;
+                        Assert.IsTrue(slack <= 60d,
+                            $"{card.Name} 不应被拉伸出大块空白；内容下方空白：{slack:0.##}。");
+                    }
                 }
 
                 var startupToggle = FindVisualChildren<ToggleButton>(settingsPage)
@@ -581,7 +602,7 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void HomeSystemSummaryKeepsHardwareLinesInsideCard()
+    public void SettingsSystemInfoShowsHardwareLinesWithoutOverlap()
     {
         Exception? failure = null;
         var completed = new ManualResetEventSlim();
@@ -592,33 +613,40 @@ public sealed partial class ReliabilityTests
             {
                 window = CreateUiTestWindow();
                 window.Show();
+                var settingsNav = ((StackPanel)window.FindName("NavItemsPanel")).Children.OfType<RadioButton>()
+                    .Single(button => string.Equals(button.CommandParameter as string, "Settings", StringComparison.Ordinal));
+                settingsNav.IsChecked = true;
                 window.UpdateLayout();
 
-                var card = (Border)window.FindName("HomeSystemSummaryCard");
-                var hardwareLines = new[]
+                // The home page no longer has a 系统概览 header: CPU, memory,
+                // OS, panel uptime and version are listed in 面板设置 → 系统信息.
+                Assert.IsNull(window.FindName("HomeHardwareCpuText"));
+                var card = (Border)window.FindName("SystemInfoSettingsCard");
+                var values = new[]
                 {
-                    (TextBlock)window.FindName("HomeHardwareCpuText"),
-                    (TextBlock)window.FindName("HomeHardwareMemoryText"),
-                    (TextBlock)window.FindName("HomeHardwareOsText")
+                    (TextBlock)window.FindName("SettingsHardwareCpuText"),
+                    (TextBlock)window.FindName("SettingsHardwareMemoryText"),
+                    (TextBlock)window.FindName("SettingsHardwareOsText"),
+                    (TextBlock)window.FindName("SettingsUptimeText"),
+                    (TextBlock)window.FindName("SettingsVersionText")
                 };
                 var contentBottom = card.ActualHeight - card.BorderThickness.Bottom - card.Padding.Bottom;
                 var previousBottom = double.MinValue;
-
-                Assert.AreEqual(92d, card.Height, 0.01d);
-                foreach (var line in hardwareLines)
+                foreach (var line in values)
                 {
                     Assert.IsTrue(line.ActualWidth > 0 && line.ActualHeight > 0,
-                        "首页硬件信息行必须实际参与布局。");
+                        "系统信息的每一行都必须实际参与布局。");
+                    Assert.IsFalse(line.Text.StartsWith("CPU：", StringComparison.Ordinal) ||
+                                   line.Text.StartsWith("内存：", StringComparison.Ordinal) ||
+                                   line.Text.StartsWith("系统：", StringComparison.Ordinal),
+                        "系统信息已有标签列，数值不应重复前缀。");
                     var top = line.TransformToAncestor(card).Transform(new Point(0, 0)).Y;
                     var bottom = top + line.ActualHeight;
-                    Assert.IsTrue(top >= previousBottom - 0.01d,
-                        "首页硬件信息行不能互相覆盖。");
-                    Assert.IsTrue(bottom <= contentBottom + 1d,
-                        "首页系统版本行必须完整位于卡片内容区域内。");
+                    Assert.IsTrue(top >= previousBottom - 0.01d, "系统信息行不能互相覆盖。");
+                    Assert.IsTrue(bottom <= contentBottom + 1d, "系统信息行必须完整位于卡片内容区域内。");
+                    Assert.AreEqual(TextWrapping.NoWrap, line.TextWrapping);
                     previousBottom = bottom;
                 }
-
-                Assert.AreEqual(TextWrapping.NoWrap, hardwareLines[2].TextWrapping);
             }
             catch (Exception ex)
             {
@@ -633,94 +661,13 @@ public sealed partial class ReliabilityTests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
 
-        Assert.IsTrue(completed.Wait(TimeSpan.FromSeconds(20)), "首页系统概览渲染测试超时。");
+        Assert.IsTrue(completed.Wait(TimeSpan.FromSeconds(20)), "系统信息渲染测试超时。");
         if (failure is not null)
         {
-            Assert.Fail($"首页系统版本文字布局异常：{failure}");
+            Assert.Fail($"系统信息文字布局异常：{failure}");
         }
     }
 
-    [TestMethod]
-    public void UpdateBusyPanelRendersWhenLocalUpdatePreparationStarts()
-    {
-        Exception? failure = null;
-        var completed = new ManualResetEventSlim();
-        var thread = new Thread(() =>
-        {
-            MainWindow? window = null;
-            Exception? dispatcherFailure = null;
-            try
-            {
-                window = CreateUiTestWindow();
-                var navItems = (StackPanel)window.FindName("NavItemsPanel");
-                var settingsNav = navItems.Children
-                    .OfType<RadioButton>()
-                    .Single(button => string.Equals(button.Content as string, "面板设置", StringComparison.Ordinal));
-                settingsNav.IsChecked = true;
-                window.Dispatcher.UnhandledException += (_, args) =>
-                {
-                    dispatcherFailure ??= args.Exception;
-                    args.Handled = true;
-                };
-
-                var model = (MainViewModel)window.DataContext;
-                window.Show();
-                window.UpdateLayout();
-
-                var updateCard = (Border)window.FindName("SoftwareUpdateCard");
-                var updateProgress = (ProgressBar)window.FindName("ApplicationUpdateProgress");
-                var updateProgressText = (TextBlock)window.FindName("ApplicationUpdateProgressText");
-                var idleCardHeight = updateCard.ActualHeight;
-                Assert.AreEqual(Visibility.Visible, updateProgress.Visibility,
-                    "软件更新进度条必须在非更新状态下保留固定位置。");
-                Assert.AreEqual("0%", updateProgressText.Text,
-                    "软件更新进度条在空闲状态应显示 0%。");
-                Assert.IsTrue(updateProgress.ActualWidth > 100d,
-                    "软件更新进度条应横向填充更新卡片的可用空间。");
-                Assert.AreEqual(10d, updateProgress.ActualHeight, 0.01d,
-                    "软件更新进度条的轨道高度必须保持固定。");
-
-                // This is the first UI transition performed after a user selects
-                // a local update ZIP. Keep the deferred StaticResource bindings
-                // covered so a broken update progress panel cannot mask a valid
-                // package as an update failure.
-                model.IsUpdateBusy = true;
-                model.UpdateProgress = 10;
-                model.UpdateStatus = "正在校验本地更新包...";
-                window.UpdateLayout();
-                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-
-                Assert.AreEqual(idleCardHeight, updateCard.ActualHeight, 0.01d,
-                    "更新开始后软件更新卡片高度不能因进度区域显示而变化。");
-                Assert.AreEqual("10%", updateProgressText.Text,
-                    "软件更新进度条中心必须显示当前百分比。");
-                Assert.AreEqual(Visibility.Visible, updateProgress.Visibility,
-                    "更新进行中软件更新进度条必须保持可见。");
-
-                if (dispatcherFailure is not null)
-                {
-                    throw dispatcherFailure;
-                }
-            }
-            catch (Exception ex)
-            {
-                failure = ex;
-            }
-            finally
-            {
-                window?.Close();
-                completed.Set();
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-
-        Assert.IsTrue(completed.Wait(TimeSpan.FromSeconds(20)), "更新准备状态的 UI 渲染测试超时。");
-        if (failure is not null)
-        {
-            Assert.Fail($"本地更新准备状态无法渲染：{failure}");
-        }
-    }
 
     [TestMethod]
     public void UpdateConfirmationDialogLoadsItsOwnScrollBarResources()

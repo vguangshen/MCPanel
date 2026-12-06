@@ -66,7 +66,7 @@
                             <TextBox x:Name="DomainsBox" Height="54" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
                         </StackPanel>
                         <Grid Margin="0,13,0,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="250"/><ColumnDefinition Width="*"/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="5*" MinWidth="170"/><ColumnDefinition Width="4*" MinWidth="130"/><ColumnDefinition Width="4*" MinWidth="150"/></Grid.ColumnDefinitions>
                             <StackPanel Margin="0,0,14,0">
                                 <TextBlock Text="应用程序池运行时" Foreground="{DynamicResource DialogMutedBrush}" Margin="0,0,0,5"/>
                                 <ComboBox x:Name="RuntimeBox" SelectedValuePath="Tag">

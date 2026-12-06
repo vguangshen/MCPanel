@@ -200,11 +200,43 @@
     </Style>
     <Style TargetType="ComboBox" BasedOn="{StaticResource DialogComboBox}" />
 
-    <Style TargetType="CheckBox">
+    <!-- Themed check box: the default Aero2 box keeps a white square in dark theme. -->
+    <Style x:Key="DialogCheckBox" TargetType="CheckBox">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="CheckBox">
+                <Grid Background="Transparent">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" VerticalAlignment="Center"
+                            Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                        <Path x:Name="Mark" Data="M 3.5 8 L 6.5 11 L 12.5 5" Stroke="White" StrokeThickness="2"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
+                    </Border>
+                    <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                </Grid>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="Box" Property="Background" Value="{DynamicResource DialogPrimaryBrush}" />
+                        <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource DialogPrimaryBrush}" />
+                        <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                    </Trigger>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource DialogPrimaryBrush}" />
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource DialogPrimaryBrush}" />
+                        <Setter TargetName="Box" Property="BorderThickness" Value="2" />
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55" /></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value></Setter>
     </Style>
+    <Style TargetType="CheckBox" BasedOn="{StaticResource DialogCheckBox}" />
 
     <Style TargetType="Button" BasedOn="{StaticResource DialogButton}">
         <Setter Property="Margin" Value="8,0,0,0" />

@@ -82,7 +82,19 @@ internal static class PathUtil
     }
 
     /// <summary>Escapes a value for a single-quoted PowerShell string literal.</summary>
-    public static string EscapePowerShellLiteral(string value) => value.Replace("'", "''");
+    public static string EscapePowerShellLiteral(string value)
+    {
+        // PowerShell also ends a single-quoted string at the typographic quotes
+        // U+2018..U+201B; doubling any of them keeps it a literal.
+        var builder = new System.Text.StringBuilder(value.Length + 8);
+        foreach (var character in value)
+        {
+            builder.Append(character);
+            if (character is '\'' or '‘' or '’' or '‚' or '‛') builder.Append(character);
+        }
+
+        return builder.ToString();
+    }
 
     /// <summary>Best-effort delete; a missing or locked file is ignored.</summary>
     public static void TryDeleteFile(string? path)

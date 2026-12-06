@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -83,7 +84,7 @@ public sealed partial class ReliabilityTests
                         window.UpdateLayout();
                         var search = (TextBox)window.FindName("WebsiteSearchBox");
                         Assert.IsTrue(search.ActualWidth > 200, "窄窗口仍应保留可输入的搜索区域。");
-                        Assert.IsTrue(search.ActualWidth < 360, "搜索框应保持紧凑，不应铺满顶部。");
+                        Assert.IsTrue(search.ActualWidth < 420, "搜索框应保持紧凑（搜索列最宽 420），不应铺满顶部。");
                         foreach (var keyword in new[] { "电", "电子", "电子商", "电子商务", "电子商", "电", "不存在", "" })
                         {
                             search.Text = keyword;
@@ -106,9 +107,31 @@ public sealed partial class ReliabilityTests
                         bindButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                         window.UpdateLayout();
                         Assert.IsTrue(menu.IsOpen, "点击后才展开平台选项。");
-                        Assert.AreEqual("绑定 Java 平台", ((Button)window.FindName("BindJavaPlatformOption")).Content);
-                        Assert.AreEqual("绑定 .NET 平台", ((Button)window.FindName("BindDotNetPlatformOption")).Content);
+                        Assert.AreEqual("绑定 Java 平台", AutomationProperties.GetName((Button)window.FindName("BindJavaPlatformOption")));
+                        Assert.AreEqual("绑定 .NET 平台", AutomationProperties.GetName((Button)window.FindName("BindDotNetPlatformOption")));
+                        Assert.AreEqual("Open", bindButton.Tag as string, "菜单展开时按钮应显示展开状态。");
+                        var filter = (FrameworkElement)window.FindName("WebsiteTypeFilterBox");
+                        var filterCenter = filter.TransformToAncestor(page).Transform(new Point(0, filter.ActualHeight / 2));
+                        Assert.AreEqual(searchCenter.Y, filterCenter.Y, 1, "平台筛选应与搜索框位于同一行。");
+                        Assert.IsTrue(filterCenter.X > searchCenter.X + search.ActualWidth && filterCenter.X < buttonCenter.X,
+                            "平台筛选应位于搜索框和绑定按钮之间。");
+                        WaitOnDispatcher(System.Threading.Tasks.Task.Delay(200));
+                        var menuBody = (FrameworkElement)menu.Child;
+                        var menuRight = menuBody.PointToScreen(new Point(menuBody.ActualWidth, 0)).X;
+                        var buttonRight = bindButton.PointToScreen(new Point(bindButton.ActualWidth, 0)).X;
+                        var buttonBottom = bindButton.PointToScreen(new Point(0, bindButton.ActualHeight)).Y;
+                        Assert.IsTrue(menuRight <= buttonRight + 3, "平台菜单不能超出按钮右侧。");
+                        var toDevice = PresentationSource.FromVisual(bindButton)!.CompositionTarget!.TransformToDevice.M11;
+                        var screenRight = (SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth) * toDevice;
+                        if (buttonRight + 3 < screenRight)
+                        {
+                            // Windows pushes a popup back on-screen when the test window runs past the edge.
+                            Assert.AreEqual(buttonRight, menuRight, 3, "平台菜单应与按钮右对齐。");
+                        }
+                        Assert.IsTrue(menuBody.PointToScreen(new Point(0, 0)).Y >= buttonBottom, "平台菜单应展开在按钮下方。");
                         menu.IsOpen = false;
+                        WaitOnDispatcher(System.Threading.Tasks.Task.Delay(400));
+                        Assert.IsNull(bindButton.Tag, "菜单关闭后按钮应恢复普通状态。");
                         search.Text = "无匹配软件";
                         window.UpdateLayout();
                         Assert.AreEqual(Visibility.Visible, model.WebsiteNoResultsVisibility);

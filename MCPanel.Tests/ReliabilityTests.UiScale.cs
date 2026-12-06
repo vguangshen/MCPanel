@@ -22,20 +22,20 @@ public sealed partial class ReliabilityTests
     [DataRow(3440d, 1400d, 1.55d, DisplayName = "3440x1440 ultrawide")]
     [DataRow(3840d, 2120d, 2.0d, DisplayName = "4K at 100%")]
     [DataRow(5120d, 2840d, 2.0d, DisplayName = "5K capped")]
-    public void InterfaceScaleFollowsTheScreenLikeTheGoldenWindow(double workWidth, double workHeight, double expected)
+    public void InterfaceScaleFollowsTheScreenLikeTheDefaultWindow(double workWidth, double workHeight, double expected)
     {
         var workArea = new Rect(0, 0, workWidth, workHeight);
         var scale = ResponsiveWindowSizing.UiScale(workArea);
         Assert.AreEqual(expected, scale, 0.001d);
 
         // Where the screen is large enough to scale, the scaled window shows the
-        // same logical size as the golden window on the reference screen.
-        if (scale > 1d && scale < ResponsiveWindowSizing.MaximumUiScale)
+        // same logical size as the default window on the reference screen.
+        if (scale > 1d)
         {
-            var reference = ResponsiveWindowSizing.GoldenBounds(new Rect(new Point(), ResponsiveWindowSizing.ReferenceWorkArea));
-            var bounds = ResponsiveWindowSizing.GoldenBounds(workArea);
-            Assert.AreEqual(reference.Width, bounds.Width / scale, reference.Width * 0.05d,
-                "Scaled content must keep the reference proportions inside the golden window.");
+            var reference = ResponsiveWindowSizing.DefaultBounds(new Rect(new Point(), ResponsiveWindowSizing.ReferenceWorkArea));
+            var bounds = ResponsiveWindowSizing.DefaultBounds(workArea, scale);
+            Assert.AreEqual(reference.Width, bounds.Width / scale, 1d,
+                "Scaled content must keep the reference proportions inside the default window.");
         }
     }
 

@@ -10,51 +10,53 @@
         </ResourceDictionary>
     </local:PanelModalWindow.Resources>
 
-    <Border Style="{StaticResource PanelModalSurface}">
+    <!-- Compact one-field prompt (port / password): same card as the message box. -->
+    <Border Style="{StaticResource PanelModalCompactSurface}">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="58"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <Border Style="{StaticResource PanelModalIconBadge}">
-                    <local:PanelIcon x:Name="IconText" Text="&#xE8D7;" FontSize="21"
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Border Style="{StaticResource PanelModalCompactIconBadge}">
+                    <local:PanelIcon x:Name="IconText" Text="&#xE8D7;" FontSize="18"
                                Foreground="{DynamicResource DialogPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
-                <StackPanel Grid.Column="1" Margin="12,1,16,0" VerticalAlignment="Center">
-                    <TextBlock x:Name="TitleText" Style="{StaticResource PanelModalTitle}" />
+                <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="TitleText" Style="{StaticResource PanelModalTitle}" FontSize="17" />
                     <TextBlock x:Name="SubtitleText" Style="{StaticResource PanelModalSubtitle}" />
                 </StackPanel>
-                <Border Grid.Column="2" Style="{StaticResource PanelModalBadge}">
+                <Border Grid.Column="2" Style="{StaticResource PanelModalBadge}" VerticalAlignment="Top">
                     <TextBlock x:Name="ContextBadgeText" Text="MySQL" Foreground="{DynamicResource DialogTonalTextBrush}" FontWeight="SemiBold" FontSize="12" />
                 </Border>
             </Grid>
 
-            <Border Grid.Row="1" Style="{StaticResource PanelModalContentCard}" Margin="0,22,0,22" Padding="24">
-                <Grid VerticalAlignment="Center">
-                    <StackPanel x:Name="TextPanel" MaxWidth="520" HorizontalAlignment="Stretch">
-                        <TextBlock x:Name="InputLabel" Text="端口" Foreground="{DynamicResource DialogMutedBrush}" FontSize="13" Margin="0,0,0,7" />
-                        <TextBox x:Name="ValueTextBox" FontSize="15" />
-                        <TextBlock x:Name="TextHint" Text="修改后会同步更新 MySQL 配置与面板连接信息。" Foreground="{DynamicResource DialogMutedBrush}" FontSize="12" Margin="0,10,0,0" />
-                    </StackPanel>
-                    <StackPanel x:Name="PasswordPanel" MaxWidth="520" HorizontalAlignment="Stretch" Visibility="Collapsed">
-                        <TextBlock Text="新密码" Foreground="{DynamicResource DialogMutedBrush}" FontSize="13" Margin="0,0,0,7" />
-                        <PasswordBox x:Name="PasswordInput" FontSize="15" />
-                        <TextBlock Text="再次输入" Foreground="{DynamicResource DialogMutedBrush}" FontSize="13" Margin="0,14,0,7" />
-                        <PasswordBox x:Name="PasswordConfirmation" FontSize="15" />
-                        <TextBlock Text="1–64 个字符；允许纯数字，不允许换行或制表符。" Foreground="{DynamicResource DialogMutedBrush}" FontSize="12" Margin="0,10,0,0" />
-                    </StackPanel>
-                    <TextBlock x:Name="StatusText" VerticalAlignment="Bottom" HorizontalAlignment="Center" TextWrapping="Wrap"
-                               Foreground="{DynamicResource DialogDangerBrush}" FontSize="12" Margin="0,16,0,0" />
-                </Grid>
-            </Border>
+            <Grid Grid.Row="1" Margin="0,18,0,0">
+                <StackPanel x:Name="TextPanel" HorizontalAlignment="Stretch">
+                    <TextBlock x:Name="InputLabel" Text="端口" Foreground="{DynamicResource DialogMutedBrush}" FontSize="13" Margin="0,0,0,7" />
+                    <TextBox x:Name="ValueTextBox" FontSize="15" />
+                    <TextBlock x:Name="TextHint" Text="修改后会同步更新 MySQL 配置与面板连接信息。" Foreground="{DynamicResource DialogMutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" />
+                </StackPanel>
+                <StackPanel x:Name="PasswordPanel" HorizontalAlignment="Stretch" Visibility="Collapsed">
+                    <TextBlock Text="新密码" Foreground="{DynamicResource DialogMutedBrush}" FontSize="13" Margin="0,0,0,7" />
+                    <PasswordBox x:Name="PasswordInput" FontSize="15" />
+                    <TextBlock Text="再次输入" Foreground="{DynamicResource DialogMutedBrush}" FontSize="13" Margin="0,12,0,7" />
+                    <PasswordBox x:Name="PasswordConfirmation" FontSize="15" />
+                    <TextBlock Text="1–64 个字符；允许纯数字，不允许换行或制表符。" Foreground="{DynamicResource DialogMutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" />
+                </StackPanel>
+            </Grid>
 
-            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="取消" IsCancel="True" Click="Cancel_Click" />
-                <Button x:Name="ConfirmButton" Content="确认修改" IsDefault="True" Style="{StaticResource PrimaryDialogButton}" Click="Confirm_Click" />
-            </StackPanel>
+            <Grid Grid.Row="2" Margin="0,18,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="StatusText" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Foreground="{DynamicResource DialogDangerBrush}" FontSize="12" Margin="0,0,12,0" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="取消" IsCancel="True" Click="Cancel_Click" />
+                    <Button x:Name="ConfirmButton" Content="确认修改" IsDefault="True" Style="{StaticResource PrimaryDialogButton}" Click="Confirm_Click" />
+                </StackPanel>
+            </Grid>
         </Grid>
     </Border>
 </local:PanelModalWindow>

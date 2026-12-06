@@ -72,6 +72,8 @@ internal static class PanelIconCatalog
             ["\uE8B7"] = "M3,7 V4 H10 L13,7 H21 V20 H3 Z M3,9 H21", // Folder
             ["\uE7F8"] = "M6,6 H18 V18 H6 Z M9,9 H15 V15 H9 Z M9,3 V6 M15,3 V6 M9,18 V21 M15,18 V21 M3,9 H6 M3,15 H6 M18,9 H21 M18,15 H21", // Environment
             ["\uE8D4"] = "M5,3 V7 M11,3 V7 M3,7 H13 V11 A5,5 0 0 1 8,16 V20 H18 V16 M15,16 H21 M18,13 V16", // API connection
+            ["\uE8AF"] = "M3,4 H21 V16 H3 Z M8,20 H16 M12,16 V20 M8,10 H15 M12,7 L15,10 12,13", // Remote desktop
+            ["\uE8B0"] = "M12,20 V4 M5,11 L12,4 19,11", // Update ready (arrow up inside the badge)
             ["\uE99A"] = "M5,7 H19 V20 H5 Z M9,11 H9.1 M15,11 H15.1 M9,16 H15 M12,3 V7 M10,3 H14 M2,11 V16 M22,11 V16", // AI
             ["\uE713"] = "M9,3 H15 L16,6 19,6 21,10 19,12 21,15 19,19 16,18 15,21 H9 L8,18 5,19 3,15 5,12 3,10 5,6 8,6 Z M16,12 A4,4 0 1 1 8,12 A4,4 0 1 1 16,12", // Settings
             ["\uE721"] = "M17,10 A7,7 0 1 1 3,10 A7,7 0 1 1 17,10 M15,15 L21,21", // Search
@@ -79,6 +81,9 @@ internal static class PanelIconCatalog
             ["\uE895"] = "M12,15 V3 M7,8 L12,3 17,8 M4,16 V21 H20 V16", // Upload
             ["\uE774"] = "M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M3,12 H21 M12,3 C6,8 6,16 12,21 C18,16 18,8 12,3", // Globe
             ["\uE70D"] = "M5,9 L12,16 19,9", // Chevron
+            ["\uE70E"] = "M5,15 L12,8 19,15", // Chevron up
+            ["\uE71B"] = "M10,14 A4,4 0 0 0 15.7,14 L19,10.7 A4,4 0 0 0 13.3,5 L11.5,6.8 M14,10 A4,4 0 0 0 8.3,10 L5,13.3 A4,4 0 0 0 10.7,19 L12.5,17.2", // Link
+            ["\uE943"] = "M8,7 L3,12 8,17 M16,7 L21,12 16,17 M14,4 L10,20", // Code (Java platform)
             ["\uE72C"] = "M20,12 A8,8 0 1 1 17.66,6.34 M20,3 V8 H15", // Refresh / restart
             ["\uE8AB"] ="M5,7 H19 V17 H5 Z M7,4 C11,0 19,2 20,6 M20,6 V2 M20,6 L16,5 M17,20 C13,24 5,22 4,18 M4,18 V22 M4,18 L8,19", // Flip card front/back
             ["\uE7AD"] = "M10,5 L3,12 10,19 M3,12 H21", // Back
@@ -95,6 +100,7 @@ internal static class PanelIconCatalog
             ["\uEA39"] = "M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M8,8 L16,16 M16,8 L8,16", // Error
             ["\uE9CE"] = "M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M9,8 A3,3 0 0 1 15,8 C15,10 12,10 12,13 M12,17 V17.1", // Question
             ["\uE946"] = "M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M12,11 V17 M12,7 V7.1", // Info
+            ["\uE73E"] = "M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M8,12.5 L11,15.5 16.5,9", // Completed
             ["\uE968"] = "M9,3 H15 V9 H9 Z M3,16 H9 V22 H3 Z M15,16 H21 V22 H15 Z M12,9 V12 M6,16 V12 H18 V16", // Network
             ["\uE768"] = "M7,3 L21,12 7,21 Z", // Resume
             ["\uE769"] = "M5,4 H9 V20 H5 Z M15,4 H19 V20 H15 Z", // Pause

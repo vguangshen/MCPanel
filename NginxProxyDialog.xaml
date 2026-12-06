@@ -144,13 +144,19 @@
                           HorizontalScrollBarVisibility="Auto"
                           VerticalScrollBarVisibility="Auto">
                     <DataGrid.Columns>
-                        <DataGridCheckBoxColumn Header="启用" Binding="{Binding Enabled}" Width="58" />
+                        <DataGridCheckBoxColumn Header="启用" Binding="{Binding Enabled}" Width="58">
+                            <DataGridCheckBoxColumn.ElementStyle><Style TargetType="CheckBox" BasedOn="{StaticResource DialogCheckBox}"><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="IsHitTestVisible" Value="False" /></Style></DataGridCheckBoxColumn.ElementStyle>
+                            <DataGridCheckBoxColumn.EditingElementStyle><Style TargetType="CheckBox" BasedOn="{StaticResource DialogCheckBox}"><Setter Property="HorizontalAlignment" Value="Center" /></Style></DataGridCheckBoxColumn.EditingElementStyle>
+                        </DataGridCheckBoxColumn>
                         <DataGridTextColumn Header="名称" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="140" ElementStyle="{StaticResource RuleText}" EditingElementStyle="{StaticResource RuleEditor}" />
                         <DataGridTextColumn Header="端口" Binding="{Binding ListenPort, UpdateSourceTrigger=PropertyChanged}" Width="70" ElementStyle="{StaticResource RuleText}" EditingElementStyle="{StaticResource RuleEditor}" />
                         <DataGridTextColumn Header="域名/主机" Binding="{Binding ServerName, UpdateSourceTrigger=PropertyChanged}" Width="140" ElementStyle="{StaticResource RuleText}" EditingElementStyle="{StaticResource RuleEditor}" />
                         <DataGridTextColumn Header="路径" Binding="{Binding LocationPath, UpdateSourceTrigger=PropertyChanged}" Width="110" ElementStyle="{StaticResource RuleText}" EditingElementStyle="{StaticResource RuleEditor}" />
                         <DataGridTextColumn Header="代理目标" Binding="{Binding ProxyTarget, UpdateSourceTrigger=PropertyChanged}" Width="*" MinWidth="220" ElementStyle="{StaticResource RuleText}" EditingElementStyle="{StaticResource RuleEditor}" />
-                        <DataGridCheckBoxColumn Header="WebSocket" Binding="{Binding WebSocket}" Width="86" />
+                        <DataGridCheckBoxColumn Header="WebSocket" Binding="{Binding WebSocket}" Width="86">
+                            <DataGridCheckBoxColumn.ElementStyle><Style TargetType="CheckBox" BasedOn="{StaticResource DialogCheckBox}"><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="IsHitTestVisible" Value="False" /></Style></DataGridCheckBoxColumn.ElementStyle>
+                            <DataGridCheckBoxColumn.EditingElementStyle><Style TargetType="CheckBox" BasedOn="{StaticResource DialogCheckBox}"><Setter Property="HorizontalAlignment" Value="Center" /></Style></DataGridCheckBoxColumn.EditingElementStyle>
+                        </DataGridCheckBoxColumn>
                     </DataGrid.Columns>
                 </DataGrid>
             </Border>
