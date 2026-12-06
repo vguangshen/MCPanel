@@ -221,5 +221,5 @@ jobs:
           $setupHash = "$setup.sha256"
           gh release create $tag $zip $hash $manifest $repair $restore $setup $setupHash `
             --target '${{ github.sha }}' `
-            --title "MCPanel $version" `
+            --title "MCGoPanel $version" `
             --notes-file RELEASE-NOTES.md
