@@ -208,6 +208,14 @@ internal static class ProductInstallWorker
                     $"部署 {product.ProductId} 前需要先安装 {ProductEnvironmentPreflight.DisplayName(kind)}。");
             }
 
+            if (state.IsExternal)
+            {
+                // Products are configured with MCPanel's own MySQL account and
+                // port; an instance installed by other software has neither.
+                throw new InvalidOperationException(
+                    $"部署 {product.ProductId} 需要由 MCPanel 安装的 MySQL。服务器上检测到的 MySQL 不是由 MCPanel 安装（{state.ExternalServiceName ?? "无 Windows 服务"}），MCPanel 不保存其账号密码，已停止部署。");
+            }
+
             if (!state.IsRunning)
             {
                 var displayName = ProductEnvironmentPreflight.DisplayName(kind);

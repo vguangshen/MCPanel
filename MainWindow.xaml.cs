@@ -81,6 +81,7 @@ public partial class MainWindow : Window
         _model.ComponentOperations.BusyChanged += (_, _) =>
         {
             _runtimeRefresh.Invalidate();
+            MySqlInstallationDetector.Invalidate();
             _nextRuntimeRefreshUtc = DateTime.MinValue;
         };
         InitializeComponent();

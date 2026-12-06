@@ -19,6 +19,8 @@ public sealed partial class EnvironmentRuntimeService
             throw new ArgumentOutOfRangeException(nameof(newPort), "MySQL 端口必须在 1 到 65535 之间。");
         }
 
+        ThrowIfExternalMySql("端口");
+
         var mysqlRoot = FindMySqlRoot() ?? throw new DirectoryNotFoundException("未找到 MySQL 安装目录。");
         var myIni = Path.Combine(mysqlRoot, "my.ini");
         if (!File.Exists(myIni))
@@ -94,6 +96,8 @@ public sealed partial class EnvironmentRuntimeService
             throw new ArgumentException("MySQL 密码不能为空且最多 64 个字符，允许使用纯数字密码。", nameof(newPassword));
         }
 
+        ThrowIfExternalMySql("密码");
+
         if (newPassword.Any(char.IsControl))
         {
             throw new ArgumentException("MySQL 密码不能包含控制字符。", nameof(newPassword));
@@ -151,15 +155,20 @@ public sealed partial class EnvironmentRuntimeService
     {
         var serviceExists = ServiceExists("MySQL80");
         var serviceExe = serviceExists ? GetServiceExecutablePath("MySQL80") : null;
-        var mysqlRoot = locator.FindMySqlRoot(serviceExe);
+        // A MySQL80 service from another installer (Oracle MySQL Installer,
+        // a hosting panel...) is not ours: never read its root, credentials
+        // or run its program; it is reported as an external instance below.
+        var managedServiceExe = MySqlOwnership.IsManagedServerExecutable(serviceExe) ? serviceExe : null;
+        var mysqlRoot = locator.FindMySqlRoot(managedServiceExe);
         var credentials = LoadEffectiveMySqlCredentials(locator, mysqlRoot);
+        var external = MySqlInstallationDetector.DetectExternal();
 
         EnvironmentRuntimeState WithConnection(EnvironmentRuntimeState state)
         {
             if (!state.IsInstalled) return state;
             return state with { ConnectionDescription = $"{credentials.Host}:{credentials.Port} / {credentials.UserName}" };
         }
-        var mysqldExe = FindMySqlServerExecutable(mysqlRoot, serviceExe);
+        var mysqldExe = FindMySqlServerExecutable(mysqlRoot, managedServiceExe);
         var detectedVersion = ReadMySqlServerVersion(mysqldExe);
         var detectedReleaseId = MySqlReleaseCatalog.FindByServerVersion(detectedVersion)?.Id;
         if (mysqlRoot is not null)
@@ -185,16 +194,16 @@ public sealed partial class EnvironmentRuntimeService
 
             return WithConnection(Installed(
                 serviceStatus,
-                $"MySQL 已安装到 {mysqlRoot}。{versionText}{portText}连接信息：{credentials.Host}:{credentials.Port}，账号 {credentials.UserName}。",
+                $"MySQL 已安装到 {mysqlRoot}。{versionText}{portText}连接信息：{credentials.Host}:{credentials.Port}，账号 {credentials.UserName}。{OtherMySqlSuffix(external)}",
                 detectedReleaseId,
                 detectedVersion));
         }
 
-        if (serviceExists)
+        if (managedServiceExe is not null)
         {
-            if (!string.IsNullOrWhiteSpace(serviceExe) && !File.Exists(serviceExe))
+            if (!File.Exists(managedServiceExe))
             {
-                return WithConnection(new EnvironmentRuntimeState(true, false, $"MySQL80 服务已注册，但程序文件缺失：{serviceExe}。请点击卸载清理残留后重新安装。", RuntimeStatusKind.Unknown));
+                return WithConnection(new EnvironmentRuntimeState(true, false, $"MySQL80 服务已注册，但程序文件缺失：{managedServiceExe}。请点击卸载清理残留后重新安装。", RuntimeStatusKind.Unknown));
             }
 
             var versionText = string.IsNullOrWhiteSpace(detectedVersion) ? string.Empty : $"版本 {detectedVersion}。";
@@ -205,7 +214,87 @@ public sealed partial class EnvironmentRuntimeService
                 detectedVersion));
         }
 
-        return WithConnection(NotInstalled());
+        if (MySqlInstallationDetector.PickPreferredExternal(external) is { } instance)
+        {
+            return EvaluateExternalMySqlState(instance, external.Count);
+        }
+
+        if (serviceExists)
+        {
+            // MySQL80 exists but its registry entry could not be read: still
+            // not ours, so keep it read-only and block a second install.
+            return new EnvironmentRuntimeState(
+                true,
+                ServiceStatus("MySQL80") == RuntimeStatusKind.Running,
+                $"检测到服务器已有 MySQL80 服务（{serviceExe ?? "程序路径未知"}），不是由 MCPanel 安装。为避免重复安装，已隐藏“安装”；MCPanel 不会修改或卸载该实例。",
+                ServiceStatus("MySQL80"),
+                ConnectionDescription: $"127.0.0.1:{MySqlInstallationDetector.DefaultPort}（外部实例）",
+                IsExternal: true,
+                ExternalServiceName: "MySQL80",
+                ExternalPort: MySqlInstallationDetector.DefaultPort);
+        }
+
+        return NotInstalled();
+    }
+
+    /// <summary>
+    /// The card state for a MySQL / MariaDB that exists on the server but was
+    /// not installed by MCPanel. It carries no MCPanel credentials.
+    /// </summary>
+    internal static EnvironmentRuntimeState EvaluateExternalMySqlState(MySqlInstanceInfo instance, int instanceCount = 1)
+    {
+        var product = instance.ProductWithVersion;
+        var others = instanceCount > 1 ? $"服务器上共检测到 {instanceCount} 个 MySQL/MariaDB 实例。" : string.Empty;
+        string text;
+        RuntimeStatusKind status;
+        if (instance.ExecutableMissing && instance.ServiceName is not null)
+        {
+            status = RuntimeStatusKind.Unknown;
+            text = $"检测到 {instance.ServiceName} 服务指向不存在的程序：{instance.ServerExecutable}（非 MCPanel 安装）。请在服务器上手动清理该服务后再安装。";
+        }
+        else if (instance.ServiceName is null)
+        {
+            status = RuntimeStatusKind.Running;
+            text = $"检测到服务器上正在运行的 {product}（{instance.ServerExecutable}，无 Windows 服务，非 MCPanel 安装），端口：{instance.Port}。为避免重复安装，已隐藏“安装”；MCPanel 不会控制或修改该实例。";
+        }
+        else
+        {
+            status = instance.Status;
+            var stateText = instance.IsDisabled
+                ? "服务启动类型为“禁用”。"
+                : instance.Status == RuntimeStatusKind.Running ? string.Empty : "当前未运行。";
+            text = $"检测到服务器已有 {product}（服务 {instance.ServiceName}，非 MCPanel 安装）。安装目录：{instance.InstallRoot}；端口：{instance.Port}。{stateText}为避免重复安装，已隐藏“安装”；该实例的账号密码由原安装方管理，MCPanel 不会修改或卸载它。";
+        }
+
+        return new EnvironmentRuntimeState(
+            true,
+            status == RuntimeStatusKind.Running,
+            text + others,
+            status,
+            DetectedMySqlReleaseId: instance.IsMariaDb ? null : MySqlReleaseCatalog.FindByServerVersion(instance.Version)?.Id,
+            DetectedMySqlVersion: instance.Version,
+            ConnectionDescription: $"127.0.0.1:{instance.Port}（外部实例）",
+            IsExternal: true,
+            ExternalServiceName: instance.ServiceName,
+            ExternalInstallPath: instance.ExecutableMissing ? null : instance.InstallRoot,
+            ExternalPort: instance.Port,
+            ExternalIsMariaDb: instance.IsMariaDb);
+    }
+
+    private static string OtherMySqlSuffix(IReadOnlyList<MySqlInstanceInfo> external) =>
+        MySqlInstallationDetector.PickPreferredExternal(external) is { } other
+            ? $"另检测到服务器已有其他 {other.ProductName}：{other.ServiceName ?? Path.GetFileName(other.ServerExecutable)}，端口 {other.Port}。"
+            : string.Empty;
+
+    /// <summary>Throws when the MySQL on this server is an external instance MCPanel must not change.</summary>
+    private static void ThrowIfExternalMySql(string action)
+    {
+        var state = GetMySqlState(new ComponentLocator());
+        if (state.IsExternal)
+        {
+            throw new InvalidOperationException(
+                $"服务器上的 MySQL 不是由 MCPanel 安装（{state.ExternalServiceName ?? "无 Windows 服务"}），其{action}由原安装方管理，MCPanel 不会操作。");
+        }
     }
 
     private static async Task<string> RunMySqlServiceActionAsync(string action, CancellationToken cancellationToken)
@@ -529,6 +618,11 @@ public sealed partial class EnvironmentRuntimeService
         string sql,
         CancellationToken cancellationToken)
     {
+        if (!ExecutableImage.IsRunnableWin32Executable(mysqlExe))
+        {
+            throw new InvalidOperationException($"mysql.exe 不是有效的 Windows 程序，已拒绝执行：{mysqlExe}");
+        }
+
         var startInfo = new ProcessStartInfo
         {
             FileName = mysqlExe,
@@ -637,17 +731,46 @@ public sealed partial class EnvironmentRuntimeService
             serviceExecutable
         };
 
-        return candidates.FirstOrDefault(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path));
+        return candidates.FirstOrDefault(ExecutableImage.IsRunnableWin32Executable);
     }
 
+    private static readonly object MySqlVersionCacheLock = new();
+    private static readonly Dictionary<string, (long Length, DateTime WriteTimeUtc, string? Version)> MySqlVersionCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Reads "mysqld --version" once per executable (path, size, write time)
+    /// instead of starting a process on every status refresh, and never starts
+    /// a file that is not a real Windows program.
+    /// </summary>
     private static string? ReadMySqlServerVersion(string? mysqldExecutable)
     {
-        if (string.IsNullOrWhiteSpace(mysqldExecutable) || !File.Exists(mysqldExecutable))
+        if (!ExecutableImage.IsRunnableWin32Executable(mysqldExecutable))
         {
             return null;
         }
-        var executablePath = mysqldExecutable!;
+        var executablePath = Path.GetFullPath(mysqldExecutable!);
 
+        FileInfo info;
+        try
+        {
+            info = new FileInfo(executablePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+
+        lock (MySqlVersionCacheLock)
+        {
+            if (MySqlVersionCache.TryGetValue(executablePath, out var cached) &&
+                cached.Length == info.Length && cached.WriteTimeUtc == info.LastWriteTimeUtc)
+            {
+                return cached.Version;
+            }
+        }
+
+        string? version;
         try
         {
             var result = ProcessRunner.RunSynchronously(
@@ -656,12 +779,19 @@ public sealed partial class EnvironmentRuntimeService
                 Path.GetDirectoryName(executablePath),
                 captureOutput: true,
                 timeout: TimeSpan.FromSeconds(3));
-            return MySqlReleaseCatalog.ExtractServerVersion(result.CombinedOutput);
+            version = MySqlReleaseCatalog.ExtractServerVersion(result.CombinedOutput);
         }
         catch
         {
-            return null;
+            version = null;
         }
+
+        lock (MySqlVersionCacheLock)
+        {
+            MySqlVersionCache[executablePath] = (info.Length, info.LastWriteTimeUtc, version);
+        }
+
+        return version;
     }
 
     private static string? FindDedicatedMySqlRoot()
@@ -703,7 +833,7 @@ public sealed partial class EnvironmentRuntimeService
         return null;
     }
 
-    private static int? ReadMySqlIniPort(string ini)
+    internal static int? ReadMySqlIniPort(string ini)
     {
         var section = string.Empty;
         using var reader = new StringReader(ini);

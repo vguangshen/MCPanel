@@ -16,6 +16,7 @@ public sealed class ServiceItem(string name, EnvironmentKind kind, string descri
     private bool _isInstalled;
     private bool _isRunning;
     private bool _isBusy;
+    private bool _isExternal;
     private RuntimeStatusKind _statusKind = RuntimeStatusKind.NotInstalled;
     private string _statusText = "检测中";
     private string _badgeText = "检测中";
@@ -78,15 +79,16 @@ public sealed class ServiceItem(string name, EnvironmentKind kind, string descri
     public string BadgeText { get => _badgeText; set => SetProperty(ref _badgeText, value); }
     public Brush BadgeBrush { get => _badgeBrush; set => SetProperty(ref _badgeBrush, value); }
 
-    public bool CanStart => IsInstalled && !IsRunning && !IsBusy && _statusKind == RuntimeStatusKind.Stopped;
-    public bool CanStop => IsInstalled && IsRunning && !IsBusy;
-    public bool CanRestart => IsInstalled && !IsBusy && _statusKind is RuntimeStatusKind.Running or RuntimeStatusKind.Stopped;
-    public bool CanUninstall => IsInstalled && !IsBusy && _statusKind is not (RuntimeStatusKind.Starting or RuntimeStatusKind.Stopping);
-    public Visibility ServiceControlsVisibility => IsInstalled ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanStart => IsInstalled && !_isExternal && !IsRunning && !IsBusy && _statusKind == RuntimeStatusKind.Stopped;
+    public bool CanStop => IsInstalled && !_isExternal && IsRunning && !IsBusy;
+    public bool CanRestart => IsInstalled && !_isExternal && !IsBusy && _statusKind is RuntimeStatusKind.Running or RuntimeStatusKind.Stopped;
+    public bool CanUninstall => IsInstalled && !_isExternal && !IsBusy && _statusKind is not (RuntimeStatusKind.Starting or RuntimeStatusKind.Stopping);
+    public Visibility ServiceControlsVisibility => IsInstalled && !_isExternal ? Visibility.Visible : Visibility.Collapsed;
     public Visibility InstallHintVisibility => IsInstalled ? Visibility.Collapsed : Visibility.Visible;
 
     public void ApplyRuntimeState(EnvironmentRuntimeState state)
     {
+        _isExternal = state.IsInstalled && state.IsExternal;
         _statusKind = state.StatusKind;
         IsInstalled = state.IsInstalled;
         IsRunning = state.IsRunning;
@@ -94,6 +96,10 @@ public sealed class ServiceItem(string name, EnvironmentKind kind, string descri
         StatusText = state.IsInstalled
             ? state.IsRunning ? "运行中" : state.StatusKind is RuntimeStatusKind.Starting or RuntimeStatusKind.Stopping ? RuntimeStatusVisuals.Text(state.StatusKind) : "已安装，未运行"
             : "未安装";
+        if (_isExternal)
+        {
+            StatusText += "（外部实例）";
+        }
         BadgeText = RuntimeStatusVisuals.Text(state.StatusKind);
         BadgeBrush = RuntimeStatusVisuals.Brush(state.StatusKind);
         OnPropertyChanged(nameof(CanStart));
@@ -164,11 +170,13 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
     private string _progressStageText = "状态";
     private string _downloadSpeedText = string.Empty;
     private readonly string _optionLabel = optionLabel;
+    private bool _isExternal;
+    private int? _externalPort;
 
     public EnvironmentKind Kind { get; } = kind;
     public string Title { get; } = title;
     public string OptionLabel => IsMySqlModule
-        ? $"版本  {MySqlDisplayName}"
+        ? $"版本  {MySqlDisplayName}{(_isExternal ? "（外部）" : string.Empty)}"
         : IsSqlServerModule
             ? $"版本  {SqlServerDisplayName}"
             : _optionLabel;
@@ -258,7 +266,7 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
         : _installRestartRequired ? "继续安装"
         : IsIisModule && _iisConfigurationRepairRequired ? "修复配置"
         : IsInstalled ? "已安装" : "安装";
-    public bool CanInstall => !IsBusy && (_statusKind != RuntimeStatusKind.Unknown || _iisUninstallRestartRequired || _installRestartRequired) && (!IsSqlServerModule || SelectedSqlServerRelease.IsSupported);
+    public bool CanInstall => !IsBusy && !_isExternal && (_statusKind != RuntimeStatusKind.Unknown || _iisUninstallRestartRequired || _installRestartRequired) && (!IsSqlServerModule || SelectedSqlServerRelease.IsSupported);
     public bool CanSelectMySqlVersion => IsMySqlModule && !IsInstalled && !IsBusy;
     public bool CanSelectSqlServerVersion => IsSqlServerModule && !IsInstalled && !IsBusy;
     public bool IsFrpModule => Kind == EnvironmentKind.FrpTunnel;
@@ -274,7 +282,7 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
         ? Visibility.Collapsed : Visibility.Visible;
     public Visibility MySqlVersionSelectorVisibility => CanSelectMySqlVersion ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SqlServerVersionSelectorVisibility => CanSelectSqlServerVersion ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ServiceControlsVisibility => IsInstalled ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ServiceControlsVisibility => IsInstalled && !_isExternal ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MySqlConnectButtonVisibility => IsInstalled && Kind == EnvironmentKind.MySql ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SqlServerConnectButtonVisibility => IsInstalled && Kind == EnvironmentKind.SqlServer ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EnvironmentFlipVisibility => IsInstalled && CanFlipCard ? Visibility.Visible : Visibility.Collapsed;
@@ -293,7 +301,7 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
     };
     public string CredentialSubtitle => Kind == EnvironmentKind.SqlServer
         ? $"本机默认连接参数 · 实例：{SqlServerCredentialStore.Load().InstanceName}"
-        : "本机默认连接参数";
+        : _isExternal ? "服务器已有的外部实例，参数只读" : "本机默认连接参数";
     public IReadOnlyList<CredentialField> CredentialFields => LoadCredentialFields();
     public string CredentialNotice { get => _credentialNotice; set => SetProperty(ref _credentialNotice, value); }
     public ObservableCollection<TomcatPortItem> TomcatPorts { get; } = [];
@@ -408,10 +416,13 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
         }
     }
 
-    public bool CanStart => IsInstalled && !IsRunning && !IsBusy && _statusKind == RuntimeStatusKind.Stopped;
-    public bool CanStop => IsInstalled && IsRunning && !IsBusy;
-    public bool CanRestart => IsInstalled && !IsBusy && _statusKind is RuntimeStatusKind.Running or RuntimeStatusKind.Stopped;
-    public bool CanUninstall => IsInstalled && !IsBusy && _statusKind is not (RuntimeStatusKind.Starting or RuntimeStatusKind.Stopping);
+    // An external MySQL/MariaDB (installed by other software) is shown
+    // read-only: MCPanel never starts, stops, restarts or removes it.
+    public bool IsExternalInstallation => _isExternal;
+    public bool CanStart => IsInstalled && !_isExternal && !IsRunning && !IsBusy && _statusKind == RuntimeStatusKind.Stopped;
+    public bool CanStop => IsInstalled && !_isExternal && IsRunning && !IsBusy;
+    public bool CanRestart => IsInstalled && !_isExternal && !IsBusy && _statusKind is RuntimeStatusKind.Running or RuntimeStatusKind.Stopped;
+    public bool CanUninstall => IsInstalled && !_isExternal && !IsBusy && _statusKind is not (RuntimeStatusKind.Starting or RuntimeStatusKind.Stopping);
     public bool CanManage => IsInstalled && !IsBusy;
     public bool CanStartCatalina => IsTomcatModule && CanStart;
 
@@ -497,6 +508,8 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
             }
         }
 
+        _isExternal = IsMySqlModule && state.IsInstalled && state.IsExternal;
+        _externalPort = _isExternal ? state.ExternalPort : null;
         _statusKind = state.StatusKind;
         _iisConfigurationRepairRequired = IsIisModule && state.NeedsConfigurationRepair;
         _iisUninstallRestartRequired = Kind == EnvironmentKind.Iis &&
@@ -561,6 +574,7 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
         OnPropertyChanged(nameof(CanRestart));
         OnPropertyChanged(nameof(CanUninstall));
         OnPropertyChanged(nameof(CanManage));
+        OnPropertyChanged(nameof(IsExternalInstallation));
         OnPropertyChanged(nameof(CanStartCatalina));
         OnPropertyChanged(nameof(InstallButtonVisibility));
         OnPropertyChanged(nameof(MySqlVersionSelectorVisibility));
@@ -593,6 +607,17 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
     {
         if (Kind == EnvironmentKind.MySql)
         {
+            if (_isExternal)
+            {
+                return
+                [
+                    new CredentialField("地址", "127.0.0.1"),
+                    new CredentialField("端口", (_externalPort ?? MySqlInstallationDetector.DefaultPort).ToString(CultureInfo.InvariantCulture)),
+                    new CredentialField("账号", "由原安装方管理"),
+                    new CredentialField("密码", "未知（MCPanel 未保存该实例密码）")
+                ];
+            }
+
             var credentials = MySqlCredentialStore.Load();
             return
             [

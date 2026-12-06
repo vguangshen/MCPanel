@@ -174,12 +174,12 @@ public sealed partial class ReliabilityTests
     [DataRow("nginx")]
     public async Task ManagedUninstallStopsAndRemovesServiceBeforeDeletingReadOnlyFiles(string component)
     {
-        var root = CreateManagedUninstallFixture(component);
         var work = CreateTemporaryDirectory();
+        var (root, roots) = CreateManagedUninstallFixture(component, work);
         try
         {
             var events = Path.Combine(work, "events.txt");
-            var script = BuildUninstallFixtureScript(component.StartsWith("mysql") ? "mysql" : component, root, events, "success");
+            var script = BuildUninstallFixtureScript(component.StartsWith("mysql") ? "mysql" : component, root, roots, events, "success");
             AssertPowerShellSuccess(await RunUninstallScriptTestAsync(work, script));
             CollectionAssert.AreEqual(new[] { "stop", "remove" }, File.ReadAllLines(events));
             Assert.IsFalse(Directory.Exists(root));
@@ -195,12 +195,12 @@ public sealed partial class ReliabilityTests
     [DataRow("pending-delete")]
     public async Task MySqlUninstallPreservesFilesWhenServiceOrProcessIsUnsafe(string scenario)
     {
-        var root = CreateManagedUninstallFixture("mysql");
         var work = CreateTemporaryDirectory();
+        var (root, roots) = CreateManagedUninstallFixture("mysql", work);
         try
         {
             var events = Path.Combine(work, "events.txt");
-            var failure = await RunUninstallScriptTestAsync(work, BuildUninstallFixtureScript("mysql", root, events, scenario));
+            var failure = await RunUninstallScriptTestAsync(work, BuildUninstallFixtureScript("mysql", root, roots, events, scenario));
             Assert.AreNotEqual(0, failure.ExitCode, failure.StandardOutput + failure.StandardError);
             Assert.IsTrue(File.Exists(Path.Combine(root, "bin", "mysql.exe")));
             Assert.AreEqual("database", File.ReadAllText(Path.Combine(root, "data", "keep.ibd")));
@@ -284,12 +284,23 @@ public sealed partial class ReliabilityTests
         }
     }
 
-    private static string CreateManagedUninstallFixture(string component)
+    // The fixture lives in a sandbox under %TEMP%, never in the live MySQL /
+    // Nginx roots: a running MCPanel scans those and would treat the fake
+    // files as an installation. The scripts are given the sandbox roots.
+    private static (string Root, EnvironmentRuntimeService.UninstallRootSet Roots) CreateManagedUninstallFixture(string component, string sandbox)
     {
+        var mysqlRoot = Path.Combine(sandbox, "MySQL");
+        var runtimeRoot = Path.Combine(sandbox, "Runtime");
+        var nginxRoot = Path.Combine(sandbox, "Nginx");
         var root = component == "mysql-legacy"
-            ? Path.Combine(ComponentPaths.RuntimeRoot, "mysql-uninstall-test-" + Guid.NewGuid().ToString("N"))
-            : Path.Combine(component == "mysql" ? ComponentPaths.MySqlRoot : ComponentPaths.NginxRoot,
+            ? Path.Combine(runtimeRoot, "mysql-uninstall-test-" + Guid.NewGuid().ToString("N"))
+            : Path.Combine(component == "mysql" ? mysqlRoot : nginxRoot,
                 "uninstall-test-" + Guid.NewGuid().ToString("N"));
+        var protectedRoots = new[] { sandbox, runtimeRoot, Path.Combine(sandbox, "StoreData") };
+        var roots = component.StartsWith("mysql")
+            ? new EnvironmentRuntimeService.UninstallRootSet(
+                new[] { mysqlRoot, Path.Combine(runtimeRoot, "mysql") }, new[] { runtimeRoot }, protectedRoots)
+            : new EnvironmentRuntimeService.UninstallRootSet(new[] { nginxRoot }, Array.Empty<string>(), protectedRoots);
         Directory.CreateDirectory(root);
         if (component.StartsWith("mysql"))
         {
@@ -302,19 +313,20 @@ public sealed partial class ReliabilityTests
         else File.WriteAllText(Path.Combine(root, "nginx.exe"), "server marker");
         var temp = Directory.CreateDirectory(Path.Combine(root, "ajp_temp"));
         temp.Attributes |= FileAttributes.ReadOnly;
-        return root;
+        return (root, roots);
     }
 
-    private static string BuildUninstallFixtureScript(string component, string root, string events, string scenario)
+    private static string BuildUninstallFixtureScript(
+        string component, string root, EnvironmentRuntimeService.UninstallRootSet roots, string events, string scenario)
     {
         var image = component == "mysql"
             ? Compat.QuoteCommandLineArgument(Path.Combine(root, "bin", "mysqld.exe"))
             : NginxWindowsServiceManager.BuildServiceImagePath(Path.Combine(ComponentPaths.ApplicationRoot, "MCPanel.exe"), root);
         if (scenario == "foreign") image = @"C:\UnrelatedDatabase\bin\mysqld.exe";
-        if (scenario == "prefix-sibling") image = Path.Combine(ComponentPaths.MySqlRoot + "-foreign", "bin", "mysqld.exe");
+        if (scenario == "prefix-sibling") image = Path.Combine(roots.Allowed[0] + "-foreign", "bin", "mysqld.exe");
         var script = component == "mysql"
-            ? EnvironmentRuntimeService.BuildMySqlUninstallScript(root, "uninstall-mysql-fixture.log")
-            : EnvironmentRuntimeService.BuildNginxUninstallScript(root, "uninstall-nginx-fixture.log");
+            ? EnvironmentRuntimeService.BuildMySqlUninstallScript(root, "uninstall-mysql-fixture.log", roots)
+            : EnvironmentRuntimeService.BuildNginxUninstallScript(root, "uninstall-nginx-fixture.log", roots);
         var mocks = $$"""
             function Get-ComponentService($name) { return [pscustomobject]@{ Status='Running'; ImagePath='{{PsTestPath(image)}}' } }
             function Stop-ComponentService($name) {

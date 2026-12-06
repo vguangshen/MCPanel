@@ -13,11 +13,34 @@ namespace MCPanel;
 
 public sealed partial class EnvironmentInstaller
 {
+    internal static void ThrowIfExternalMySqlPresent()
+    {
+        var instance = MySqlInstallationDetector.PickPreferredExternal(MySqlInstallationDetector.DetectExternal(fresh: true));
+        if (instance is not null)
+        {
+            throw new InvalidOperationException(BuildExternalMySqlInstallMessage(instance));
+        }
+    }
+
+    internal static string BuildExternalMySqlInstallMessage(MySqlInstanceInfo instance)
+    {
+        var service = string.IsNullOrWhiteSpace(instance.ServiceName) ? "无 Windows 服务" : $"服务 {instance.ServiceName}";
+        var directory = string.IsNullOrWhiteSpace(instance.InstallRoot)
+            ? Path.GetDirectoryName(instance.ServerExecutable) ?? "未知"
+            : instance.InstallRoot;
+        return $"服务器已存在 {instance.ProductWithVersion}（{service}，端口 {instance.Port}，目录 {directory}），不是由 MCPanel 安装。" +
+               "为避免重复安装和端口/服务冲突，已停止本次安装，未下载或修改任何文件。如需由 MCPanel 管理，请先通过原安装方卸载该实例。";
+    }
+
     private async Task InstallMySqlAsync(
         MySqlReleaseDefinition release,
         Action<InstallProgress> progress,
         CancellationToken cancellationToken)
     {
+        // Enterprise servers often already run MySQL/MariaDB installed by other
+        // software. Refuse before downloading or touching anything.
+        ThrowIfExternalMySqlPresent();
+
         var root = ComponentPaths.SelectMySqlInstallRoot();
         Directory.CreateDirectory(root);
 

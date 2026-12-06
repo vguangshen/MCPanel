@@ -60,8 +60,10 @@ public sealed class ComponentLocatorAndDownloadTests
             var existing = Path.Combine(root, "existing");
             Directory.CreateDirectory(Path.Combine(staging, "bin"));
             Directory.CreateDirectory(Path.Combine(existing, "bin"));
-            File.WriteAllText(Path.Combine(staging, "bin", "mysql.exe"), "staging");
-            File.WriteAllText(Path.Combine(existing, "bin", "mysql.exe"), "existing");
+            // Real Windows programs: the locator ignores files that only carry the name.
+            var program = Path.Combine(Environment.SystemDirectory, "where.exe");
+            File.Copy(program, Path.Combine(staging, "bin", "mysql.exe"));
+            File.Copy(program, Path.Combine(existing, "bin", "mysql.exe"));
 
             var executable = new ComponentLocator().FindMySqlExecutable(root, staging);
 

@@ -30,7 +30,14 @@ public sealed record EnvironmentRuntimeState(
     string? DetectedSqlServerReleaseId = null,
     string? DetectedSqlServerDisplayName = null,
     bool NeedsConfigurationRepair = false,
-    string? ConnectionDescription = null);
+    string? ConnectionDescription = null,
+    // A MySQL / MariaDB that already exists on the server and was not
+    // installed by MCPanel: shown read-only, never modified or removed.
+    bool IsExternal = false,
+    string? ExternalServiceName = null,
+    string? ExternalInstallPath = null,
+    int? ExternalPort = null,
+    bool ExternalIsMariaDb = false);
 
 public sealed record EnvironmentRuntimeSnapshot(
     IReadOnlyDictionary<EnvironmentKind, EnvironmentRuntimeState> States,
@@ -79,7 +86,8 @@ public sealed partial class EnvironmentRuntimeService
             {
                 EnvironmentKind.Iis => ServiceExists("W3SVC") ? FindIisRoot() : null,
                 EnvironmentKind.Nginx => Path.GetDirectoryName(locator.FindNginxExecutable()),
-                EnvironmentKind.MySql => locator.FindMySqlRoot(GetServiceExecutablePath("MySQL80")),
+                EnvironmentKind.MySql => locator.FindMySqlRoot(GetServiceExecutablePath("MySQL80")) ??
+                                         MySqlInstallationDetector.PickPreferredExternal(MySqlInstallationDetector.DetectExternal())?.InstallRoot,
                 EnvironmentKind.SqlServer => FindSqlServerDataRoot() ?? FindServiceExecutableDirectory("MSSQLSERVER"),
                 EnvironmentKind.Tomcat => locator.FindTomcatRoot(),
                 EnvironmentKind.FrpTunnel => ComponentPaths.FrpRoot,
@@ -175,6 +183,7 @@ public sealed partial class EnvironmentRuntimeService
             case EnvironmentKind.Nginx:
                 return await StartNginxAsync(cancellationToken);
             case EnvironmentKind.MySql:
+                ThrowIfExternalMySql("启动与停止");
                 return await RunMySqlServiceActionAsync("start", cancellationToken);
             case EnvironmentKind.SqlServer:
                 await RunSqlServerServiceActionAsync("start", cancellationToken);
@@ -229,6 +238,7 @@ public sealed partial class EnvironmentRuntimeService
             case EnvironmentKind.Nginx:
                 return await StopNginxAsync(cancellationToken);
             case EnvironmentKind.MySql:
+                ThrowIfExternalMySql("启动与停止");
                 return await RunMySqlServiceActionAsync("stop", cancellationToken);
             case EnvironmentKind.SqlServer:
                 await RunSqlServerServiceActionAsync("stop", cancellationToken);
@@ -251,6 +261,7 @@ public sealed partial class EnvironmentRuntimeService
 
         if (kind == EnvironmentKind.MySql)
         {
+            ThrowIfExternalMySql("启动与停止");
             return await RunMySqlServiceActionAsync("restart", cancellationToken);
         }
 
@@ -307,6 +318,7 @@ public sealed partial class EnvironmentRuntimeService
                 await RunRuntimeUninstallAsync("nginx", log => BuildNginxUninstallScript(nginxRoot, log), cancellationToken);
                 return "Nginx 已卸载。";
             case EnvironmentKind.MySql:
+                ThrowIfExternalMySql("卸载");
                 await UninstallMySqlCompletelyAsync(cancellationToken);
                 return "MySQL 已卸载。";
             case EnvironmentKind.SqlServer:

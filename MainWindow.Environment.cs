@@ -40,6 +40,20 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
                 await ContinueIisUninstallAsync(item);
                 return;
             }
+            if (item.Kind == EnvironmentKind.MySql)
+            {
+                // Check the server for a MySQL/MariaDB installed by other software
+                // before anything is downloaded.
+                var external = await Task.Run(() => MySqlInstallationDetector.PickPreferredExternal(
+                    MySqlInstallationDetector.DetectExternal(fresh: true)));
+                if (external is not null)
+                {
+                    await RefreshComponentStateAsync(item);
+                    MessageBox.Show(EnvironmentInstaller.BuildExternalMySqlInstallMessage(external), "环境", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
+
             item.SetBusyState("安装中", "正在准备安装...", 5);
             if (item.Kind == EnvironmentKind.FrpTunnel)
             {
@@ -290,6 +304,20 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
                     throw new FileNotFoundException(
                         $"Navicat Premium Lite 安装完成，但未在 {_settingsService.NavicatInstallRoot} 检测到 navicat.exe。");
                 }
+            }
+
+            if (item.IsExternalInstallation)
+            {
+                // MCPanel does not own this instance's accounts; never hand out
+                // MCPanel's stored credentials for it, only the address.
+                var externalPort = (item.CredentialFields.FirstOrDefault(field => field.Label == "端口")?.Value) ??
+                                   MySqlInstallationDetector.DefaultPort.ToString(CultureInfo.InvariantCulture);
+                var address = $"127.0.0.1:{externalPort}";
+                Clipboard.SetText(address);
+                await RefreshComponentStateAsync(item);
+                item.StatusText = $"已打开 Navicat Premium Lite，外部 MySQL 地址 {address} 已复制到剪贴板；账号密码请向原安装方获取。";
+                RefreshDatabaseToolState();
+                return;
             }
 
             var mysqlClipboard = MySqlCredentialStore.FormatForClipboard();

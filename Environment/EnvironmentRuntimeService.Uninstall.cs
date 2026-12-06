@@ -41,12 +41,31 @@ public sealed partial class EnvironmentRuntimeService
         ComponentPaths.RuntimeRoot, ComponentPaths.LegacyRuntimeRoot
     };
 
-    internal static string BuildNginxUninstallScript(string nginxRoot, string logFileName = "uninstall-nginx.log")
+    /// <summary>The roots an uninstall script may delete under; tests pass a sandbox.</summary>
+    internal sealed record UninstallRootSet(
+        IReadOnlyList<string> Allowed,
+        IReadOnlyList<string> LegacyParents,
+        IReadOnlyList<string> Protected);
+
+    internal static UninstallRootSet DefaultMySqlUninstallRoots => new(
+        ComponentPaths.MySqlInstallationRoots,
+        new[] { ComponentPaths.RuntimeRoot, ComponentPaths.LegacyRuntimeRoot },
+        ProtectedUninstallRoots.ToArray());
+
+    internal static UninstallRootSet DefaultNginxUninstallRoots => new(
+        ComponentPaths.NginxSearchRoots.ToArray(),
+        Array.Empty<string>(),
+        ProtectedUninstallRoots.ToArray());
+
+    internal static string BuildNginxUninstallScript(string nginxRoot, string logFileName = "uninstall-nginx.log") =>
+        BuildNginxUninstallScript(nginxRoot, logFileName, DefaultNginxUninstallRoots);
+
+    internal static string BuildNginxUninstallScript(string nginxRoot, string logFileName, UninstallRootSet roots)
     {
         var imagePath = NginxWindowsServiceManager.BuildServiceImagePath(
             Path.Combine(ComponentPaths.ApplicationRoot, "MCPanel.exe"), nginxRoot);
         return BuildRuntimeUninstallScript($$"""
-            $targetRoot = Assert-ComponentRoot '{{PathUtil.EscapePowerShellLiteral(nginxRoot)}}' @({{PowerShellPaths(ComponentPaths.NginxSearchRoots)}}) @({{PowerShellPaths(ProtectedUninstallRoots)}})
+            $targetRoot = Assert-ComponentRoot '{{PathUtil.EscapePowerShellLiteral(nginxRoot)}}' @({{PowerShellPaths(roots.Allowed)}}) @({{PowerShellPaths(roots.Protected)}})
             $nginxExe = Join-Path $targetRoot 'nginx.exe'
             if (-not (Test-Path -LiteralPath $nginxExe)) { throw ('未找到组件 nginx.exe：' + $targetRoot) }
             $service = Get-ComponentService 'nginx'
@@ -89,16 +108,19 @@ public sealed partial class EnvironmentRuntimeService
     }
 
     internal static string BuildMySqlUninstallScript(string? mysqlRoot, string logFileName = "uninstall-mysql.log") =>
+        BuildMySqlUninstallScript(mysqlRoot, logFileName, DefaultMySqlUninstallRoots);
+
+    internal static string BuildMySqlUninstallScript(string? mysqlRoot, string logFileName, UninstallRootSet roots) =>
         BuildRuntimeUninstallScript($$"""
-            $mysqlInstallationRoots = @({{PowerShellPaths(ComponentPaths.MySqlInstallationRoots)}})
-            $protectedRoots = @({{PowerShellPaths(ProtectedUninstallRoots)}})
+            $mysqlInstallationRoots = @({{PowerShellPaths(roots.Allowed)}})
+            $protectedRoots = @({{PowerShellPaths(roots.Protected)}})
             $targetRoot = '{{PathUtil.EscapePowerShellLiteral(mysqlRoot ?? string.Empty)}}'
             $service = Get-ComponentService 'MySQL80'
             if ($service) {
                 $serviceExe = Get-ServiceExecutable $service.ImagePath
                 $serviceRoot = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($serviceExe))
                 $serverName = [IO.Path]::GetFileName($serviceExe)
-                $legacyParents = @({{PowerShellPaths(new[] { ComponentPaths.RuntimeRoot, ComponentPaths.LegacyRuntimeRoot })}})
+                $legacyParents = @({{PowerShellPaths(roots.LegacyParents)}})
                 $legacyMySql = [IO.Path]::GetFileName($serviceRoot).StartsWith('mysql', [StringComparison]::OrdinalIgnoreCase) -and
                     @($legacyParents | Where-Object { [IO.Path]::GetFullPath($_).TrimEnd('\').Equals([IO.Path]::GetDirectoryName($serviceRoot), [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
                 if (@('mysqld.exe', 'mysqld-itmc.exe') -notcontains $serverName -or
@@ -116,7 +138,7 @@ public sealed partial class EnvironmentRuntimeService
                     if (Test-Path -LiteralPath (Join-Path $root 'bin\mysql.exe')) { $targetRoot = $root; break }
                     if (-not (Test-Path -LiteralPath $root)) { continue }
                     $candidate = Get-ChildItem -LiteralPath $root -Directory -Force -ErrorAction Stop |
-                        Where-Object { ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0 -and (Test-Path -LiteralPath (Join-Path $_.FullName 'bin\mysql.exe')) } |
+                        Where-Object { ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0 -and -not $_.Name.StartsWith('.') -and (Test-Path -LiteralPath (Join-Path $_.FullName 'bin\mysql.exe')) } |
                         Select-Object -First 1
                     if ($candidate) { $targetRoot = $candidate.FullName; break }
                 }

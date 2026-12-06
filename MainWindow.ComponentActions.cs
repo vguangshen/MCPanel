@@ -56,6 +56,9 @@ public partial class MainWindow
 
     private async Task RefreshComponentStateAsync(EnvironmentItem item)
     {
+        // An operation just finished: rediscover MySQL instances instead of
+        // reusing the detector's short-lived cache.
+        MySqlInstallationDetector.Invalidate();
         var probe = await Task.Run(() => CaptureComponentState(() => item.Kind == EnvironmentKind.FrpTunnel
             ? _frpManager.GetState() : _runtimeService.GetState(item.Kind)));
         if (_isClosed) return;

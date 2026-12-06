@@ -133,9 +133,13 @@ internal sealed class ComponentLocator
             return cached;
         }
 
-        var executable = !string.IsNullOrWhiteSpace(serviceExecutable) && File.Exists(serviceExecutable)
+        // Only an MCPanel-managed, runnable service image identifies the root;
+        // a foreign MySQL80 (or one whose program is missing) is reported by
+        // MySqlInstallationDetector as an external instance instead.
+        var executable = ExecutableImage.IsRunnableWin32Executable(serviceExecutable) &&
+                         MySqlOwnership.IsManagedServerExecutable(serviceExecutable)
             ? serviceExecutable
-            : FindMySqlExecutable() ?? serviceExecutable;
+            : FindMySqlExecutable();
         var result = GetInstallationRoot(executable);
         _mysqlRoots[key] = result;
         return result;
@@ -207,12 +211,17 @@ internal sealed class ComponentLocator
 
             if (Directory.Exists(root))
             {
+                // Dot-prefixed folders are scratch/test areas, never an installation.
                 candidates.AddRange(Directory.EnumerateDirectories(root, "*", SearchOption.TopDirectoryOnly)
+                    .Where(directory => !Path.GetFileName(directory).StartsWith(".", StringComparison.Ordinal))
                     .Select(directory => Path.Combine(directory, "bin", "mysql.exe")));
             }
 
+            // A file that only carries the name (text, truncated download) is
+            // not an installation, and starting it would make Windows show a
+            // modal "unsupported 16-bit application" box.
             return candidates.FirstOrDefault(path =>
-                File.Exists(path) && !IsUnderDirectory(path, excludedRoot));
+                !IsUnderDirectory(path, excludedRoot) && ExecutableImage.IsRunnableWin32Executable(path));
         }
         catch (UnauthorizedAccessException)
         {
