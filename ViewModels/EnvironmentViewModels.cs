@@ -172,6 +172,7 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
     private readonly string _optionLabel = optionLabel;
     private bool _isExternal;
     private int? _externalPort;
+    private bool _externalIsMariaDb;
 
     public EnvironmentKind Kind { get; } = kind;
     public string Title { get; } = title;
@@ -269,7 +270,7 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
         MySqlReleaseCatalog.Contains(_detectedMySqlReleaseId)
             ? SelectedMySqlRelease.DisplayName
             : !string.IsNullOrWhiteSpace(_detectedMySqlVersion)
-                ? $"MySQL {_detectedMySqlVersion}"
+                ? $"{(_isExternal && _externalIsMariaDb ? "MariaDB" : "MySQL")} {_detectedMySqlVersion}"
                 : SelectedMySqlRelease.DisplayName;
     public IReadOnlyList<SqlServerReleaseDefinition> SqlServerReleaseOptions => SqlServerReleaseCatalog.Options;
     public string SelectedSqlServerReleaseId
@@ -561,6 +562,7 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
 
         _isExternal = IsMySqlModule && state.IsInstalled && state.IsExternal;
         _externalPort = _isExternal ? state.ExternalPort : null;
+        _externalIsMariaDb = _isExternal && state.ExternalIsMariaDb;
         _statusKind = state.StatusKind;
         _iisConfigurationRepairRequired = IsIisModule && state.NeedsConfigurationRepair;
         _iisUninstallRestartRequired = Kind == EnvironmentKind.Iis &&

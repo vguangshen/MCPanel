@@ -138,10 +138,25 @@ namespace MarchCenter.AccountApi
                 _audit.Write(audit, false, error.Message, error.Code, error);
                 WriteJson(http.Response, error.StatusCode, new { error = error.Message, code = error.Code, requestId });
             }
+            catch (System.Data.Common.DbException error)
+            {
+                // A database failure (wrong table/column, permission, the
+                // database being unreachable...) is not an internal bug: name it,
+                // with the stage, so the platform can show the real cause.
+                var message = DescribeFailure("数据库操作失败", audit.Stage, error);
+                _audit.Write(audit, false, error.Message, "database_error", error);
+                WriteJson(http.Response, 502, new { error = message, code = "database_error", stage = audit.Stage, requestId });
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                var message = DescribeFailure("账号管理 API 无法写入数据目录（" + AccountApiStorage.RootPath + "），请检查该目录权限", audit.Stage, error);
+                _audit.Write(audit, false, error.Message, "storage_unavailable", error);
+                WriteJson(http.Response, 503, new { error = message, code = "storage_unavailable", stage = audit.Stage, requestId });
+            }
             catch (Exception error)
             {
                 _audit.Write(audit, false, error.Message, "internal_error", error);
-                WriteJson(http.Response, 500, new { error = "账号管理服务内部错误", code = "internal_error", requestId });
+                WriteJson(http.Response, 500, new { error = "账号管理服务内部错误（" + error.GetType().Name + (string.IsNullOrEmpty(audit.Stage) ? "" : "，阶段 " + audit.Stage) + "，请求编号 " + requestId + "）", code = "internal_error", stage = audit.Stage, requestId });
             }
             finally { try { http.Response.Close(); } catch { } }
         }
@@ -353,6 +368,22 @@ namespace MarchCenter.AccountApi
         private static void SetAudit(AuditContext value, string action, string system, string username, string database, string table, string stage) { value.Action=action;value.System=system;value.Username=username;value.Database=database;value.Table=table;value.Stage=stage; }
         private void WriteJson(HttpListenerResponse response, int statusCode, object value) { if (response.OutputStream == null) return; var bytes = Encoding.UTF8.GetBytes(_json.Serialize(value)); response.StatusCode=statusCode;response.ContentType="application/json; charset=utf-8";response.ContentEncoding=Encoding.UTF8;response.ContentLength64=bytes.Length;response.OutputStream.Write(bytes,0,bytes.Length); }
         private static void ApplyResponseHeaders(HttpListenerResponse response, string requestId) { response.Headers["Cache-Control"]="no-store";response.Headers["X-Content-Type-Options"]="nosniff";response.Headers["X-Frame-Options"]="DENY";response.Headers["X-Request-Id"]=requestId; }
+        /// <summary>
+        /// A short, single-line description safe to return to the platform:
+        /// connection-string secrets are removed and the text is capped.
+        /// </summary>
+        internal static string DescribeFailure(string summary, string stage, Exception error)
+        {
+            var detail = (error.Message ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+            detail = System.Text.RegularExpressions.Regex.Replace(
+                detail,
+                @"(?i)\b(password|pwd|user\s*id|uid)\s*=\s*[^;'""\s]*",
+                "$1=***");
+            if (detail.Length > 200) detail = detail.Substring(0, 200) + "…";
+            var stageText = string.IsNullOrEmpty(stage) || stage == "request" ? "" : "（阶段 " + stage + "）";
+            return summary + stageText + (detail.Length == 0 ? "" : "：" + detail);
+        }
+
         private static string SafeError(Exception error) { return error is AccountApiException ? error.Message : "数据库连接失败，请查看执行端日志"; }
         private static string RandomPassword() { var bytes=new byte[4];using(var random=RandomNumberGenerator.Create())random.GetBytes(bytes);var number=(BitConverter.ToUInt32(bytes,0)%900000)+100000;return number.ToString(); }
         private static string Base64Url(byte[] value) { return Convert.ToBase64String(value).TrimEnd('=').Replace('+','-').Replace('/','_'); }

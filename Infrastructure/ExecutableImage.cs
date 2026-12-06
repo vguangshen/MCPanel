@@ -37,9 +37,10 @@ internal static class ExecutableImage
         try
         {
             var info = new FileInfo(path);
-            if (!info.Exists ||
-                info.Length < MinimumFileLength ||
-                (info.Attributes & FileAttributes.ReparsePoint) != 0)
+            // Reparse points are not rejected: Data Deduplication and WOF
+            // (compact /exe) mark ordinary runnable files that way. The header
+            // read below is what decides whether Windows can run the file.
+            if (!info.Exists || info.Length < MinimumFileLength)
             {
                 return false;
             }

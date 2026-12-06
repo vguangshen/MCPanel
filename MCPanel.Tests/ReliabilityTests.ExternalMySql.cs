@@ -221,4 +221,36 @@ public partial class ReliabilityTests
         StringAssert.Contains(message, "C:\\xampp\\mysql");
         StringAssert.Contains(message, "未下载或修改任何文件");
     }
+
+    [TestMethod]
+    public void ForeignMySql80IsNeverTreatedAsMcPanelBecauseOfLeftoverFiles()
+    {
+        // MCPanel and Oracle's installer both use the service name MySQL80. Who
+        // owns the service decides, not whether MCPanel files remain on disk;
+        // otherwise Stop/Restart/port changes would act on the other database.
+        var mysql = ReadRepositoryFile(Path.Combine("Environment", "EnvironmentRuntimeService.MySql.cs"));
+        StringAssert.Contains(mysql, "var foreignMySql80 = serviceExists && managedServiceExe is null;");
+        StringAssert.Contains(mysql, "var mysqlRoot = foreignMySql80 ? null : locator.FindMySqlRoot(managedServiceExe);");
+    }
+
+    [TestMethod]
+    public void ExecutableImageReadsTheHeaderInsteadOfRejectingReparsePoints()
+    {
+        // Data Deduplication and WOF compression mark ordinary programs as
+        // reparse points; the PE header decides, not the attribute.
+        var source = ReadRepositoryFile(Path.Combine("Infrastructure", "ExecutableImage.cs"));
+        Assert.IsFalse(source.Contains("FileAttributes.ReparsePoint) != 0"), "不能因为重解析点属性就拒绝真实的程序文件。");
+    }
+
+    [TestMethod]
+    public void ExternalMariaDbIsLabelledMariaDbOnTheCard()
+    {
+        var state = EnvironmentRuntimeService.EvaluateExternalMySqlState(new MySqlInstanceInfo(
+            null, "C:\\xampp\\mysql\\bin\\mysqld.exe", "C:\\xampp\\mysql", null, true, "10.4.32", 3306,
+            RuntimeStatusKind.Running, false, false, false));
+        var item = new EnvironmentItem(EnvironmentKind.MySql, "MySQL", "版本", "test");
+        item.ApplyRuntimeState(state);
+        StringAssert.Contains(item.OptionLabel, "MariaDB 10.4.32");
+        StringAssert.Contains(item.OptionLabel, "（外部）");
+    }
 }

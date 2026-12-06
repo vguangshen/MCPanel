@@ -159,7 +159,12 @@ public sealed partial class EnvironmentRuntimeService
         // a hosting panel...) is not ours: never read its root, credentials
         // or run its program; it is reported as an external instance below.
         var managedServiceExe = MySqlOwnership.IsManagedServerExecutable(serviceExe) ? serviceExe : null;
-        var mysqlRoot = locator.FindMySqlRoot(managedServiceExe);
+        // Every MCPanel MySQL action targets the service name MySQL80. When that
+        // name belongs to other software, leftover MCPanel files on disk must
+        // not make the card look like ours, or Stop/Restart/port changes would
+        // act on the company's database.
+        var foreignMySql80 = serviceExists && managedServiceExe is null;
+        var mysqlRoot = foreignMySql80 ? null : locator.FindMySqlRoot(managedServiceExe);
         var credentials = LoadEffectiveMySqlCredentials(locator, mysqlRoot);
         var external = MySqlInstallationDetector.DetectExternal();
 
