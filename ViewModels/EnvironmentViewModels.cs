@@ -668,7 +668,7 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
                     new CredentialField("地址", "127.0.0.1"),
                     new CredentialField("端口", (_externalPort ?? MySqlInstallationDetector.DefaultPort).ToString(CultureInfo.InvariantCulture)),
                     new CredentialField("账号", "由原安装方管理"),
-                    new CredentialField("密码", "未知（MCPanel 未保存该实例密码）")
+                    new CredentialField("密码", "未知（MCGoPanel 未保存该实例密码）")
                 ];
             }
 

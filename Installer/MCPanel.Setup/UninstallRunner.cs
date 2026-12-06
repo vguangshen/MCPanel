@@ -28,7 +28,7 @@ namespace MCPanel.Setup
             var root = string.IsNullOrWhiteSpace(requested) ? InstallEngine.ReadRegisteredInstallLocation() : requested;
             if (string.IsNullOrWhiteSpace(root))
             {
-                throw new InvalidOperationException("没有找到 MCPanel 的安装记录。");
+                throw new InvalidOperationException("没有找到 MCGoPanel 的安装记录。");
             }
 
             return Path.GetFullPath(root.Trim().Trim('"')).TrimEnd('\\');

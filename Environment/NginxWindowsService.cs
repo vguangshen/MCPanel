@@ -26,7 +26,7 @@ internal static class NginxWindowsServiceManager
 {
     public const string ServiceName = "nginx";
     public const string ServiceDisplayName = "nginx";
-    public const string ServiceDescription = "Nginx Web 服务器/反向代理服务（由 MCPanel 管理）。";
+    public const string ServiceDescription = "Nginx Web 服务器/反向代理服务（由 MCGoPanel 管理）。";
 
     private static readonly TimeSpan StatusTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan DeleteTimeout = TimeSpan.FromSeconds(20);

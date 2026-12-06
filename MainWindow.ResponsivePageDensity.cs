@@ -68,14 +68,15 @@ public partial class MainWindow
         HeaderWindowButtons.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var buttonsWidth = HeaderWindowButtons.DesiredSize.Width;
         var brandMargin = HeaderBrand.Margin.Left + HeaderBrand.Margin.Right;
-        var brandIconWidth = MainBrandLogo.Width + brandMargin;
+        HeaderBrandMark.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var brandIconWidth = HeaderBrandMark.DesiredSize.Width + brandMargin;
         HeaderBrandText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var brandFullWidth = brandIconWidth + HeaderBrandText.DesiredSize.Width + HeaderBrandText.Margin.Left + HeaderBrandText.Margin.Right;
 
         bool Fits(double navigation, double brand) => width >= navigation + 2d * Math.Max(brand, buttonsWidth);
         if (Fits(labeledWidth, brandFullWidth)) return (false, true);
         if (Fits(labeledWidth, brandIconWidth)) return (false, false);
-        // Icon-only tiles pair with the logo alone, as in the narrowest layout.
+        // Icon-only tiles pair with the short "MCGo" mark alone, as in the narrowest layout.
         return (true, false);
     }
 

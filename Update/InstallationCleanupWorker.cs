@@ -48,8 +48,8 @@ internal static class InstallationCleanupWorker
         {
             if (!ProcessRunner.IsAdministrator()) throw new UnauthorizedAccessException("完整卸载需要管理员权限。");
             var root = ComponentPaths.ApplicationRoot.TrimEnd('\\');
-            if (InstallerRegistration.FindRegistration(root) is null) throw new InvalidOperationException("此目录不是已注册的 MCPanel 安装，已取消清理。");
-            Report("正在移除 MCPanel 托管的网站与服务...");
+            if (InstallerRegistration.FindRegistration(root) is null) throw new InvalidOperationException("此目录不是已注册的 MCGoPanel 安装，已取消清理。");
+            Report("正在移除 MCGoPanel 托管的网站与服务...");
             await RemoveOwnedWebsitesAsync(root);
             var runtime = new EnvironmentRuntimeService();
             var locator = new ComponentLocator();
@@ -94,7 +94,7 @@ internal static class InstallationCleanupWorker
                         await runtime.UninstallAsync(EnvironmentKind.SqlServer);
                         using var remaining = machine.OpenSubKey(@"SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL");
                         if (remaining?.GetValue("MSSQLSERVER") is not null)
-                            throw new InvalidOperationException("SQL Server 官方卸载尚未完成，已保留 MCPanel 卸载入口。请先修复数据库卸载或重启后重试。");
+                            throw new InvalidOperationException("SQL Server 官方卸载尚未完成，已保留 MCGoPanel 卸载入口。请先修复数据库卸载或重启后重试。");
                     }
                 }
             }

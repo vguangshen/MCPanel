@@ -249,7 +249,7 @@ internal static class InstallDirectorySecurity
 
         if (!Directory.Exists(root) || !File.Exists(Path.Combine(root, "MCPanel.exe")))
         {
-            throw new DirectoryNotFoundException($"不是有效的 MCPanel 安装目录：{root}");
+            throw new DirectoryNotFoundException($"不是有效的 MCGoPanel 安装目录：{root}");
         }
 
         return root;

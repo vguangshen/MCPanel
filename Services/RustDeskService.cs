@@ -433,7 +433,7 @@ internal sealed class RustDeskService : IDisposable
         var url = asset.GetProperty("browser_download_url").GetString() ?? string.Empty;
         if (!url.StartsWith(ReleaseDownloadPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidDataException("MCPanelRD 程序包地址不是 MCPanel 的 GitHub 发布地址，已取消。");
+            throw new InvalidDataException("MCPanelRD 程序包地址不是 MCGoPanel 的 GitHub 发布地址，已取消。");
         }
 
         return url;

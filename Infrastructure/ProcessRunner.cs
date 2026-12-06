@@ -78,7 +78,7 @@ internal static class ProcessRunner
         if (string.IsNullOrWhiteSpace(WindowsPowerShellVersionValue.Value))
         {
             throw new InvalidOperationException(
-                "此系统的 Windows PowerShell 低于 3.0，无法运行 MCPanel 的组件管理脚本。" +
+                "此系统的 Windows PowerShell 低于 3.0，无法运行 MCGoPanel 的组件管理脚本。" +
                 "请安装 Windows Management Framework 5.1（KB3191566），重启后重试。");
         }
     }

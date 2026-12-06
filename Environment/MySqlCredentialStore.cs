@@ -55,7 +55,7 @@ public static class MySqlCredentialStore
         if (foundCredentialFile)
         {
             throw new InvalidDataException(
-                "MySQL 本地凭据文件已损坏或无法读取。为避免误改 root 密码，MCPanel 不会自动回退到默认密码；请恢复凭据文件或重新安装 MySQL。",
+                "MySQL 本地凭据文件已损坏或无法读取。为避免误改 root 密码，MCGoPanel 不会自动回退到默认密码；请恢复凭据文件或重新安装 MySQL。",
                 credentialReadError);
         }
 

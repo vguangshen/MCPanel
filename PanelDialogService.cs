@@ -40,7 +40,7 @@ internal static class PanelDialogService
 internal static class MessageBox
 {
     public static MessageBoxResult Show(string message) =>
-        PanelDialogService.Show(PanelDialogService.FindOwner(), message, "MCPanel", MessageBoxButton.OK, MessageBoxImage.Information);
+        PanelDialogService.Show(PanelDialogService.FindOwner(), message, "MCGoPanel", MessageBoxButton.OK, MessageBoxImage.Information);
 
     public static MessageBoxResult Show(string message, string caption) =>
         PanelDialogService.Show(PanelDialogService.FindOwner(), message, caption, MessageBoxButton.OK, MessageBoxImage.Information);

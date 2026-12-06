@@ -323,7 +323,7 @@ public sealed partial class EnvironmentRuntimeService
                 return "MySQL 已卸载。";
             case EnvironmentKind.SqlServer:
                 await UninstallSqlServerCompletelyAsync(cancellationToken);
-                return "SQL Server 默认实例及 MCPanel 管理的数据、安装缓存和防火墙规则已卸载；共享驱动、其他实例及全局 SQL Server 目录已保留。";
+                return "SQL Server 默认实例及 MCGoPanel 管理的数据、安装缓存和防火墙规则已卸载；共享驱动、其他实例及全局 SQL Server 目录已保留。";
             case EnvironmentKind.Iis:
                 return await UninstallIisCompletelyAsync(cancellationToken);
             default:
@@ -640,7 +640,7 @@ public sealed partial class EnvironmentRuntimeService
                              Path.GetFileName(full.TrimEnd(Path.DirectorySeparatorChar)).StartsWith("apache-tomcat-", StringComparison.OrdinalIgnoreCase);
         if (!full.StartsWith(tomcatRoot, StringComparison.OrdinalIgnoreCase) && !isManagedTomcat)
         {
-            throw new InvalidOperationException("卸载目录不在 MCPanel Tomcat 组件目录下，已取消删除。");
+            throw new InvalidOperationException("卸载目录不在 MCGoPanel Tomcat 组件目录下，已取消删除。");
         }
 
         FileUtil.DeleteDirectory(full);

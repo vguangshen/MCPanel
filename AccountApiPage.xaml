@@ -133,7 +133,7 @@
                                           Style="{DynamicResource PanelToggleSwitch}"
                                           Click="Enabled_Click"
                                           IsEnabled="{Binding CanToggleEnabled}"
-                                          ToolTip="开启后由 MCPanel 托管运行；关闭后停止内置 Account API。"
+                                          ToolTip="开启后由 MCGoPanel 托管运行；关闭后停止内置 Account API。"
                                           AutomationProperties.Name="启用账号 API" />
                             <TextBlock Margin="8,0,0,0"
                                        VerticalAlignment="Center"
@@ -236,7 +236,7 @@
                         </StackPanel>
                         <Button Grid.Column="1" Content="刷新" Style="{DynamicResource RoundedRectTonalButton}" Height="27" Padding="10,0" Click="Refresh_Click" IsEnabled="{Binding CanInteract}" />
                     </Grid>
-                    <TextBlock Grid.Row="1" Text="MCPanel 数据目录" Style="{StaticResource AccountCaption}" Margin="0,7,0,3" />
+                    <TextBlock Grid.Row="1" Text="MCGoPanel 数据目录" Style="{StaticResource AccountCaption}" Margin="0,7,0,3" />
                     <Grid Grid.Row="2">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="28" />
@@ -326,7 +326,7 @@
                     <StackPanel Grid.Row="5" Margin="0,6,0,0" VerticalAlignment="Top">
                         <TextBlock Text="生成新密钥会使网页后台旧密钥失效。" FontSize="10" Foreground="{DynamicResource WarningTextBrush}" TextTrimming="CharacterEllipsis" />
                         <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6" Padding="8,5" Margin="0,5,0,0">
-                            <TextBlock Text="开机自启动跟随面板设置：面板开机启动时，内置 API 会随 MCPanel 自动运行。" Style="{StaticResource AccountCaption}" FontSize="10" TextWrapping="Wrap" />
+                            <TextBlock Text="开机自启动跟随面板设置：面板开机启动时，内置 API 会随 MCGoPanel 自动运行。" Style="{StaticResource AccountCaption}" FontSize="10" TextWrapping="Wrap" />
                         </Border>
                     </StackPanel>
                 </Grid>

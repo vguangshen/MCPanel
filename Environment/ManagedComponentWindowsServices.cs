@@ -119,7 +119,7 @@ internal static class ManagedWindowsServiceController
     {
         if (string.IsNullOrWhiteSpace(executablePath))
         {
-            throw new ArgumentException("MCPanel 主程序路径不能为空。", nameof(executablePath));
+            throw new ArgumentException("MCGoPanel 主程序路径不能为空。", nameof(executablePath));
         }
 
         if (string.IsNullOrWhiteSpace(componentRoot))
@@ -151,7 +151,7 @@ internal static class ManagedWindowsServiceController
         if (IsInstalled(serviceName) && !IsRegisteredForRoot(serviceName, ownership, componentRoot))
         {
             throw new InvalidOperationException(
-                $"Windows 服务 {serviceName} 已存在，但未指向当前 MCPanel 组件目录，已停止操作以保护现有服务。");
+                $"Windows 服务 {serviceName} 已存在，但未指向当前 MCGoPanel 组件目录，已停止操作以保护现有服务。");
         }
 
         var operation = IsInstalled(serviceName) ? "config" : "create";
@@ -426,7 +426,7 @@ internal static class FrpWindowsServiceManager
 {
     public const string ServiceName = "MCPanelFrp";
     public const string ServiceDisplayName = "FRP Client (MCPanel)";
-    public const string ServiceDescription = "FRP 内网穿透客户端（由 MCPanel 管理）。";
+    public const string ServiceDescription = "FRP 内网穿透客户端（由 MCGoPanel 管理）。";
 
     public static bool IsInstalled() => ManagedWindowsServiceController.IsInstalled(ServiceName);
     public static bool IsRunning() => ManagedWindowsServiceController.IsRunning(ServiceName);

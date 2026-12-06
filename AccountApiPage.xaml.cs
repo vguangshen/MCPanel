@@ -28,15 +28,15 @@ public partial class AccountApiPage : UserControl, INotifyPropertyChanged, IDisp
     private string _authModeText = "HMAC 请求签名";
     private string _databaseSummaryText = "等待检测";
     private string _healthStatusText = "尚未检测";
-    private string _windowsServiceText = "MCPanel 内置";
+    private string _windowsServiceText = "MCGoPanel 内置";
     private string _runtimeStateText = "等待检查";
-    private string _serviceModeText = "MCPanel 内置";
+    private string _serviceModeText = "MCGoPanel 内置";
     private string _deviceIdText = "未读取";
     private string _checkedAtText = "尚未检查";
-    private string _headerHintText = "Account API 已集成在 MCPanel 内，首次进入页面会自动检查运行状态。";
+    private string _headerHintText = "Account API 已集成在 MCGoPanel 内，首次进入页面会自动检查运行状态。";
     private string _serviceStatusKind = "Checking";
     private string _operationStatusText = "服务由顶部开关控制";
-    private string _operationHintText = "打开顶部开关后，MCPanel 会启动内置 Account API；关闭后会停止监听。";
+    private string _operationHintText = "打开顶部开关后，MCGoPanel 会启动内置 Account API；关闭后会停止监听。";
     private string _logsText = "正在读取日志...";
     private string _logHintText = "日志内容会自动隐藏密码和签名密钥字段。";
     private bool _accountApiEnabled;
@@ -288,7 +288,7 @@ public partial class AccountApiPage : UserControl, INotifyPropertyChanged, IDisp
                     : "未响应";
         ServiceModeText = !snapshot.Enabled
             ? "手动启用"
-            : snapshot.Configuration.RuntimeExists ? "MCPanel 内置" : "未配置";
+            : snapshot.Configuration.RuntimeExists ? "MCGoPanel 内置" : "未配置";
         DeviceIdText = string.IsNullOrWhiteSpace(snapshot.DeviceId)
             ? "未读取"
             : snapshot.DeviceId;
@@ -382,17 +382,17 @@ public partial class AccountApiPage : UserControl, INotifyPropertyChanged, IDisp
     {
         if (!snapshot.Enabled)
         {
-            return "账号 API 当前未启用，打开开关后 MCPanel 才会开始监听端口。";
+            return "账号 API 当前未启用，打开开关后 MCGoPanel 才会开始监听端口。";
         }
 
         if (!snapshot.Configuration.RuntimeExists)
         {
-            return "Account API 已内置在 MCPanel 中，无需额外安装执行端。";
+            return "Account API 已内置在 MCGoPanel 中，无需额外安装执行端。";
         }
 
         if (!snapshot.Configuration.ConfigExists)
         {
-            return "内置 Account API 配置文件缺失，MCPanel 会在可写目录中自动创建。";
+            return "内置 Account API 配置文件缺失，MCGoPanel 会在可写目录中自动创建。";
         }
 
         if (!snapshot.Configuration.HasSigningSecret)
@@ -507,7 +507,7 @@ public partial class AccountApiPage : UserControl, INotifyPropertyChanged, IDisp
         var port = _snapshot.Configuration.Port;
         var message = allow
             ? $"允许云端直接连接本机的账号 API（端口 {port}）？{Environment.NewLine}{Environment.NewLine}" +
-              "MCPanel 会请求一次管理员授权，用于：" + Environment.NewLine +
+              "MCGoPanel 会请求一次管理员授权，用于：" + Environment.NewLine +
               $"· 允许当前账户在所有地址上监听端口 {port}（HTTP.sys）；" + Environment.NewLine +
               $"· 在 Windows 防火墙中放行入站 TCP {port}。" + Environment.NewLine + Environment.NewLine +
               "如果服务器在云平台上，还需要在云平台的安全组中放行该端口。请求仍需 HMAC 签名才会被处理。"
@@ -598,7 +598,7 @@ public partial class AccountApiPage : UserControl, INotifyPropertyChanged, IDisp
             _service.SetRuntimeDirectory(dialog.FileName);
             _manualErrorText = string.Empty;
             OperationStatusText = "已导入 Account API 配置";
-            OperationHintText = "配置已复制到 MCPanel 数据目录；如需运行请打开顶部开关。";
+            OperationHintText = "配置已复制到 MCGoPanel 数据目录；如需运行请打开顶部开关。";
             await RefreshPageAsync();
         }
         catch (Exception error)

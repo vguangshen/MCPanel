@@ -17,8 +17,8 @@ internal sealed class TrayIconService : IDisposable
         if (exit is null) throw new ArgumentNullException(nameof(exit));
 
         var menu = new Forms.ContextMenuStrip { ShowImageMargin = false };
-        var openItem = new Forms.ToolStripMenuItem("打开 MCPanel");
-        var exitItem = new Forms.ToolStripMenuItem("退出 MCPanel");
+        var openItem = new Forms.ToolStripMenuItem("打开 MCGoPanel");
+        var exitItem = new Forms.ToolStripMenuItem("退出 MCGoPanel");
         openItem.Click += (_, _) => activate();
         exitItem.Click += (_, _) => exit();
         menu.Items.Add(openItem);
@@ -32,7 +32,7 @@ internal sealed class TrayIconService : IDisposable
             notifyIcon = new Forms.NotifyIcon
             {
                 Icon = icon,
-                Text = "MCPanel - 后台服务运行中",
+                Text = "MCGoPanel - 后台服务运行中",
                 ContextMenuStrip = menu,
                 Visible = true
             };
@@ -66,7 +66,7 @@ internal sealed class TrayIconService : IDisposable
         }
 
         _backgroundTipShown = true;
-        _notifyIcon.BalloonTipTitle = "MCPanel 已转入后台";
+        _notifyIcon.BalloonTipTitle = "MCGoPanel 已转入后台";
         _notifyIcon.BalloonTipText = "主窗口资源已释放，基础服务继续运行。单击托盘图标可重新打开。";
         _notifyIcon.BalloonTipIcon = Forms.ToolTipIcon.Info;
         _notifyIcon.ShowBalloonTip(4000);

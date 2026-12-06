@@ -72,8 +72,8 @@ namespace MCPanel.Setup
             _uninstallMode = options.Mode == SetupMode.Uninstall;
             _hero = new HeroAnimator(this);
             VersionPill.Text = _config.Version;
-            WelcomeEyebrow.Text = "MCPANEL " + _config.Version + "  ·  WINDOWS X64";
-            Title = _uninstallMode ? "MCPanel · 完整卸载" : "MCPanel · 部署工作台";
+            WelcomeEyebrow.Text = "MCGOPANEL " + _config.Version + "  ·  WINDOWS X64";
+            Title = _uninstallMode ? "MCGoPanel · 完整卸载" : "MCGoPanel · 部署工作台";
             _engine = new InstallEngine(_config, _log, OnEngineProgress);
             Loaded += OnLoaded;
             Closing += OnClosing;
@@ -153,7 +153,7 @@ namespace MCPanel.Setup
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var icon = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(8), Background = StepRow.Frozen("#E6EFFD") };
+            var icon = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(8), Background = StepRow.Frozen("#FFEDD5") };
             icon.Child = new Path { Data = (Geometry)FindResource(glyph), Stroke = (Brush)FindResource("BrandBrush"), StrokeThickness = 1.8, Width = 14, Height = 14, Stretch = Stretch.Uniform };
             row.Children.Add(icon);
             var label = new TextBlock { Text = name, FontSize = 13, Foreground = (Brush)FindResource("TextBrush"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
@@ -169,7 +169,7 @@ namespace MCPanel.Setup
                     text.Text = "已满足要求";
                     break;
                 case ChipKind.Auto:
-                    chip.Background = StepRow.Frozen("#E6EFFD");
+                    chip.Background = StepRow.Frozen("#FFEDD5");
                     text.Foreground = (Brush)FindResource("BrandBrush");
                     text.Text = "安装时自动补齐";
                     break;
@@ -208,7 +208,7 @@ namespace MCPanel.Setup
             {
                 PathNote.Text = "检测到已有安装：将更新程序文件，配置、数据库和站点会完整保留。";
                 PathNote.Foreground = (Brush)FindResource("BrandBrush");
-                InstallButton.Content = "更新 MCPanel";
+                InstallButton.Content = "更新 MCGoPanel";
             }
             else
             {
@@ -219,7 +219,7 @@ namespace MCPanel.Setup
 
         private void OnBrowse(object sender, RoutedEventArgs e)
         {
-            var picked = FolderPicker.Pick(new WindowInteropHelper(this).Handle, PathInput.Text, "选择 MCPanel 安装位置");
+            var picked = FolderPicker.Pick(new WindowInteropHelper(this).Handle, PathInput.Text, "选择 MCGoPanel 安装位置");
             if (string.IsNullOrEmpty(picked))
             {
                 return;
@@ -375,10 +375,10 @@ namespace MCPanel.Setup
             ResultEyebrow.Foreground = (Brush)FindResource(result.RestartRequired ? "WarningBrush" : "SuccessBrush");
             ResultHeading.Text = result.RestartRequired ? "安装完成，重启后即可使用" : "部署工作台已就绪";
             ResultBody.Text = result.RestartRequired
-                ? "Microsoft 运行库要求重启 Windows。重启后从桌面或开始菜单打开 MCPanel。"
-                : "MCPanel " + _config.Version + " 已安装完成，现在可以开始管理运行环境、网站与服务。";
+                ? "Microsoft 运行库要求重启 Windows。重启后从桌面或开始菜单打开 MCGoPanel。"
+                : "MCGoPanel " + _config.Version + " 已安装完成，现在可以开始管理运行环境、网站与服务。";
             ResultFacts.Children.Clear();
-            ResultFacts.Children.Add(Fact("版本", "MCPanel " + _config.Version));
+            ResultFacts.Children.Add(Fact("版本", "MCGoPanel " + _config.Version));
             ResultFacts.Children.Add(Fact("安装位置", directory));
             ResultFacts.Children.Add(Fact("系统入口", "开始菜单" + (DesktopShortcut.IsChecked == true ? "、桌面快捷方式" : string.Empty) + "、Windows 应用列表"));
             ResultWarning.Visibility = result.Warnings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -452,7 +452,7 @@ namespace MCPanel.Setup
             _state = RunState.Running;
             _cancellable = false;
             ProgressEyebrow.Text = "完整卸载";
-            ProgressHeading.Text = "正在卸载 MCPanel";
+            ProgressHeading.Text = "正在卸载 MCGoPanel";
             ProgressSub.Text = "安装位置：" + _installedRoot;
             BuildSteps(UninstallSteps, UninstallHints);
             _steps[0].SetState(StepState.Active);
@@ -529,7 +529,7 @@ namespace MCPanel.Setup
                 _hero.Removed();
                 ResultEyebrow.Text = "卸载完成";
                 ResultEyebrow.Foreground = (Brush)FindResource("SuccessBrush");
-                ResultHeading.Text = "MCPanel 已完整卸载";
+                ResultHeading.Text = "MCGoPanel 已完整卸载";
                 ResultBody.Text = "安装目录及其管理的服务、启动项、快捷方式和系统注册项已清理。";
                 ResultFacts.Children.Clear();
                 ResultFacts.Children.Add(Fact("已移除", _installedRoot));
@@ -830,7 +830,7 @@ namespace MCPanel.Setup
                 Tuple.Create<string, Action, double>("04-failed", () =>
                 {
                     ShowFailure("安装未完成", "原程序未修改，可以安全重试。",
-                        "下载安装文件：MCPanel " + _config.Version + " 的 SHA-256 校验失败，文件可能不完整或已被替换。原程序未修改。", "重试");
+                        "下载安装文件：MCGoPanel " + _config.Version + " 的 SHA-256 校验失败，文件可能不完整或已被替换。原程序未修改。", "重试");
                 }, 1.2),
                 Tuple.Create<string, Action, double>("05-uninstall-confirm", () =>
                 {
@@ -850,7 +850,7 @@ namespace MCPanel.Setup
                 {
                     BuildSteps(UninstallSteps, UninstallHints);
                     ProgressEyebrow.Text = "完整卸载";
-                    ProgressHeading.Text = "正在卸载 MCPanel";
+                    ProgressHeading.Text = "正在卸载 MCGoPanel";
                     ProgressSub.Text = @"安装位置：C:\MCPanel";
                     _steps[0].SetState(StepState.Done, false);
                     _steps[1].SetState(StepState.Active, false);
@@ -871,7 +871,7 @@ namespace MCPanel.Setup
                     _hero.Removed();
                     ResultEyebrow.Text = "卸载完成";
                     ResultEyebrow.Foreground = (Brush)FindResource("SuccessBrush");
-                    ResultHeading.Text = "MCPanel 已完整卸载";
+                    ResultHeading.Text = "MCGoPanel 已完整卸载";
                     ResultBody.Text = "安装目录及其管理的服务、启动项、快捷方式和系统注册项已清理。";
                     ResultFacts.Children.Clear();
                     ResultFacts.Children.Add(Fact("已移除", @"C:\MCPanel"));

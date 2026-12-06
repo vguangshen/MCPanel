@@ -174,7 +174,7 @@ public sealed partial class EnvironmentRuntimeService
         RetireLegacyTomcatWindowsService(tomcatRoot);
         LaunchTomcatConsole(tomcatRoot);
         return Task.FromResult(
-            "Tomcat Server CMD 控制台已打开。MCPanel 不隐藏启动，也不等待端口或执行 HTTP 就绪诊断；请直接查看窗口中的 Catalina 输出。");
+            "Tomcat Server CMD 控制台已打开。MCGoPanel 不隐藏启动，也不等待端口或执行 HTTP 就绪诊断；请直接查看窗口中的 Catalina 输出。");
     }
     private static EnvironmentRuntimeState GetTomcatState(ComponentLocator locator)
     {

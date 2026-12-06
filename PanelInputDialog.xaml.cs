@@ -69,7 +69,7 @@ public partial class PanelInputDialog : PanelModalWindow
     {
         var dialog = new PanelInputDialog(PanelInputDialogMode.Password);
         dialog.TitleText.Text = "修改 MySQL 密码";
-        dialog.SubtitleText.Text = "更新 root 密码，并同步 MCPanel 保存的连接凭据。";
+        dialog.SubtitleText.Text = "更新 root 密码，并同步 MCGoPanel 保存的连接凭据。";
         dialog.IconText.Text = "\uE72E";
         dialog.TextPanel.Visibility = Visibility.Collapsed;
         dialog.PasswordPanel.Visibility = Visibility.Visible;

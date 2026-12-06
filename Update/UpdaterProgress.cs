@@ -117,7 +117,7 @@ internal static class UpdaterProgress
         }
 
         return $"后台更新器仍在运行（{status.Stage}，开始于 {status.StartedAt:HH:mm}）。当前打开的仍是旧版本；" +
-               "更新完成后 MCPanel 会自动关闭并以新版本重新启动，请不要重复更新。进度记录：StoreData\\Updates\\updater.log";
+               "更新完成后 MCGoPanel 会自动关闭并以新版本重新启动，请不要重复更新。进度记录：StoreData\\Updates\\updater.log";
     }
 
     private static bool IsProcessRunning(int processId)

@@ -105,7 +105,7 @@ public sealed class FrpManager : IDisposable
             var serviceExecutable = Process.GetCurrentProcess().MainModule?.FileName;
             if (string.IsNullOrWhiteSpace(serviceExecutable) || !File.Exists(serviceExecutable))
             {
-                throw new InvalidOperationException("无法定位 MCPanel 主程序，不能注册 FRP Windows 服务。");
+                throw new InvalidOperationException("无法定位 MCGoPanel 主程序，不能注册 FRP Windows 服务。");
             }
             progress?.Invoke(new InstallProgress(94, "正在注册并启动 FRP Windows 服务..."));
             FrpWindowsServiceManager.EnsureRegistered(serviceExecutable!, _applicationRoot);
@@ -192,7 +192,7 @@ public sealed class FrpManager : IDisposable
                 var serviceExecutable = Process.GetCurrentProcess().MainModule?.FileName;
                 if (string.IsNullOrWhiteSpace(serviceExecutable) || !File.Exists(serviceExecutable))
                 {
-                    throw new InvalidOperationException("无法定位 MCPanel 主程序，不能注册 FRP Windows 服务。");
+                    throw new InvalidOperationException("无法定位 MCGoPanel 主程序，不能注册 FRP Windows 服务。");
                 }
                 FrpWindowsServiceManager.EnsureRegistered(serviceExecutable!, _applicationRoot);
             }
@@ -396,10 +396,10 @@ public sealed class FrpManager : IDisposable
             <head>
               <meta charset="utf-8">
               <meta name="viewport" content="width=device-width, initial-scale=1">
-              <title>MCPanel FRP 管理</title>
+              <title>MCGoPanel FRP 管理</title>
               <style>
-                body{font-family:"Segoe UI","Microsoft YaHei",sans-serif;background:#f5f7fb;color:#202124;margin:0}
-                header{height:64px;background:#1a73e8;color:#fff;display:flex;align-items:center;padding:0 28px;font-size:20px;font-weight:600}
+                body{font-family:"Segoe UI","Microsoft YaHei",sans-serif;background:#fbf7f4;color:#202124;margin:0}
+                header{height:64px;background:#d9480f;color:#fff;display:flex;align-items:center;padding:0 28px;font-size:20px;font-weight:600}
                 main{max-width:1120px;margin:28px auto;padding:0 18px}
                 .card{background:#fff;border:1px solid #e3e7ee;border-radius:10px;box-shadow:0 2px 14px rgba(95,99,104,.12);padding:22px;margin-bottom:18px}
                 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
@@ -407,8 +407,8 @@ public sealed class FrpManager : IDisposable
                 input,textarea{width:100%;box-sizing:border-box;border:1px solid #dadce0;border-radius:8px;padding:10px 12px;font:14px Consolas,"Microsoft YaHei",monospace}
                 textarea{min-height:360px;line-height:1.5}
                 .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-                button,a.button{border:0;border-radius:20px;background:#1a73e8;color:#fff;padding:10px 22px;font-size:14px;cursor:pointer;text-decoration:none;display:inline-block}
-                button.tonal{background:#e8f0fe;color:#174ea6}
+                button,a.button{border:0;border-radius:20px;background:#d9480f;color:#fff;padding:10px 22px;font-size:14px;cursor:pointer;text-decoration:none;display:inline-block}
+                button.tonal{background:#ffedd5;color:#9a3412}
                 button.danger{background:#fce8e6;color:#a50e0e}
                 .status{color:{{{statusColor}}};font-weight:600}
                 .hint{color:#5f6368;line-height:1.7}
@@ -417,7 +417,7 @@ public sealed class FrpManager : IDisposable
               </style>
             </head>
             <body>
-              <header>MCPanel FRP 内网穿透管理</header>
+              <header>MCGoPanel FRP 内网穿透管理</header>
               <main>
                 {{{errorHtml}}}
                 <section class="card">
@@ -919,7 +919,7 @@ public sealed class FrpManager : IDisposable
             string.Equals(target, root.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase) ||
             !target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"FRP 卸载目录不在 MCPanel 应用目录内，已取消删除：{target}");
+            throw new InvalidOperationException($"FRP 卸载目录不在 MCGoPanel 应用目录内，已取消删除：{target}");
         }
 
         if (!Directory.Exists(target))

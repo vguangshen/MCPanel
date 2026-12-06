@@ -16,6 +16,8 @@
     <Version>1.4.19</Version>
     <FileVersion>1.4.19.0</FileVersion>
     <AssemblyVersion>1.4.19.0</AssemblyVersion>
+    <Product>MCGoPanel</Product>
+    <AssemblyTitle>MCGoPanel</AssemblyTitle>
   </PropertyGroup>
 
   <ItemGroup>

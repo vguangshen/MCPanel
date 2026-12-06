@@ -44,7 +44,7 @@ namespace MCPanel.Setup
                 {
                     Width = size,
                     Height = size,
-                    Fill = index % 3 == 0 ? StepRow.Frozen("#7FE9FF") : Brushes.White,
+                    Fill = index % 3 == 0 ? StepRow.Frozen("#FFD08A") : Brushes.White,
                     Opacity = 0.12 + _random.NextDouble() * 0.35
                 };
                 var shift = new TranslateTransform();
@@ -247,7 +247,7 @@ namespace MCPanel.Setup
                 {
                     Width = size,
                     Height = size,
-                    Fill = index % 2 == 0 ? StepRow.Frozen("#7FE9FF") : StepRow.Frozen("#FFD66B"),
+                    Fill = index % 2 == 0 ? StepRow.Frozen("#FFD08A") : StepRow.Frozen("#FFD66B"),
                     IsHitTestVisible = false
                 };
                 var shift = new TranslateTransform();

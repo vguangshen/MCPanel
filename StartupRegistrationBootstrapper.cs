@@ -33,7 +33,7 @@ internal static class StartupRegistrationBootstrapper
         }
 
         using var writable = Registry.CurrentUser.CreateSubKey(StateKeyPath, writable: true) ??
-                             throw new InvalidOperationException("无法创建 MCPanel 当前用户配置注册表项。");
+                             throw new InvalidOperationException("无法创建 MCGoPanel 当前用户配置注册表项。");
         writable.SetValue(DefaultAppliedValueName, 1, RegistryValueKind.DWord);
     }
 }

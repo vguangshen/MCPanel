@@ -47,7 +47,7 @@ namespace MCPanel.Setup
                 log.Write("Another setup instance is running.");
                 if (!options.Unattended)
                 {
-                    MessageBox.Show("MCPanel 安装程序已经在运行。", "MCPanel", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show("MCGoPanel 安装程序已经在运行。", "MCGoPanel", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
 
                 Shutdown(ExitFailure);
@@ -64,7 +64,7 @@ namespace MCPanel.Setup
                 log.Write(error.ToString());
                 if (!options.Unattended)
                 {
-                    MessageBox.Show(error.Message, "MCPanel", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(error.Message, "MCGoPanel", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
 
                 Shutdown(ExitFailure);

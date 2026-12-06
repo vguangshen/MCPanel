@@ -232,19 +232,19 @@ namespace MCPanel.Setup
                 Begin(InstallStage.Verify, "检查安装目录", 0.04, "确认安装位置可用且未被占用");
                 if (Native.MutexExists("Local\\MCPanel.Uninstall.v2"))
                 {
-                    throw new InvalidOperationException("MCPanel 正在完整卸载，请等待卸载完成后重新安装。");
+                    throw new InvalidOperationException("MCGoPanel 正在完整卸载，请等待卸载完成后重新安装。");
                 }
 
                 var root = ValidateInstallDirectory(directory);
                 if (Native.MutexExists("Local\\MCPanel.MainWindow.v1"))
                 {
-                    throw new InvalidOperationException("请从托盘菜单完全退出 MCPanel，再重新点击安装。");
+                    throw new InvalidOperationException("请从托盘菜单完全退出 MCGoPanel，再重新点击安装。");
                 }
 
                 CheckDiskSpace(root);
                 Directory.CreateDirectory(work);
 
-                Begin(InstallStage.Download, "下载安装文件", 0.06, "正在获取 MCPanel " + _config.Version);
+                Begin(InstallStage.Download, "下载安装文件", 0.06, "正在获取 MCGoPanel " + _config.Version);
                 var package = ObtainPackage(localPackage, work, cancellation);
                 var needDotNet = !DotNetAvailable();
                 var needVisualCpp = !VisualCppAvailable();
@@ -308,7 +308,7 @@ namespace MCPanel.Setup
                 }
 
                 TryDeleteDirectory(transactionRoot);
-                Report(InstallStage.Register, 1.0, "部署完成", "MCPanel " + _config.Version + " 已就绪");
+                Report(InstallStage.Register, 1.0, "部署完成", "MCGoPanel " + _config.Version + " 已就绪");
                 _log.Write("Installation completed. Restart required: " + result.RestartRequired);
                 return result;
             }
@@ -344,19 +344,19 @@ namespace MCPanel.Setup
         {
             if (!Environment.Is64BitOperatingSystem)
             {
-                throw new PlatformNotSupportedException("MCPanel 仅支持 64 位 Windows。");
+                throw new PlatformNotSupportedException("MCGoPanel 仅支持 64 位 Windows。");
             }
 
             if (Environment.OSVersion.Version < new Version(6, 1, 7601))
             {
-                throw new PlatformNotSupportedException("MCPanel 需要 Windows 7 SP1 / Windows Server 2008 R2 SP1 或更高版本。");
+                throw new PlatformNotSupportedException("MCGoPanel 需要 Windows 7 SP1 / Windows Server 2008 R2 SP1 或更高版本。");
             }
 
             if (!PowerShellAvailable())
             {
                 throw new InvalidOperationException(
-                    "此系统的 Windows PowerShell 低于 3.0，MCPanel 的组件管理和卸载脚本无法运行。" +
-                    "请先安装 Windows Management Framework 5.1（KB3191566，https://www.microsoft.com/download/details.aspx?id=54616），重启后再安装 MCPanel。原程序未修改。");
+                    "此系统的 Windows PowerShell 低于 3.0，MCGoPanel 的组件管理和卸载脚本无法运行。" +
+                    "请先安装 Windows Management Framework 5.1（KB3191566，https://www.microsoft.com/download/details.aspx?id=54616），重启后再安装 MCGoPanel。原程序未修改。");
             }
         }
 
@@ -368,7 +368,7 @@ namespace MCPanel.Setup
         {
             if (string.IsNullOrWhiteSpace(directory))
             {
-                throw new InvalidOperationException("请选择 MCPanel 的安装目录。");
+                throw new InvalidOperationException("请选择 MCGoPanel 的安装目录。");
             }
 
             string root;
@@ -388,7 +388,7 @@ namespace MCPanel.Setup
                 string.Equals(root, programFiles, StringComparison.OrdinalIgnoreCase) ||
                 root.Length + 80 + Math.Max(0, _config.MaximumRelativeLength) > 248)
             {
-                throw new InvalidOperationException("请选择独立的 MCPanel 文件夹，不能使用磁盘根目录、Windows 目录或过长的路径。");
+                throw new InvalidOperationException("请选择独立的 MCGoPanel 文件夹，不能使用磁盘根目录、Windows 目录或过长的路径。");
             }
 
             AssertNoLinks(root);
@@ -401,7 +401,7 @@ namespace MCPanel.Setup
                 !Directory.Exists(Path.Combine(root, "StoreData", "Updates")) &&
                 !File.Exists(Path.Combine(root, "Maintenance", "installer.marker")))
             {
-                throw new InvalidOperationException("该文件夹包含其他文件。请选择空文件夹，或已有的 MCPanel 安装目录。");
+                throw new InvalidOperationException("该文件夹包含其他文件。请选择空文件夹，或已有的 MCGoPanel 安装目录。");
             }
 
             return root;
@@ -1015,7 +1015,7 @@ namespace MCPanel.Setup
             }
 
             _log.Write("Install directory permission hardening failed with code " + code);
-            return "MCPanel 已安装，但未能收紧安装目录权限（代码 " + code + "）。其他本地用户可能可以修改此目录中的程序。请重新运行安装程序修复。";
+            return "MCGoPanel 已安装，但未能收紧安装目录权限（代码 " + code + "）。其他本地用户可能可以修改此目录中的程序。请重新运行安装程序修复。";
         }
 
         internal static void TryDeleteDirectory(string path)

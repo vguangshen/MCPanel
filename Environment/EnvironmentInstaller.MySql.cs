@@ -28,8 +28,8 @@ public sealed partial class EnvironmentInstaller
         var directory = string.IsNullOrWhiteSpace(instance.InstallRoot)
             ? Path.GetDirectoryName(instance.ServerExecutable) ?? "未知"
             : instance.InstallRoot;
-        return $"服务器已存在 {instance.ProductWithVersion}（{service}，端口 {instance.Port}，目录 {directory}），不是由 MCPanel 安装。" +
-               "为避免重复安装和端口/服务冲突，已停止本次安装，未下载或修改任何文件。如需由 MCPanel 管理，请先通过原安装方卸载该实例。";
+        return $"服务器已存在 {instance.ProductWithVersion}（{service}，端口 {instance.Port}，目录 {directory}），不是由 MCGoPanel 安装。" +
+               "为避免重复安装和端口/服务冲突，已停止本次安装，未下载或修改任何文件。如需由 MCGoPanel 管理，请先通过原安装方卸载该实例。";
     }
 
     private async Task InstallMySqlAsync(
@@ -174,7 +174,7 @@ public sealed partial class EnvironmentInstaller
                     if (@('mysqld.exe', 'mysqld-itmc.exe') -notcontains $serverName -or
                         [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($executable)) -ne 'bin' -or
                         (-not $legacy -and @($mysqlRoots | Where-Object { Test-PathUnderRoot $executable $_ }).Count -eq 0)) {
-                        throw ('检测到非 MCPanel 管理的 MySQL80 服务，已停止操作以保护现有实例：' + $executable)
+                        throw ('检测到非 MCGoPanel 管理的 MySQL80 服务，已停止操作以保护现有实例：' + $executable)
                     }
                     if ($legacy) { $mysqlRoots += $serviceRoot }
                     Stop-ComponentService 'MySQL80'

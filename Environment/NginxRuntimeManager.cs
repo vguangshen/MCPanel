@@ -508,7 +508,7 @@ public static class NginxRuntimeManager
                 StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException(
-                $"Nginx 卸载目录解析为 MCPanel 共享目录，已取消删除：{fullRoot}。请先迁移 Nginx 到独立组件目录。");
+                $"Nginx 卸载目录解析为 MCGoPanel 共享目录，已取消删除：{fullRoot}。请先迁移 Nginx 到独立组件目录。");
         }
     }
 

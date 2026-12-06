@@ -92,7 +92,7 @@ public sealed partial class EnvironmentRuntimeService
                 Remove-ComponentDirectory $path
             }
 
-            Invoke-Step '停止 MCPanel SQL Server 默认实例服务' {
+            Invoke-Step '停止 MCGoPanel SQL Server 默认实例服务' {
                 Get-Service -ErrorAction SilentlyContinue | Where-Object {
                     @('MSSQLSERVER','SQLSERVERAGENT') -contains $_.Name
                 } | ForEach-Object { Stop-Sql-Service $_.Name }
@@ -153,13 +153,13 @@ public sealed partial class EnvironmentRuntimeService
                 Write-Output '保留 SQL Native Client、ODBC/OLE DB Driver、SQL Browser、VSS Writer 等共享组件，避免影响其他软件或 SQL Server 实例。'
             }
 
-            Invoke-Step '删除 MCPanel SQL Server 默认实例残留服务项' {
+            Invoke-Step '删除 MCGoPanel SQL Server 默认实例残留服务项' {
                 Get-Service -ErrorAction SilentlyContinue | Where-Object {
                     @('MSSQLSERVER','SQLSERVERAGENT') -contains $_.Name
                 } | ForEach-Object { Delete-Sql-Service $_.Name }
             }
 
-            Invoke-Step '删除 MCPanel 管理目录和安装缓存' {
+            Invoke-Step '删除 MCGoPanel 管理目录和安装缓存' {
                 $paths = @(
                     $componentRoot,
                     $migratedDataRoot,
@@ -174,11 +174,11 @@ public sealed partial class EnvironmentRuntimeService
             }
 
             Invoke-Step '保留共享 SQL Server 注册表与程序目录' {
-                Write-Output '全局 Microsoft SQL Server 注册表树、Program Files 和 ProgramData 由官方卸载器管理；MCPanel 不再强制删除，以保护其他实例。'
+                Write-Output '全局 Microsoft SQL Server 注册表树、Program Files 和 ProgramData 由官方卸载器管理；MCGoPanel 不再强制删除，以保护其他实例。'
                 Write-Output '保留 Windows NVMe 4KB 扇区兼容项，避免 SQL Server 卸载后立即重装需要重启系统。'
             }
 
-            Invoke-Step '清理 MCPanel SQL Server 防火墙规则' {
+            Invoke-Step '清理 MCGoPanel SQL Server 防火墙规则' {
                 Remove-McPanelFirewallRules 'MCPanel SQL Server *'
                 Remove-McPanelFirewallRules 'MCPanel SQL Browser *'
             }
@@ -193,7 +193,7 @@ public sealed partial class EnvironmentRuntimeService
                     Write-Output ('FATAL: SQL Server 服务仍然存在：' + (($remainingServices | ForEach-Object { $_.Name }) -join ', '))
                 }
                 if ($remainingManagedPaths.Count -gt 0) {
-                    Write-Output ('FATAL: MCPanel SQL Server 目录仍然存在：' + ($remainingManagedPaths -join ', '))
+                    Write-Output ('FATAL: MCGoPanel SQL Server 目录仍然存在：' + ($remainingManagedPaths -join ', '))
                 }
                 Write-Output '请重启 Windows 后再次点击卸载；若仍失败，请查看本日志中的 WARN 和退出码。'
                 Stop-Transcript | Out-Null

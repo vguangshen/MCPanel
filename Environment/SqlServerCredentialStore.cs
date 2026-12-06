@@ -175,7 +175,7 @@ public static class SqlServerCredentialStore
         catch (Exception error)
         {
             throw new InvalidDataException(
-                "SQL Server 本地凭据文件已损坏或无法读取。MCPanel 不会生成一套新的随机 sa 密码冒充现有凭据；请恢复凭据文件或重新配置连接信息。",
+                "SQL Server 本地凭据文件已损坏或无法读取。MCGoPanel 不会生成一套新的随机 sa 密码冒充现有凭据；请恢复凭据文件或重新配置连接信息。",
                 error);
         }
     }

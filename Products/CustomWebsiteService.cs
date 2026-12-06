@@ -247,7 +247,7 @@ public sealed class CustomWebsiteService
         if (definition.Name.Length is < 1 or > 80 || definition.Name.IndexOfAny(['/', '\\', ':', '*', '?', '\"', '<', '>', '|']) >= 0 ||
             definition.Name.Equals("MCPanel", StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException("网站名称不能为空、不能使用 MCPanel，且不能包含 Windows 保留字符。");
+            throw new InvalidOperationException("网站名称不能为空、不能使用 MCGoPanel，且不能包含 Windows 保留字符。");
         }
 
         if (string.IsNullOrWhiteSpace(definition.PhysicalPath) || !Path.IsPathRooted(definition.PhysicalPath))

@@ -74,7 +74,7 @@ public sealed partial class EnvironmentRuntimeService
                 $panelWrapper = $service.ImagePath.Trim().Equals('{{PathUtil.EscapePowerShellLiteral(imagePath)}}', [StringComparison]::OrdinalIgnoreCase)
                 $legacyWrapper = (Test-PathUnderRoot $serviceExe $targetRoot) -and ([IO.Path]::GetFileName($serviceExe) -eq 'nginx-server.exe')
                 if (-not $panelWrapper -and -not $legacyWrapper) {
-                    throw '检测到非当前 MCPanel 组件的 nginx 服务，已停止卸载以保护现有服务。'
+                    throw '检测到非当前 MCGoPanel 组件的 nginx 服务，已停止卸载以保护现有服务。'
                 }
                 Write-Output 'Stopping Nginx Windows service and watchdog.'
                 Stop-ComponentService 'nginx'
@@ -126,7 +126,7 @@ public sealed partial class EnvironmentRuntimeService
                 if (@('mysqld.exe', 'mysqld-itmc.exe') -notcontains $serverName -or
                     [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($serviceExe)) -ne 'bin' -or
                     (-not $legacyMySql -and @($mysqlInstallationRoots | Where-Object { Test-PathUnderRoot $serviceRoot $_ }).Count -eq 0)) {
-                    throw ('检测到非 MCPanel 管理的 MySQL80 服务，已停止卸载以保护现有实例：' + $serviceExe)
+                    throw ('检测到非 MCGoPanel 管理的 MySQL80 服务，已停止卸载以保护现有实例：' + $serviceExe)
                 }
                 if ($legacyMySql) { $mysqlInstallationRoots += $serviceRoot }
                 # The registered service identifies the actual installation,

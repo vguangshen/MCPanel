@@ -396,7 +396,7 @@ public sealed partial class ApplicationUpdateService
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                throw new IOException("已下载的更新包正在被其他进程使用，无法继续更新。请关闭其他 MCPanel 更新任务后重试。", ex);
+                throw new IOException("已下载的更新包正在被其他进程使用，无法继续更新。请关闭其他 MCGoPanel 更新任务后重试。", ex);
             }
 
             if (cachedHash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
@@ -412,7 +412,7 @@ public sealed partial class ApplicationUpdateService
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 {
-                    throw new IOException("旧的更新包无法替换，可能正被其他进程使用。请关闭其他 MCPanel 更新任务后重试。", ex);
+                    throw new IOException("旧的更新包无法替换，可能正被其他进程使用。请关闭其他 MCGoPanel 更新任务后重试。", ex);
                 }
             }
         }
@@ -499,7 +499,7 @@ public sealed partial class ApplicationUpdateService
                 if (DateTime.UtcNow >= deadline)
                 {
                     throw new IOException(
-                        "更新包正在被其他更新任务使用，等待超时。请关闭其他 MCPanel 更新任务后重试。",
+                        "更新包正在被其他更新任务使用，等待超时。请关闭其他 MCGoPanel 更新任务后重试。",
                         error);
                 }
 
@@ -858,12 +858,12 @@ internal void LaunchUpdater(
             if (!string.IsNullOrWhiteSpace(expectedInstallDirectory) &&
                 !PathUtil.PathsEqual(plan.InstallDirectory, expectedInstallDirectory!))
             {
-                throw new InvalidDataException("管理员更新授权与当前 MCPanel 安装目录不一致。");
+                throw new InvalidDataException("管理员更新授权与当前 MCGoPanel 安装目录不一致。");
             }
             if (expectedParentProcessId.HasValue &&
                 plan.ParentProcessId != expectedParentProcessId.Value)
             {
-                throw new InvalidDataException("管理员更新授权与当前 MCPanel 进程不一致。");
+                throw new InvalidDataException("管理员更新授权与当前 MCGoPanel 进程不一致。");
             }
             var expectedHash = NormalizeSha256(authorizedPackageSha256 ?? plan.PackageSha256);
             if (authorizedPackageSha256 is not null &&
@@ -887,11 +887,11 @@ internal void LaunchUpdater(
                 TryDeleteDirectory(previousStagingRoot);
             }
 
-            UpdaterProgress.Report(plan.InstallDirectory, "正在等待原 MCPanel 退出");
+            UpdaterProgress.Report(plan.InstallDirectory, "正在等待原 MCGoPanel 退出");
             await WaitForParentAndStopInstalledProcessesAsync(plan);
             UpdaterProgress.Report(plan.InstallDirectory, "正在替换程序文件");
             ApplyTransaction(plan);
-            UpdaterProgress.Log(plan.InstallDirectory, $"程序文件已更新到 {plan.TargetVersion}，正在重启 MCPanel");
+            UpdaterProgress.Log(plan.InstallDirectory, $"程序文件已更新到 {plan.TargetVersion}，正在重启 MCGoPanel");
             WriteResult(
                 plan.InstallDirectory,
                 true,
@@ -1071,7 +1071,7 @@ internal void LaunchUpdater(
         if (!Directory.Exists(installRoot) ||
             !File.Exists(Path.Combine(installRoot, "MCPanel.exe")))
         {
-            throw new InvalidDataException("更新计划中的 MCPanel 安装目录无效。");
+            throw new InvalidDataException("更新计划中的 MCGoPanel 安装目录无效。");
         }
 
         var payloadRoot = NormalizeDirectoryPath(plan.PayloadDirectory, "更新暂存目录");
@@ -1084,7 +1084,7 @@ internal void LaunchUpdater(
             !PathUtil.PathsEqual(stagingParentInfo.FullName, stagingParent) ||
             !Guid.TryParseExact(Path.GetFileName(stagingRoot), "N", out _))
         {
-            throw new InvalidDataException("更新暂存根目录不属于当前 MCPanel 安装目录。");
+            throw new InvalidDataException("更新暂存根目录不属于当前 MCGoPanel 安装目录。");
         }
 
         if (!PathUtil.IsPathInside(stagingRoot, payloadRoot) ||
@@ -1127,7 +1127,7 @@ internal void LaunchUpdater(
         if (!PathUtil.IsPathInside(downloadRoot, packageFile) ||
             !packageFile.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidDataException("在线更新包不属于当前 MCPanel 下载目录。");
+            throw new InvalidDataException("在线更新包不属于当前 MCGoPanel 下载目录。");
         }
 
         plan.PackageFile = packageFile;
@@ -1175,7 +1175,7 @@ internal void LaunchUpdater(
                 ProcessLifecycle.TryKill(parent);
                 if (!parent.HasExited)
                 {
-                    throw new InvalidOperationException("更新前无法关闭原 MCPanel 进程，请先手动退出 MCPanel 后重试。");
+                    throw new InvalidOperationException("更新前无法关闭原 MCGoPanel 进程，请先手动退出 MCGoPanel 后重试。");
                 }
             }
         }
@@ -1199,7 +1199,7 @@ internal void LaunchUpdater(
                         if (!process.HasExited)
                         {
                             throw new InvalidOperationException(
-                                "更新前无法关闭已安装的 MCPanel 进程，请先手动退出 MCPanel 后重试。");
+                                "更新前无法关闭已安装的 MCGoPanel 进程，请先手动退出 MCGoPanel 后重试。");
                         }
                     }
                 }
@@ -1210,7 +1210,7 @@ internal void LaunchUpdater(
                 catch (Exception error)
                 {
                     throw new InvalidOperationException(
-                        "更新前无法关闭已安装的 MCPanel 进程，请先手动退出 MCPanel 后重试。",
+                        "更新前无法关闭已安装的 MCGoPanel 进程，请先手动退出 MCGoPanel 后重试。",
                         error);
                 }
             }
@@ -1303,7 +1303,7 @@ internal void LaunchUpdater(
             current = NormalizeDirectoryPath(parent.FullName, "更新暂存目录");
         }
 
-        throw new InvalidDataException("更新暂存目录不属于当前 MCPanel 安装目录。");
+        throw new InvalidDataException("更新暂存目录不属于当前 MCGoPanel 安装目录。");
     }
 
     private static string NormalizeDirectoryPath(string value, string label)

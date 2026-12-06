@@ -48,43 +48,43 @@
     <local:SubtractConverter x:Key="SubtractConverter" />
     <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
 
-    <SolidColorBrush x:Key="PrimaryBrush" Color="#1A73E8" po:Freeze="False" />
-    <SolidColorBrush x:Key="AccentBrush" Color="#1A73E8" po:Freeze="False" />
-    <SolidColorBrush x:Key="PrimaryDarkBrush" Color="#1765CC" po:Freeze="False" />
+    <SolidColorBrush x:Key="PrimaryBrush" Color="#D9480F" po:Freeze="False" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#D9480F" po:Freeze="False" />
+    <SolidColorBrush x:Key="PrimaryDarkBrush" Color="#C2410C" po:Freeze="False" />
     <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" po:Freeze="False" />
-    <SolidColorBrush x:Key="PageBrush" Color="#F5F7FB" po:Freeze="False" />
-    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#F8FAFD" po:Freeze="False" />
-    <SolidColorBrush x:Key="FooterBrush" Color="#EEF2F7" po:Freeze="False" />
+    <SolidColorBrush x:Key="PageBrush" Color="#FBF7F4" po:Freeze="False" />
+    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#FFFAF6" po:Freeze="False" />
+    <SolidColorBrush x:Key="FooterBrush" Color="#F7EFE9" po:Freeze="False" />
     <SolidColorBrush x:Key="TextBrush" Color="#202124" po:Freeze="False" />
     <SolidColorBrush x:Key="MutedBrush" Color="#5F6368" po:Freeze="False" />
-    <SolidColorBrush x:Key="LineBrush" Color="#DADCE0" po:Freeze="False" />
-    <SolidColorBrush x:Key="CardLineBrush" Color="#E3E7EE" po:Freeze="False" />
+    <SolidColorBrush x:Key="LineBrush" Color="#E6DDD6" po:Freeze="False" />
+    <SolidColorBrush x:Key="CardLineBrush" Color="#EFE5DD" po:Freeze="False" />
     <SolidColorBrush x:Key="InputBrush" Color="#FFFFFF" po:Freeze="False" />
-    <SolidColorBrush x:Key="NavHoverBrush" Color="#F1F3F4" po:Freeze="False" />
-    <SolidColorBrush x:Key="HeaderLogoBrush" Color="#2B7DE9" po:Freeze="False" />
-    <SolidColorBrush x:Key="TonalBrush" Color="#E8F0FE" po:Freeze="False" />
-    <SolidColorBrush x:Key="TonalTextBrush" Color="#174EA6" po:Freeze="False" />
+    <SolidColorBrush x:Key="NavHoverBrush" Color="#FFF1E8" po:Freeze="False" />
+    <SolidColorBrush x:Key="HeaderLogoBrush" Color="#E8662A" po:Freeze="False" />
+    <SolidColorBrush x:Key="TonalBrush" Color="#FFEDD5" po:Freeze="False" />
+    <SolidColorBrush x:Key="TonalTextBrush" Color="#9A3412" po:Freeze="False" />
     <SolidColorBrush x:Key="DisabledBrush" Color="#E8EAED" po:Freeze="False" />
     <SolidColorBrush x:Key="DisabledTextBrush" Color="#9AA0A6" po:Freeze="False" />
-    <SolidColorBrush x:Key="WarningBrush" Color="#FFF3E0" po:Freeze="False" />
-    <SolidColorBrush x:Key="WarningHoverBrush" Color="#FFE0B2" po:Freeze="False" />
-    <SolidColorBrush x:Key="WarningTextBrush" Color="#C15C00" po:Freeze="False" />
+    <SolidColorBrush x:Key="WarningBrush" Color="#FFF8E1" po:Freeze="False" />
+    <SolidColorBrush x:Key="WarningHoverBrush" Color="#FFECB3" po:Freeze="False" />
+    <SolidColorBrush x:Key="WarningTextBrush" Color="#9A6700" po:Freeze="False" />
     <SolidColorBrush x:Key="DangerBrush" Color="#FDECEC" po:Freeze="False" />
     <SolidColorBrush x:Key="DangerHoverBrush" Color="#FAD2D0" po:Freeze="False" />
     <SolidColorBrush x:Key="DangerTextBrush" Color="#B3261E" po:Freeze="False" />
     <SolidColorBrush x:Key="MemoryBrush" Color="#34A853" po:Freeze="False" />
-    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#B7C0CC" po:Freeze="False" />
-    <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#7E8A99" po:Freeze="False" />
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#CDBFB5" po:Freeze="False" />
+    <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#8E7D72" po:Freeze="False" />
     <SolidColorBrush x:Key="LogBackgroundBrush" Color="#101820" po:Freeze="False" />
     <SolidColorBrush x:Key="LogTextBrush" Color="#CBD5E1" po:Freeze="False" />
 
     <SolidColorBrush x:Key="DialogSurfaceBrush" Color="#FFFFFF" po:Freeze="False" />
-    <SolidColorBrush x:Key="DialogLineBrush" Color="#DADCE0" po:Freeze="False" />
+    <SolidColorBrush x:Key="DialogLineBrush" Color="#E6DDD6" po:Freeze="False" />
     <SolidColorBrush x:Key="DialogTextBrush" Color="#202124" po:Freeze="False" />
     <SolidColorBrush x:Key="DialogMutedBrush" Color="#5F6368" po:Freeze="False" />
-    <SolidColorBrush x:Key="DialogPrimaryBrush" Color="#1A73E8" po:Freeze="False" />
-    <SolidColorBrush x:Key="DialogTonalBrush" Color="#E8F0FE" po:Freeze="False" />
-    <SolidColorBrush x:Key="DialogTonalTextBrush" Color="#174EA6" po:Freeze="False" />
+    <SolidColorBrush x:Key="DialogPrimaryBrush" Color="#D9480F" po:Freeze="False" />
+    <SolidColorBrush x:Key="DialogTonalBrush" Color="#FFEDD5" po:Freeze="False" />
+    <SolidColorBrush x:Key="DialogTonalTextBrush" Color="#9A3412" po:Freeze="False" />
     <SolidColorBrush x:Key="DialogDangerBrush" Color="#D93025" po:Freeze="False" />
 
     <Style x:Key="Card" TargetType="Border">
@@ -135,7 +135,8 @@
         <Setter Property="Padding" Value="7,0" />
         <Setter Property="Focusable" Value="True" />
         <Setter Property="IsTabStop" Value="True" />
-        <Setter Property="Foreground" Value="#E6FFFFFF" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -147,7 +148,7 @@
                                 BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}">
                             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                                 <local:PanelIcon x:Name="Icon" Text="{TemplateBinding Tag}" FontSize="20" HorizontalAlignment="Center" />
-                                <TextBlock x:Name="Label" Text="{TemplateBinding Content}" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                <TextBlock x:Name="Label" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" Margin="0,4,0,0"
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Border>
@@ -170,7 +171,7 @@
                             <Setter TargetName="Root" Property="Background" Value="#33FFFFFF" />
                             <Setter TargetName="Indicator" Property="Opacity" Value="1" />
                             <Setter Property="Foreground" Value="White" />
-                            <Setter Property="FontWeight" Value="SemiBold" />
+                            <Setter Property="FontWeight" Value="Bold" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

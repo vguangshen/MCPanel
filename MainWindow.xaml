@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:MCPanel"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         mc:Ignorable="d"
-        Title="MCPanel"
+        Title="MCGoPanel"
         Icon="Assets/AppIcon/mcpanel-logo.ico"
         Width="800"
         Height="632"
@@ -71,13 +71,20 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel x:Name="HeaderBrand" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="14,0,10,0">
-                        <Image x:Name="MainBrandLogo" Source="pack://application:,,,/MCPanel;component/Assets/AppIcon/mcpanel-logo.png"
-                           Width="32"
-                           Height="32"
-                           Stretch="Uniform"
-                           RenderOptions.BitmapScalingMode="HighQuality" />
-                    <TextBlock x:Name="HeaderBrandText" Text="MCPanel" Foreground="White" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
+                <!-- Text-only wordmark: a heavy "MCGo" with the green status LED from
+                     the app icon, then a lighter "Panel". Narrow windows keep only
+                     "MCGo" + LED (HeaderBrandMark); "Panel" is HeaderBrandText. -->
+                <StackPanel x:Name="HeaderBrand" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="18,0,10,0"
+                            AutomationProperties.Name="MCGoPanel" ToolTip="MCGoPanel">
+                    <Grid x:Name="HeaderBrandMark" VerticalAlignment="Center">
+                        <TextBlock Text="MCGo" Foreground="White" FontFamily="Segoe UI" FontSize="20" FontWeight="Black"
+                                   VerticalAlignment="Center" Margin="0,0,0,0" TextOptions.TextFormattingMode="Ideal" />
+                        <!-- The status LED from the icon, tucked onto the shoulder of the "o". -->
+                        <Ellipse Width="6" Height="6" Fill="#22C55E" Stroke="White" StrokeThickness="1"
+                                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-3,13" />
+                    </Grid>
+                    <TextBlock x:Name="HeaderBrandText" Text="Panel" Foreground="White" FontFamily="Segoe UI" FontSize="20" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Margin="5,0,0,0" TextOptions.TextFormattingMode="Ideal" />
                 </StackPanel>
 
                 <Grid x:Name="NavRail" Grid.Column="1" HorizontalAlignment="Center">
@@ -878,7 +885,7 @@
                                               Style="{StaticResource PanelToggleSwitch}"
                                               IsChecked="{Binding IsStartupEnabled, Mode=TwoWay}"
                                               Click="StartupToggle_Click"
-                                              ToolTip="登录 Windows 后自动启动 MCPanel 并驻留托盘"
+                                              ToolTip="登录 Windows 后自动启动 MCGoPanel 并驻留托盘"
                                               AutomationProperties.Name="开机自启动"
                                               Margin="18,0,0,0" />
                             </Grid>
@@ -1057,7 +1064,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="功能：环境安装、网站部署、反向代理、数据库工具与日志查看。" Foreground="{DynamicResource MutedBrush}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,16,0" />
-                <TextBlock Grid.Column="1" Text="{Binding VersionText, StringFormat=MCPanel  软件版本({0})}" Foreground="{DynamicResource MutedBrush}" FontSize="13" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding VersionText, StringFormat=MCGoPanel  软件版本({0})}" Foreground="{DynamicResource MutedBrush}" FontSize="13" VerticalAlignment="Center" />
                 <!-- Application update: text link → background download ring →
                      "ready" badge that applies the update on click. DataContext is
                      the App-owned ApplicationUpdateCoordinator (set in code). -->

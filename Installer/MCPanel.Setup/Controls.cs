@@ -56,8 +56,8 @@ namespace MCPanel.Setup
     internal sealed class StepRow : Grid
     {
         private static readonly Brush PendingRing = Frozen("#CFD8E6");
-        private static readonly Brush ActiveRing = Frozen("#1A73E8");
-        private static readonly Brush DoneFill = Frozen("#1A73E8");
+        private static readonly Brush ActiveRing = Frozen("#D9480F");
+        private static readonly Brush DoneFill = Frozen("#D9480F");
         private static readonly Brush FailedFill = Frozen("#D93025");
         private static readonly Brush TitleBrush = Frozen("#0F1B2D");
         private static readonly Brush PendingTitle = Frozen("#8A98AD");
@@ -165,7 +165,7 @@ namespace MCPanel.Setup
                     break;
                 case StepState.Active:
                     _title.Foreground = TitleBrush;
-                    _ring.Stroke = Frozen("#D7E5FB");
+                    _ring.Stroke = Frozen("#FDDCC8");
                     Fade(_spinner, 1, duration);
                     _spin.BeginAnimation(RotateTransform.AngleProperty,
                         new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.1)) { RepeatBehavior = RepeatBehavior.Forever });

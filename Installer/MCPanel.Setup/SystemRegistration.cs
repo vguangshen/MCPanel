@@ -111,11 +111,11 @@ namespace MCPanel.Setup
         {
             var target = Path.Combine(root, "MCPanel.exe");
             var programs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "MCPanel", "MCPanel.lnk");
-            Native.CreateShortcut(programs, target, root, "MCPanel 部署与运维控制台");
+            Native.CreateShortcut(programs, target, root, "MCGoPanel 部署与运维控制台");
             var desktopShortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), "MCPanel.lnk");
             if (desktop)
             {
-                Native.CreateShortcut(desktopShortcut, target, root, "MCPanel 部署与运维控制台");
+                Native.CreateShortcut(desktopShortcut, target, root, "MCGoPanel 部署与运维控制台");
             }
 
             log.Write("Shortcuts created (desktop: " + desktop + ")");
@@ -134,9 +134,9 @@ namespace MCPanel.Setup
                     throw new InvalidOperationException("完整卸载入口注册失败，请重新运行安装程序修复。");
                 }
 
-                key.SetValue("DisplayName", "MCPanel");
+                key.SetValue("DisplayName", "MCGoPanel");
                 key.SetValue("DisplayVersion", version);
-                key.SetValue("Publisher", "MCPanel");
+                key.SetValue("Publisher", "MCGoPanel");
                 key.SetValue("InstallLocation", root.TrimEnd('\\') + "\\");
                 key.SetValue("DisplayIcon", Path.Combine(root, "MCPanel.exe"));
                 key.SetValue("UninstallString", BuildUninstallCommand(setupExecutable, root, silent: false));

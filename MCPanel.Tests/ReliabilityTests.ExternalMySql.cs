@@ -148,7 +148,7 @@ public partial class ReliabilityTests
         Assert.IsTrue(state.IsExternal);
         Assert.AreEqual("MySQL57", state.ExternalServiceName);
         Assert.AreEqual(3306, state.ExternalPort);
-        StringAssert.Contains(state.StatusText, "非 MCPanel 安装");
+        StringAssert.Contains(state.StatusText, "非 MCGoPanel 安装");
         StringAssert.Contains(state.StatusText, "3306");
 
         var item = new EnvironmentItem(EnvironmentKind.MySql, "MySQL", "版本", "test");

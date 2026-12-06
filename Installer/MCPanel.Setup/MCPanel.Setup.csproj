@@ -25,9 +25,9 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <SetupConfigFile Condition="'$(SetupConfigFile)' == ''">setup-config.sample.json</SetupConfigFile>
     <Version Condition="'$(Version)' == ''">0.0.0</Version>
-    <Product>MCPanel</Product>
-    <Company>MCPanel</Company>
-    <Description>MCPanel 部署工作台安装程序</Description>
+    <Product>MCGoPanel</Product>
+    <Company>MCGoPanel</Company>
+    <Description>MCGoPanel 部署工作台安装程序</Description>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(InstallerTestBuild)' == 'true'">

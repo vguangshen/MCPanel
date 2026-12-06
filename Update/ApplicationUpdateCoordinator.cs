@@ -167,12 +167,12 @@ internal sealed class ApplicationUpdateCoordinator : INotifyPropertyChanged, IDi
 
     public string ToolTipText => _stage switch
     {
-        ApplicationUpdateStage.Downloading => $"正在后台下载 MCPanel {_targetVersion}（{_progress:N0}%）",
+        ApplicationUpdateStage.Downloading => $"正在后台下载 MCGoPanel {_targetVersion}（{_progress:N0}%）",
         ApplicationUpdateStage.Ready => BuildReadyToolTip(),
         ApplicationUpdateStage.Applying => (string.IsNullOrWhiteSpace(_statusText) ? "正在启动更新..." : _statusText) + "\n点击可取消本次更新",
         ApplicationUpdateStage.UpToDate => $"当前已是最新版本（{ApplicationUpdateService.CurrentVersionText}）",
         ApplicationUpdateStage.Failed => string.IsNullOrWhiteSpace(_statusText) ? "检查更新失败，点击重试" : _statusText,
-        _ => "检查 MCPanel 是否有新版本"
+        _ => "检查 MCGoPanel 是否有新版本"
     };
 
     /// <summary>
@@ -289,7 +289,7 @@ internal sealed class ApplicationUpdateCoordinator : INotifyPropertyChanged, IDi
             }
 
             cancellation.Token.ThrowIfCancellationRequested();
-            StatusText = "正在启动安全更新器，MCPanel 即将重启...";
+            StatusText = "正在启动安全更新器，MCGoPanel 即将重启...";
             _launch(prepared, authorization);
             launched = true;
             // The updater now owns the staged payload; never discard it here.
@@ -381,7 +381,7 @@ internal sealed class ApplicationUpdateCoordinator : INotifyPropertyChanged, IDi
 
     private string BuildReadyToolTip()
     {
-        var header = $"MCPanel {_targetVersion} 已下载完成，点击立即更新（软件将自动重启）";
+        var header = $"MCGoPanel {_targetVersion} 已下载完成，点击立即更新（软件将自动重启）";
         if (!string.IsNullOrWhiteSpace(_statusText)) header = $"{_statusText}\n{header}";
         var notes = _releaseNotes.Trim();
         if (notes.Length == 0) return header;

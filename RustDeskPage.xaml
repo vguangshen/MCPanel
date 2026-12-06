@@ -144,7 +144,7 @@
                             <Button Grid.Column="2" Content="复制" Style="{StaticResource RemoteLinkButton}" Height="22" Margin="2,-3,0,-3" Click="CopyPassword_Click" IsEnabled="{Binding HasPassword}" AutomationProperties.Name="复制 RustDesk 固定密码" />
                         </Grid>
                         <TextBlock Text="{Binding PasswordDisplayText}" Style="{StaticResource RemoteMetricValue}" FontFamily="Consolas" Margin="0,3,0,0" />
-                        <TextBlock Text="由 MCPanel 设置并加密保存在本机" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="由 MCGoPanel 设置并加密保存在本机" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
                 <Border Grid.Column="3" Style="{DynamicResource Card}" Padding="12,8">

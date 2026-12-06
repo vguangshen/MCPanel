@@ -213,7 +213,7 @@ internal static class ProductInstallWorker
                 // Products are configured with MCPanel's own MySQL account and
                 // port; an instance installed by other software has neither.
                 throw new InvalidOperationException(
-                    $"部署 {product.ProductId} 需要由 MCPanel 安装的 MySQL。服务器上检测到的 MySQL 不是由 MCPanel 安装（{state.ExternalServiceName ?? "无 Windows 服务"}），MCPanel 不保存其账号密码，已停止部署。");
+                    $"部署 {product.ProductId} 需要由 MCGoPanel 安装的 MySQL。服务器上检测到的 MySQL 不是由 MCGoPanel 安装（{state.ExternalServiceName ?? "无 Windows 服务"}），MCGoPanel 不保存其账号密码，已停止部署。");
             }
 
             if (!state.IsRunning)
@@ -424,7 +424,7 @@ internal static class ProductInstallWorker
         var executable = Process.GetCurrentProcess().MainModule?.FileName;
         if (string.IsNullOrWhiteSpace(executable) || !File.Exists(executable))
         {
-            throw new InvalidOperationException("无法定位 MCPanel 主程序，不能启动管理员产品安装会话。");
+            throw new InvalidOperationException("无法定位 MCGoPanel 主程序，不能启动管理员产品安装会话。");
         }
         var executablePath = executable!;
 

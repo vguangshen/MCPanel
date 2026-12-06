@@ -5,9 +5,9 @@ $ProgressPreference = 'SilentlyContinue'
 # Keep this file parseable by Windows PowerShell 2.0 so the guard below can
 # report a clear error: do not use -in/-notin or other PowerShell 3.0+ syntax.
 if ($PSVersionTable.PSVersion.Major -lt 3) {
-    $message = 'MCPanel 卸载需要 Windows PowerShell 3.0 或更高版本。请先安装 Windows Management Framework 5.1（KB3191566），重启后再卸载。'
+    $message = 'MCGoPanel 卸载需要 Windows PowerShell 3.0 或更高版本。请先安装 Windows Management Framework 5.1（KB3191566），重启后再卸载。'
     if (!$Silent) {
-        try { Add-Type -AssemblyName System.Windows.Forms; [void][Windows.Forms.MessageBox]::Show($message, 'MCPanel 卸载') } catch { }
+        try { Add-Type -AssemblyName System.Windows.Forms; [void][Windows.Forms.MessageBox]::Show($message, 'MCGoPanel 卸载') } catch { }
     }
     Write-Error $message -ErrorAction Continue
     exit 1
@@ -338,7 +338,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 $script:Form = New-Object Windows.Forms.Form
-$script:Form.Text = 'MCPanel · 卸载工作台'
+$script:Form.Text = 'MCGoPanel · 卸载工作台'
 $script:Form.ClientSize = New-Object Drawing.Size(900, 560)
 $script:Form.AutoScaleMode = 'Dpi'
 $script:Form.FormBorderStyle = 'FixedDialog'
@@ -357,7 +357,7 @@ function Add-Text($Parent, $Text, $X, $Y, $W, $H, $Size, $Color, [switch]$Bold) 
 }
 $side = New-Object Windows.Forms.Panel
 $side.SetBounds(0, 0, 270, 560)
-$side.BackColor = [Drawing.ColorTranslator]::FromHtml('#102D55')
+$side.BackColor = [Drawing.ColorTranslator]::FromHtml('#3B1306')
 $script:Form.Controls.Add($side)
 $logo = New-Object Windows.Forms.PictureBox
 $logo.SetBounds(28, 30, 54, 54); $logo.SizeMode = 'Zoom'
@@ -365,13 +365,13 @@ $bytes = [IO.File]::ReadAllBytes((Join-Path $script:InstallRoot 'InstallerAssets
 $stream = New-Object IO.MemoryStream(,$bytes)
 try { $image = [Drawing.Image]::FromStream($stream); $logo.Image = $image.Clone(); $image.Dispose() } finally { $stream.Dispose() }
 $side.Controls.Add($logo)
-$null = Add-Text $side 'MCPanel' 96 38 160 40 22 '#FFFFFF' -Bold
+$null = Add-Text $side 'MCGoPanel' 96 38 160 40 22 '#FFFFFF' -Bold
 $null = Add-Text $side "部署与运维控制台" 28 112 218 36 17 '#FFFFFF' -Bold
-$null = Add-Text $side "运行环境 · 网站部署 · 服务管理" 28 157 218 64 10 '#BCD1EB'
+$null = Add-Text $side "运行环境 · 网站部署 · 服务管理" 28 157 218 64 10 '#F4C7A9'
 $null = Add-Text $side '01  正常停止托管组件' 28 278 218 32 11 '#FFFFFF'
 $null = Add-Text $side '02  清理站点与运行数据' 28 326 218 32 11 '#FFFFFF'
 $null = Add-Text $side '03  移除文件与系统注册' 28 374 218 32 11 '#FFFFFF'
-$null = Add-Text $side 'DEPLOY. MANAGE. SIMPLIFY.' 28 507 232 22 8 '#BCD1EB'
+$null = Add-Text $side 'DEPLOY. MANAGE. SIMPLIFY.' 28 507 232 22 8 '#F4C7A9'
 $null = Add-Text $script:Form '完整卸载 MCPanel' 310 38 540 48 23 '#172E4D' -Bold
 $null = Add-Text $script:Form '清理此工作台创建和管理的内容' 312 98 535 30 11 '#64758C'
 $warning = New-Object Windows.Forms.Panel
@@ -384,7 +384,7 @@ $script:Status = Add-Text $script:Form '准备就绪。请先从系统托盘完�
 $button = New-Object Windows.Forms.Button
 $button.Text = '确认并完整卸载'; $button.SetBounds(648, 492, 207, 42)
 $button.FlatStyle = 'Flat'; $button.FlatAppearance.BorderSize = 0
-$button.BackColor = [Drawing.ColorTranslator]::FromHtml('#205ECF'); $button.ForeColor = [Drawing.Color]::White
+$button.BackColor = [Drawing.ColorTranslator]::FromHtml('#D9480F'); $button.ForeColor = [Drawing.Color]::White
 $button.Add_Click({
     if ($script:ExitCode -eq 0) { $script:Form.Close(); return }
     $script:Busy = $true; $button.Enabled = $false; $cancel.Enabled = $false
@@ -399,7 +399,7 @@ $button.Add_Click({
 $script:Form.Controls.Add($button)
 $cancel = New-Object Windows.Forms.Button
 $cancel.Text = '取消'; $cancel.SetBounds(522, 492, 110, 42)
-$cancel.FlatStyle = 'Flat'; $cancel.FlatAppearance.BorderColor = [Drawing.ColorTranslator]::FromHtml('#D9E2EE')
+$cancel.FlatStyle = 'Flat'; $cancel.FlatAppearance.BorderColor = [Drawing.ColorTranslator]::FromHtml('#E6DDD6')
 $cancel.Add_Click({ $script:Form.Close() }); $script:Form.Controls.Add($cancel)
 $script:Form.Add_FormClosing({ if ($script:Busy) { $_.Cancel = $true } })
 try { [void]$script:Form.ShowDialog() }

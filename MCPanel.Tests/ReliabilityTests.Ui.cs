@@ -66,8 +66,8 @@ public sealed partial class ReliabilityTests
         PanelThemeService.Apply(dark: false, root);
 
         Assert.AreEqual(Color.FromRgb(0xFF, 0xFF, 0xFF), ((SolidColorBrush)theme["SurfaceBrush"]).Color);
-        Assert.AreEqual(Color.FromRgb(0xF5, 0xF7, 0xFB), ((SolidColorBrush)theme["PageBrush"]).Color);
-        Assert.AreEqual(Color.FromRgb(0x17, 0x4E, 0xA6), ((SolidColorBrush)theme["TonalTextBrush"]).Color);
+        Assert.AreEqual(Color.FromRgb(0xFB, 0xF7, 0xF4), ((SolidColorBrush)theme["PageBrush"]).Color);
+        Assert.AreEqual(Color.FromRgb(0x9A, 0x34, 0x12), ((SolidColorBrush)theme["TonalTextBrush"]).Color);
     }
 
     [TestMethod]

@@ -21,7 +21,7 @@ public sealed partial class PanelMessageDialog : PanelModalWindow
         }
         _buttons = buttons;
         Title = caption;
-        TitleText.Text = string.IsNullOrWhiteSpace(caption) ? "MCPanel" : caption;
+        TitleText.Text = string.IsNullOrWhiteSpace(caption) ? "MCGoPanel" : caption;
         MessageText.Text = message;
         IconText.Text = image switch
         {

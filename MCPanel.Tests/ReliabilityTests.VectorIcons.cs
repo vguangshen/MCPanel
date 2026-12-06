@@ -185,7 +185,7 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void MainBrandLogoDecodesAndCardFlipButtonsRenderBothFacesWithoutIconFonts()
+    public void HeaderWordmarkRendersAndCardFlipButtonsRenderBothFacesWithoutIconFonts()
     {
         RunWebsiteUiTest(() =>
         {
@@ -199,14 +199,13 @@ public sealed partial class ReliabilityTests
                 // Let the initial ContentRendered navigation complete before
                 // selecting a test page, as it does during a real user launch.
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                var logo = (Image)window.FindName("MainBrandLogo");
-                var bitmap = logo.Source as BitmapSource;
-                Assert.IsNotNull(bitmap, "The embedded logo must decode in the application rather than resolve as a missing loose file.");
-                Assert.IsTrue(bitmap!.PixelWidth > 0 && bitmap.PixelHeight > 0);
-                var renderedLogo = new RenderTargetBitmap(42, 42, 96, 96, PixelFormats.Pbgra32);
-                renderedLogo.Render(logo);
-                Assert.IsTrue(IconPixels(renderedLogo).Where((_, index) => index % 4 == 3).Count(alpha => alpha > 0) > 100,
-                    "The title logo must draw actual visible pixels.");
+                // The header brand is a text-only wordmark ("MCGo" + LED + "Panel").
+                Assert.IsNull(window.FindName("MainBrandLogo"), "The header shows the wordmark only, without a bitmap logo.");
+                var mark = (FrameworkElement)window.FindName("HeaderBrandMark");
+                var renderedMark = new RenderTargetBitmap(80, 42, 96, 96, PixelFormats.Pbgra32);
+                renderedMark.Render(mark);
+                Assert.IsTrue(IconPixels(renderedMark).Where((_, index) => index % 4 == 3).Count(alpha => alpha > 0) > 100,
+                    "The header wordmark must draw actual visible pixels.");
                 Assert.IsFalse(typeof(MainWindow).Assembly.GetCustomAttributes(typeof(System.Windows.Resources.AssemblyAssociatedContentFileAttribute), false)
                     .Cast<System.Windows.Resources.AssemblyAssociatedContentFileAttribute>()
                     .Any(attribute => attribute.RelativeContentFilePath.Equals("assets/appicon/mcpanel-logo.png", StringComparison.OrdinalIgnoreCase)));

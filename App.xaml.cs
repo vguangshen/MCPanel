@@ -207,8 +207,8 @@ public partial class App : Application
                 if (startInTray)
                 {
                     MessageBox.Show(
-                        $"无法创建系统托盘图标，MCPanel 将改为打开主窗口。\n\n{ex.Message}",
-                        "MCPanel",
+                        $"无法创建系统托盘图标，MCGoPanel 将改为打开主窗口。\n\n{ex.Message}",
+                        "MCGoPanel",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
                 }
@@ -255,13 +255,13 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            WriteLifecycleError("MCPanel 启动失败", ex);
+            WriteLifecycleError("MCGoPanel 启动失败", ex);
             if (!Dispatcher.HasShutdownStarted && IsNonInteractiveLaunch(e.Args)) { Shutdown(1); return; }
             if (!Dispatcher.HasShutdownStarted)
             {
                 MessageBox.Show(
-                    $"MCPanel 启动失败。\n\n{ex.Message}",
-                    "MCPanel",
+                    $"MCGoPanel 启动失败。\n\n{ex.Message}",
+                    "MCGoPanel",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
                 Shutdown(1);
@@ -339,8 +339,8 @@ public partial class App : Application
             {
                 WriteLifecycleError("打开主窗口失败", ex);
                 MessageBox.Show(
-                    $"无法打开 MCPanel 主窗口。\n\n{ex.Message}",
-                    "MCPanel",
+                    $"无法打开 MCGoPanel 主窗口。\n\n{ex.Message}",
+                    "MCGoPanel",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
             });
@@ -383,7 +383,7 @@ public partial class App : Application
         {
             WriteLifecycleError("升级后网站目录权限修复失败", error);
             if (!_isExiting && !Dispatcher.HasShutdownStarted)
-                MessageBox.Show("MCPanel 未能完成网站目录权限修复。请以管理员身份重新打开 MCPanel 重试，"
+                MessageBox.Show("MCGoPanel 未能完成网站目录权限修复。请以管理员身份重新打开 MCGoPanel 重试，"
                     + "或在产品管理中修复绑定。\n\n" + error.Message, "网站目录权限", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

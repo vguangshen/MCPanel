@@ -68,7 +68,7 @@ public sealed partial class EnvironmentInstaller
         var serviceExecutable = Process.GetCurrentProcess().MainModule?.FileName;
         if (string.IsNullOrWhiteSpace(serviceExecutable) || !File.Exists(serviceExecutable))
         {
-            throw new InvalidOperationException("无法定位 MCPanel 主程序，不能注册 Nginx Windows 服务。");
+            throw new InvalidOperationException("无法定位 MCGoPanel 主程序，不能注册 Nginx Windows 服务。");
         }
 
         progress(InstallingProgress(92, "正在注册 Nginx Windows 服务...", 64));

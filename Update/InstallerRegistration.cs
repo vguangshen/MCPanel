@@ -65,11 +65,11 @@ internal static class InstallerRegistration
 
     internal static void Refresh(string root)
     {
-        var id = FindRegistration(root) ?? throw new InvalidOperationException("未找到此目录的 MCPanel 安装记录。");
+        var id = FindRegistration(root) ?? throw new InvalidOperationException("未找到此目录的 MCGoPanel 安装记录。");
         if (!File.Exists(Path.Combine(root, UninstallScriptName))) throw new FileNotFoundException("完整卸载组件缺失，请运行新版安装器修复。");
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using var key = machine.OpenSubKey(RegistryPath + id, writable: true)
-            ?? throw new InvalidOperationException("无法更新 MCPanel 卸载入口。");
+            ?? throw new InvalidOperationException("无法更新 MCGoPanel 卸载入口。");
         key.SetValue("UninstallString", BuildCommand(root));
         key.SetValue("QuietUninstallString", BuildCommand(root, silent: true));
         key.SetValue("DisplayVersion", ApplicationUpdateService.CurrentVersionText);

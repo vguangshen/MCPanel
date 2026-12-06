@@ -195,7 +195,7 @@ public sealed class AccountApiManagerService : IDisposable
             DeviceId = health.DeviceId,
             Providers = health.Providers,
             ServiceInstalled = false,
-            WindowsServiceStatus = "MCPanel 内置",
+            WindowsServiceStatus = "MCGoPanel 内置",
             WindowsServiceError = string.Empty,
             LocalProcessRunning = runningTask.Result,
             LogsText = logs,
@@ -685,7 +685,7 @@ public sealed class AccountApiManagerService : IDisposable
             if (!string.Equals(service, "MarchCenter Account API", StringComparison.OrdinalIgnoreCase))
             {
                 return AccountApiHealthProbe.Unreachable(
-                    "监听地址返回了其他 HTTP 服务的响应，并非 MCPanel Account API。");
+                    "监听地址返回了其他 HTTP 服务的响应，并非 MCGoPanel Account API。");
             }
 
             var ok = root.TryGetProperty("ok", out var okElement) &&
@@ -720,7 +720,7 @@ public sealed class AccountApiManagerService : IDisposable
             }
 
             var error = statusCode == 401
-                ? "HMAC 认证失败，请确认网页后台与 MCPanel 使用同一枚密钥。"
+                ? "HMAC 认证失败，请确认网页后台与 MCGoPanel 使用同一枚密钥。"
                 : statusCode >= 400 && !ok
                     ? ReadString(root, "error")
                     : string.Empty;
@@ -740,7 +740,7 @@ public sealed class AccountApiManagerService : IDisposable
         catch (JsonException)
         {
             return AccountApiHealthProbe.Unreachable(
-                "监听地址返回的内容不是 MCPanel Account API 健康检查响应。");
+                "监听地址返回的内容不是 MCGoPanel Account API 健康检查响应。");
         }
     }
 
@@ -1081,7 +1081,7 @@ public sealed class AccountApiManagerService : IDisposable
     }
 
     private static readonly string DefaultConfigurationText =
-        "; MCPanel 内置 Account API 配置\r\n" +
+        "; MCGoPanel 内置 Account API 配置\r\n" +
         "; 数据库连接由网页后台加密下发，本机只保存监听和认证参数。\r\n\r\n" +
         "[AccountApi:Server]\r\n" +
         "BindAddress=127.0.0.1\r\n" +
@@ -1177,7 +1177,7 @@ public sealed class AccountApiSnapshot
     public string DeviceId { get; init; } = string.Empty;
     public string EffectiveBindAddress { get; init; } = string.Empty;
     public bool ServiceInstalled { get; init; }
-    public string WindowsServiceStatus { get; init; } = "MCPanel 内置";
+    public string WindowsServiceStatus { get; init; } = "MCGoPanel 内置";
     public string WindowsServiceError { get; init; } = string.Empty;
     public bool LocalProcessRunning { get; init; }
     public string LogsText { get; init; } = string.Empty;

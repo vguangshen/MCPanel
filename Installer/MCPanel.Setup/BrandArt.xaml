@@ -2,8 +2,8 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
-      Vector redraw of the MCPanel app icon (Assets/AppIcon/mcpanel-logo.png):
-      an open blue box receiving a cyan download arrow. 116 x 116 units.
+      Hero illustration for the installer stage: an open orange box
+      receiving an amber download arrow, in the MCGoPanel brand colours. 116 x 116 units.
       The parts are separate so the installer can animate them.
     -->
     <Geometry x:Key="BoxInterior">M31,33 L85,33 L91,56 L25,56 Z</Geometry>
@@ -15,46 +15,103 @@
     <Geometry x:Key="BoxCutout">M55,72 L61,72 Q62.2,72 62.2,73.2 L62.2,80 L65.6,80 Q67.2,80.6 66.2,82 L59.2,89.6 Q58,90.8 56.8,89.6 L49.8,82 Q48.8,80.6 50.4,80 L53.8,80 L53.8,73.2 Q53.8,72 55,72 Z</Geometry>
 
     <LinearGradientBrush x:Key="BoxInteriorBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-        <GradientStop Color="#0B4FC6" Offset="0" />
-        <GradientStop Color="#0A3EA3" Offset="1" />
+        <GradientStop Color="#C2410C" Offset="0" />
+        <GradientStop Color="#9A3412" Offset="1" />
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="BoxFlapLeftBrush" StartPoint="0,1" EndPoint="1,0">
-        <GradientStop Color="#5AB2FF" Offset="0" />
-        <GradientStop Color="#3C8DF5" Offset="1" />
+        <GradientStop Color="#FFB774" Offset="0" />
+        <GradientStop Color="#FF8A3D" Offset="1" />
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="BoxFlapRightBrush" StartPoint="1,1" EndPoint="0,0">
-        <GradientStop Color="#56A9FD" Offset="0" />
-        <GradientStop Color="#2F7DEE" Offset="1" />
+        <GradientStop Color="#FFAE66" Offset="0" />
+        <GradientStop Color="#F97316" Offset="1" />
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="BoxArrowBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-        <GradientStop Color="#45EAF8" Offset="0" />
-        <GradientStop Color="#1FCDE9" Offset="1" />
+        <GradientStop Color="#FFE08A" Offset="0" />
+        <GradientStop Color="#FFC233" Offset="1" />
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="BoxLidBrush" StartPoint="0,0" EndPoint="1,0">
-        <GradientStop Color="#63D6FB" Offset="0" />
-        <GradientStop Color="#46AEF8" Offset="1" />
+        <GradientStop Color="#FFC58A" Offset="0" />
+        <GradientStop Color="#FF9A4D" Offset="1" />
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="BoxBodyBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#3796FB" Offset="0" />
-        <GradientStop Color="#1569E6" Offset="1" />
+        <GradientStop Color="#FF8A3D" Offset="0" />
+        <GradientStop Color="#EF4444" Offset="1" />
     </LinearGradientBrush>
 
-    <!-- Small logo mark for the title area -->
+    <!--
+      Small logo mark for the title area: the MCGoPanel app icon
+      (Assets/AppIcon/mcpanel-logo.png, design/logo-concepts/r-g-windows.svg),
+      a white "G" in front of two panel windows on an orange tile. 256 x 256 units.
+    -->
     <DrawingImage x:Key="LogoMark">
         <DrawingImage.Drawing>
             <DrawingGroup>
-                <GeometryDrawing Brush="White">
+                <GeometryDrawing Brush="Transparent">
                     <GeometryDrawing.Geometry>
-                        <RectangleGeometry Rect="0,0,116,116" RadiusX="26" RadiusY="26" />
+                        <RectangleGeometry Rect="0,0,256,256" />
                     </GeometryDrawing.Geometry>
                 </GeometryDrawing>
-                <GeometryDrawing Brush="{StaticResource BoxInteriorBrush}" Geometry="{StaticResource BoxInterior}" />
-                <GeometryDrawing Brush="{StaticResource BoxFlapLeftBrush}" Geometry="{StaticResource BoxFlapLeft}" />
-                <GeometryDrawing Brush="{StaticResource BoxFlapRightBrush}" Geometry="{StaticResource BoxFlapRight}" />
-                <GeometryDrawing Brush="{StaticResource BoxArrowBrush}" Geometry="{StaticResource BoxArrow}" />
-                <GeometryDrawing Brush="{StaticResource BoxLidBrush}" Geometry="{StaticResource BoxLid}" />
-                <GeometryDrawing Brush="{StaticResource BoxBodyBrush}" Geometry="{StaticResource BoxBody}" />
-                <GeometryDrawing Brush="White" Geometry="{StaticResource BoxCutout}" />
+                <GeometryDrawing>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush MappingMode="Absolute" StartPoint="32,32" EndPoint="224,224">
+                            <GradientStop Color="#FF9F43" Offset="0" />
+                            <GradientStop Color="#EF4444" Offset="1" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="8,8,240,240" RadiusX="58" RadiusY="58" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#33FFFFFF" Offset="0" />
+                            <GradientStop Color="#00FFFFFF" Offset="0.5" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="8,8,240,240" RadiusX="58" RadiusY="58" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#73FFFFFF">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="96,36,124,104" RadiusX="18" RadiusY="18" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="White">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="74,58,136,116" RadiusX="18" RadiusY="18" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFEDD5" Geometry="M74,76 A18,18 0 0 1 92,58 L192,58 A18,18 0 0 1 210,76 L210,88 L74,88 Z" />
+                <GeometryDrawing Brush="#EF4444"><GeometryDrawing.Geometry><EllipseGeometry Center="92,73" RadiusX="4.5" RadiusY="4.5" /></GeometryDrawing.Geometry></GeometryDrawing>
+                <GeometryDrawing Brush="#FFB020"><GeometryDrawing.Geometry><EllipseGeometry Center="106,73" RadiusX="4.5" RadiusY="4.5" /></GeometryDrawing.Geometry></GeometryDrawing>
+                <GeometryDrawing Brush="#22C55E"><GeometryDrawing.Geometry><EllipseGeometry Center="120,73" RadiusX="4.5" RadiusY="4.5" /></GeometryDrawing.Geometry></GeometryDrawing>
+                <GeometryDrawing Brush="#FDE1D3"><GeometryDrawing.Geometry><RectangleGeometry Rect="152,100,44,12" RadiusX="6" RadiusY="6" /></GeometryDrawing.Geometry></GeometryDrawing>
+                <GeometryDrawing Brush="#FDE1D3"><GeometryDrawing.Geometry><RectangleGeometry Rect="152,120,44,12" RadiusX="6" RadiusY="6" /></GeometryDrawing.Geometry></GeometryDrawing>
+                <GeometryDrawing Brush="#FDE1D3"><GeometryDrawing.Geometry><RectangleGeometry Rect="152,140,44,12" RadiusX="6" RadiusY="6" /></GeometryDrawing.Geometry></GeometryDrawing>
+                <GeometryDrawing Brush="#22C55E"><GeometryDrawing.Geometry><EllipseGeometry Center="160,106" RadiusX="3.5" RadiusY="3.5" /></GeometryDrawing.Geometry></GeometryDrawing>
+                <GeometryDrawing Brush="#22C55E"><GeometryDrawing.Geometry><EllipseGeometry Center="160,126" RadiusX="3.5" RadiusY="3.5" /></GeometryDrawing.Geometry></GeometryDrawing>
+                <GeometryDrawing Brush="#FF9F43"><GeometryDrawing.Geometry><EllipseGeometry Center="160,146" RadiusX="3.5" RadiusY="3.5" /></GeometryDrawing.Geometry></GeometryDrawing>
+                <GeometryDrawing Geometry="M138.2,123.8 A54,54 0 1 0 154,162 L118,162">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#F26A3A" Thickness="42" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M138.2,123.8 A54,54 0 1 0 154,162 L118,162">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="White" Thickness="26" StartLineCap="Round" EndLineCap="Round" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#22C55E">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="White" Thickness="6" />
+                    </GeometryDrawing.Pen>
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry Center="140,121" RadiusX="13" RadiusY="13" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
             </DrawingGroup>
         </DrawingImage.Drawing>
     </DrawingImage>

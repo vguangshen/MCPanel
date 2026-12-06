@@ -231,7 +231,7 @@ public sealed partial class EnvironmentRuntimeService
             return new EnvironmentRuntimeState(
                 true,
                 ServiceStatus("MySQL80") == RuntimeStatusKind.Running,
-                $"检测到服务器已有 MySQL80 服务（{serviceExe ?? "程序路径未知"}），不是由 MCPanel 安装。为避免重复安装，已隐藏“安装”；MCPanel 不会修改或卸载该实例。",
+                $"检测到服务器已有 MySQL80 服务（{serviceExe ?? "程序路径未知"}），不是由 MCGoPanel 安装。为避免重复安装，已隐藏“安装”；MCGoPanel 不会修改或卸载该实例。",
                 ServiceStatus("MySQL80"),
                 ConnectionDescription: $"127.0.0.1:{MySqlInstallationDetector.DefaultPort}（外部实例）",
                 IsExternal: true,
@@ -255,12 +255,12 @@ public sealed partial class EnvironmentRuntimeService
         if (instance.ExecutableMissing && instance.ServiceName is not null)
         {
             status = RuntimeStatusKind.Unknown;
-            text = $"检测到 {instance.ServiceName} 服务指向不存在的程序：{instance.ServerExecutable}（非 MCPanel 安装）。请在服务器上手动清理该服务后再安装。";
+            text = $"检测到 {instance.ServiceName} 服务指向不存在的程序：{instance.ServerExecutable}（非 MCGoPanel 安装）。请在服务器上手动清理该服务后再安装。";
         }
         else if (instance.ServiceName is null)
         {
             status = RuntimeStatusKind.Running;
-            text = $"检测到服务器上正在运行的 {product}（{instance.ServerExecutable}，无 Windows 服务，非 MCPanel 安装），端口：{instance.Port}。为避免重复安装，已隐藏“安装”；MCPanel 不会控制或修改该实例。";
+            text = $"检测到服务器上正在运行的 {product}（{instance.ServerExecutable}，无 Windows 服务，非 MCGoPanel 安装），端口：{instance.Port}。为避免重复安装，已隐藏“安装”；MCGoPanel 不会控制或修改该实例。";
         }
         else
         {
@@ -268,7 +268,7 @@ public sealed partial class EnvironmentRuntimeService
             var stateText = instance.IsDisabled
                 ? "服务启动类型为“禁用”。"
                 : instance.Status == RuntimeStatusKind.Running ? string.Empty : "当前未运行。";
-            text = $"检测到服务器已有 {product}（服务 {instance.ServiceName}，非 MCPanel 安装）。安装目录：{instance.InstallRoot}；端口：{instance.Port}。{stateText}为避免重复安装，已隐藏“安装”；该实例的账号密码由原安装方管理，MCPanel 不会修改或卸载它。";
+            text = $"检测到服务器已有 {product}（服务 {instance.ServiceName}，非 MCGoPanel 安装）。安装目录：{instance.InstallRoot}；端口：{instance.Port}。{stateText}为避免重复安装，已隐藏“安装”；该实例的账号密码由原安装方管理，MCGoPanel 不会修改或卸载它。";
         }
 
         return new EnvironmentRuntimeState(
@@ -298,7 +298,7 @@ public sealed partial class EnvironmentRuntimeService
         if (state.IsExternal)
         {
             throw new InvalidOperationException(
-                $"服务器上的 MySQL 不是由 MCPanel 安装（{state.ExternalServiceName ?? "无 Windows 服务"}），其{action}由原安装方管理，MCPanel 不会操作。");
+                $"服务器上的 MySQL 不是由 MCGoPanel 安装（{state.ExternalServiceName ?? "无 Windows 服务"}），其{action}由原安装方管理，MCGoPanel 不会操作。");
         }
     }
 
@@ -581,7 +581,7 @@ public sealed partial class EnvironmentRuntimeService
                         $paths = Start-MySqlService
                         $message = 'MySQL80 服务已启动。连接信息：127.0.0.1:' + $port + '，账号 root。'
                         if (!(Wait-RootPasswordReady $paths 20)) {
-                            $message += ' 注意：服务运行正常，但保存的 root 凭据验证未通过。为避免意外修改数据库密码，MCPanel 已停止自动重置；不会修改现有数据库密码。'
+                            $message += ' 注意：服务运行正常，但保存的 root 凭据验证未通过。为避免意外修改数据库密码，MCGoPanel 已停止自动重置；不会修改现有数据库密码。'
                             Write-Output $message
                         }
                         Set-Result $message
@@ -592,7 +592,7 @@ public sealed partial class EnvironmentRuntimeService
                         $paths = Start-MySqlService
                         $message = 'MySQL80 服务已重启。连接信息：127.0.0.1:' + $port + '，账号 root。'
                         if (!(Wait-RootPasswordReady $paths 20)) {
-                            $message += ' 注意：服务运行正常，但保存的 root 凭据验证未通过。为避免意外修改数据库密码，MCPanel 已停止自动重置；不会修改现有数据库密码。'
+                            $message += ' 注意：服务运行正常，但保存的 root 凭据验证未通过。为避免意外修改数据库密码，MCGoPanel 已停止自动重置；不会修改现有数据库密码。'
                             Write-Output $message
                         }
                         Set-Result $message

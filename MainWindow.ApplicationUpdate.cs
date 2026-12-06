@@ -99,7 +99,7 @@ public partial class MainWindow
             return;
         }
 
-        status.Report("MCPanel 更新包已准备完成；当前产品下载/安装继续运行，队列完成后会自动应用面板更新...");
+        status.Report("MCGoPanel 更新包已准备完成；当前产品下载/安装继续运行，队列完成后会自动应用面板更新...");
         while (_productInstallQueue.HasActiveItems)
         {
             linked.Token.ThrowIfCancellationRequested();
@@ -107,6 +107,6 @@ public partial class MainWindow
         }
 
         linked.Token.ThrowIfCancellationRequested();
-        status.Report("产品下载/安装队列已完成，正在应用 MCPanel 更新...");
+        status.Report("产品下载/安装队列已完成，正在应用 MCGoPanel 更新...");
     }
 }

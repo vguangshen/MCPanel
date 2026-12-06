@@ -173,14 +173,14 @@ internal static class EnvironmentInstallWorker
                 catch (Exception startError)
                 {
                     throw new InvalidOperationException(
-                        "检测到已有 MSSQLSERVER 实例，但当前实例无法正常启动。为避免普通“安装”操作覆盖或清理现有数据库，MCPanel 已停止本次安装。请先在“环境”页尝试启动/重启 SQL Server；如果确认该实例可以删除，再使用“卸载”完成清理后重新安装。",
+                        "检测到已有 MSSQLSERVER 实例，但当前实例无法正常启动。为避免普通“安装”操作覆盖或清理现有数据库，MCGoPanel 已停止本次安装。请先在“环境”页尝试启动/重启 SQL Server；如果确认该实例可以删除，再使用“卸载”完成清理后重新安装。",
                         startError);
                 }
 
                 if (!runtimeService.IsRunning(EnvironmentKind.SqlServer))
                 {
                     throw new InvalidOperationException(
-                        "检测到已有 MSSQLSERVER 实例，但启动后仍未进入运行状态。MCPanel 已停止本次安装，不会自动清理现有 SQL Server。请先修复或明确卸载旧实例后再安装。");
+                        "检测到已有 MSSQLSERVER 实例，但启动后仍未进入运行状态。MCGoPanel 已停止本次安装，不会自动清理现有 SQL Server。请先修复或明确卸载旧实例后再安装。");
                 }
             }
 
@@ -351,7 +351,7 @@ END;";
         var executable = Process.GetCurrentProcess().MainModule?.FileName;
         if (string.IsNullOrWhiteSpace(executable) || !File.Exists(executable))
         {
-            throw new InvalidOperationException("无法定位 MCPanel 主程序，不能启动管理员安装会话。");
+            throw new InvalidOperationException("无法定位 MCGoPanel 主程序，不能启动管理员安装会话。");
         }
         var executablePath = executable!;
 

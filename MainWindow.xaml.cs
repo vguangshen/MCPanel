@@ -485,7 +485,7 @@ public partial class MainWindow : Window
 
         // Alt+F4 and the shell close gesture follow the same close-to-tray
         // contract as the custom title-bar button. Only the tray's explicit
-        // "退出 MCPanel" path is allowed to close this window.
+        // "退出 MCGoPanel" path is allowed to close this window.
         e.Cancel = true;
         _model.InstallationProgress.Hide();
         CloseDownloadQueueFlyout();

@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:MCPanel.Setup"
-        Title="MCPanel · 部署工作台"
+        Title="MCGoPanel · 部署工作台"
         Width="944" Height="604"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
@@ -13,7 +13,7 @@
         <!-- Shadow lives on its own layer so the content is not rasterized by the effect. -->
         <Border CornerRadius="16" Background="White">
             <Border.Effect>
-                <DropShadowEffect BlurRadius="22" ShadowDepth="4" Direction="270" Opacity="0.28" Color="#0B2350" />
+                <DropShadowEffect BlurRadius="22" ShadowDepth="4" Direction="270" Opacity="0.28" Color="#431407" />
             </Border.Effect>
         </Border>
 
@@ -33,9 +33,9 @@
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="30,28,0,0">
                     <Image Source="{StaticResource LogoMark}" Width="34" Height="34" />
-                    <TextBlock Text="MCPanel" Foreground="White" FontSize="20" FontWeight="Bold" Margin="11,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="MCGoPanel" Foreground="White" FontSize="20" FontWeight="Bold" Margin="11,0,0,0" VerticalAlignment="Center" />
                     <Border Background="#26FFFFFF" CornerRadius="9" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="VersionPill" Text="1.0.0" Foreground="#D9E8FF" FontSize="11" FontWeight="SemiBold" />
+                        <TextBlock x:Name="VersionPill" Text="1.0.0" Foreground="#FFE8D6" FontSize="11" FontWeight="SemiBold" />
                     </Border>
                 </StackPanel>
 
@@ -44,9 +44,9 @@
                     <Ellipse x:Name="Halo" Width="270" Height="270" Canvas.Left="15" Canvas.Top="15" RenderTransformOrigin="0.5,0.5">
                         <Ellipse.Fill>
                             <RadialGradientBrush>
-                                <GradientStop Color="#5522D3EE" Offset="0" />
-                                <GradientStop Color="#1A22D3EE" Offset="0.55" />
-                                <GradientStop Color="#0022D3EE" Offset="1" />
+                                <GradientStop Color="#55FFB020" Offset="0" />
+                                <GradientStop Color="#1AFFB020" Offset="0.55" />
+                                <GradientStop Color="#00FFB020" Offset="1" />
                             </RadialGradientBrush>
                         </Ellipse.Fill>
                         <Ellipse.RenderTransform>
@@ -59,8 +59,8 @@
                                     StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fraction="0">
                         <local:ArcShape.Stroke>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#7FE9FF" Offset="0" />
-                                <GradientStop Color="#22D3EE" Offset="1" />
+                                <GradientStop Color="#FFD08A" Offset="0" />
+                                <GradientStop Color="#FFB020" Offset="1" />
                             </LinearGradientBrush>
                         </local:ArcShape.Stroke>
                     </local:ArcShape>
@@ -69,33 +69,33 @@
                         <Canvas.RenderTransform>
                             <RotateTransform x:Name="OrbitRotation" />
                         </Canvas.RenderTransform>
-                        <Ellipse Width="9" Height="9" Fill="#7FE9FF" Canvas.Left="145.5" Canvas.Top="26.5" />
-                        <Ellipse Width="6" Height="6" Fill="#A9C8FF" Canvas.Left="252" Canvas.Top="190" />
+                        <Ellipse Width="9" Height="9" Fill="#FFD08A" Canvas.Left="145.5" Canvas.Top="26.5" />
+                        <Ellipse Width="6" Height="6" Fill="#FFC9A8" Canvas.Left="252" Canvas.Top="190" />
                         <Ellipse Width="5" Height="5" Fill="#FFFFFF" Opacity="0.7" Canvas.Left="40" Canvas.Top="200" />
                     </Canvas>
 
                     <!-- Deployed modules: pop out of the box as stages complete -->
                     <Border x:Name="ModuleRuntime" Canvas.Left="-4" Canvas.Top="38" Width="64" Height="64" CornerRadius="16" Background="#F2FFFFFF" RenderTransformOrigin="0.5,0.5" Opacity="0">
                         <Border.RenderTransform><ScaleTransform ScaleX="0.2" ScaleY="0.2" /></Border.RenderTransform>
-                        <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.25" Color="#061A40" /></Border.Effect>
+                        <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.25" Color="#2A0E04" /></Border.Effect>
                         <StackPanel VerticalAlignment="Center">
-                            <Path Data="{StaticResource RuntimeGlyph}" Stroke="#1A73E8" StrokeThickness="2" Width="24" Height="24" Stretch="Uniform" />
+                            <Path Data="{StaticResource RuntimeGlyph}" Stroke="#D9480F" StrokeThickness="2" Width="24" Height="24" Stretch="Uniform" />
                             <TextBlock Text="运行环境" FontSize="10" Foreground="#0F1B2D" HorizontalAlignment="Center" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>
                     <Border x:Name="ModuleWeb" Canvas.Left="118" Canvas.Top="-8" Width="64" Height="64" CornerRadius="16" Background="#F2FFFFFF" RenderTransformOrigin="0.5,0.5" Opacity="0">
                         <Border.RenderTransform><ScaleTransform ScaleX="0.2" ScaleY="0.2" /></Border.RenderTransform>
-                        <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.25" Color="#061A40" /></Border.Effect>
+                        <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.25" Color="#2A0E04" /></Border.Effect>
                         <StackPanel VerticalAlignment="Center">
-                            <Path Data="{StaticResource GlobeGlyph}" Stroke="#1A73E8" StrokeThickness="2" Width="24" Height="24" Stretch="Uniform" />
+                            <Path Data="{StaticResource GlobeGlyph}" Stroke="#D9480F" StrokeThickness="2" Width="24" Height="24" Stretch="Uniform" />
                             <TextBlock Text="网站部署" FontSize="10" Foreground="#0F1B2D" HorizontalAlignment="Center" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>
                     <Border x:Name="ModuleService" Canvas.Left="240" Canvas.Top="38" Width="64" Height="64" CornerRadius="16" Background="#F2FFFFFF" RenderTransformOrigin="0.5,0.5" Opacity="0">
                         <Border.RenderTransform><ScaleTransform ScaleX="0.2" ScaleY="0.2" /></Border.RenderTransform>
-                        <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.25" Color="#061A40" /></Border.Effect>
+                        <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.25" Color="#2A0E04" /></Border.Effect>
                         <StackPanel VerticalAlignment="Center">
-                            <Path Data="{StaticResource ServiceGlyph}" Stroke="#1A73E8" StrokeThickness="2" Width="24" Height="24" Stretch="Uniform" />
+                            <Path Data="{StaticResource ServiceGlyph}" Stroke="#D9480F" StrokeThickness="2" Width="24" Height="24" Stretch="Uniform" />
                             <TextBlock Text="服务管理" FontSize="10" Foreground="#0F1B2D" HorizontalAlignment="Center" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>
@@ -155,11 +155,11 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Border Width="30" Height="30" CornerRadius="9" Background="#22FFFFFF">
-                            <Path Data="{StaticResource RuntimeGlyph}" Stroke="#BFE3FF" StrokeThickness="1.8" Width="15" Height="15" Stretch="Uniform" />
+                            <Path Data="{StaticResource RuntimeGlyph}" Stroke="#FFDCC2" StrokeThickness="1.8" Width="15" Height="15" Stretch="Uniform" />
                         </Border>
                         <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="运行环境" Foreground="White" FontSize="13" FontWeight="SemiBold" />
-                            <TextBlock Text="IIS / Nginx / Tomcat / 数据库" Foreground="#A9C4EC" FontSize="11" />
+                            <TextBlock Text="IIS / Nginx / Tomcat / 数据库" Foreground="#F4C7A9" FontSize="11" />
                         </StackPanel>
                     </Grid>
                     <Grid Margin="0,0,0,10">
@@ -168,11 +168,11 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Border Width="30" Height="30" CornerRadius="9" Background="#22FFFFFF">
-                            <Path Data="{StaticResource GlobeGlyph}" Stroke="#BFE3FF" StrokeThickness="1.8" Width="15" Height="15" Stretch="Uniform" />
+                            <Path Data="{StaticResource GlobeGlyph}" Stroke="#FFDCC2" StrokeThickness="1.8" Width="15" Height="15" Stretch="Uniform" />
                         </Border>
                         <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="网站部署" Foreground="White" FontSize="13" FontWeight="SemiBold" />
-                            <TextBlock Text="站点配置、证书与产品部署" Foreground="#A9C4EC" FontSize="11" />
+                            <TextBlock Text="站点配置、证书与产品部署" Foreground="#F4C7A9" FontSize="11" />
                         </StackPanel>
                     </Grid>
                     <Grid>
@@ -181,14 +181,14 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Border Width="30" Height="30" CornerRadius="9" Background="#22FFFFFF">
-                            <Path Data="{StaticResource ServiceGlyph}" Stroke="#BFE3FF" StrokeThickness="1.8" Width="15" Height="15" Stretch="Uniform" />
+                            <Path Data="{StaticResource ServiceGlyph}" Stroke="#FFDCC2" StrokeThickness="1.8" Width="15" Height="15" Stretch="Uniform" />
                         </Border>
                         <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="服务管理" Foreground="White" FontSize="13" FontWeight="SemiBold" />
-                            <TextBlock Text="进程状态、FRP 与日常维护" Foreground="#A9C4EC" FontSize="11" />
+                            <TextBlock Text="进程状态、FRP 与日常维护" Foreground="#F4C7A9" FontSize="11" />
                         </StackPanel>
                     </Grid>
-                    <TextBlock Text="DEPLOY · MANAGE · SIMPLIFY" Foreground="#7FA3D6" FontSize="10" FontWeight="SemiBold" Margin="0,18,0,0" />
+                    <TextBlock Text="DEPLOY · MANAGE · SIMPLIFY" Foreground="#E0A07A" FontSize="10" FontWeight="SemiBold" Margin="0,18,0,0" />
                 </StackPanel>
             </Grid>
 
@@ -269,7 +269,7 @@
                         </Grid.RowDefinitions>
                         <StackPanel x:Name="ConfirmContent">
                             <TextBlock Style="{StaticResource Eyebrow}" Text="维护 · 完整卸载" Foreground="{StaticResource DangerBrush}" />
-                            <TextBlock Style="{StaticResource Heading}" Text="完整卸载 MCPanel" Margin="0,8,0,0" />
+                            <TextBlock Style="{StaticResource Heading}" Text="完整卸载 MCGoPanel" Margin="0,8,0,0" />
                             <TextBlock Style="{StaticResource Body}" Text="清理此工作台创建和管理的内容" Margin="0,8,0,0" />
 
                             <Border Background="{StaticResource WarningSoftBrush}" CornerRadius="14" Padding="18,16" Margin="0,22,0,0">
@@ -286,7 +286,7 @@
                                     <StackPanel Grid.Column="1" Margin="14,0,0,0">
                                         <TextBlock Text="卸载前请备份需要保留的业务数据" FontSize="13.5" FontWeight="Bold" Foreground="#8A4205" />
                                         <TextBlock Style="{StaticResource Body}" Foreground="#8C5A2B" Margin="0,6,0,0"
-                                                   Text="将删除安装目录内的配置、数据库、站点、组件和缓存，并移除 MCPanel 管理的服务、快捷方式及启动项。此操作无法撤销。" />
+                                                   Text="将删除安装目录内的配置、数据库、站点、组件和缓存，并移除 MCGoPanel 管理的服务、快捷方式及启动项。此操作无法撤销。" />
                                     </StackPanel>
                                 </Grid>
                             </Border>
@@ -366,7 +366,7 @@
                         </StackPanel>
                         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
                             <Button x:Name="ResultSecondary" Style="{StaticResource SecondaryButton}" Content="完成" Click="OnFinish" AutomationProperties.AutomationId="FinishButton" />
-                            <Button x:Name="ResultPrimary" Style="{StaticResource PrimaryButton}" Content="启动 MCPanel" Margin="10,0,0,0" MinWidth="150"
+                            <Button x:Name="ResultPrimary" Style="{StaticResource PrimaryButton}" Content="启动 MCGoPanel" Margin="10,0,0,0" MinWidth="150"
                                     Click="OnLaunch" AutomationProperties.AutomationId="LaunchButton" />
                         </StackPanel>
                     </Grid>

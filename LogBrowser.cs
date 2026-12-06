@@ -50,7 +50,7 @@ public sealed class LogBrowser
 
     public static string DisplayName(LogModule module) => module switch
     {
-        LogModule.Panel => "MCPanel 面板",
+        LogModule.Panel => "MCGoPanel 面板",
         LogModule.Tomcat => "Tomcat",
         LogModule.Iis => "IIS",
         LogModule.Nginx => "Nginx",

@@ -30,7 +30,7 @@ public sealed partial class ReliabilityTests
             "mysql-action.result");
 
         Assert.IsTrue(script.IndexOf("Reset-RootPassword $paths", System.StringComparison.Ordinal) < 0);
-        StringAssert.Contains(script, "为避免意外修改数据库密码，MCPanel 已停止自动重置");
+        StringAssert.Contains(script, "为避免意外修改数据库密码，MCGoPanel 已停止自动重置");
     }
 
     [TestMethod]

@@ -34,7 +34,7 @@ internal sealed record MySqlInstanceInfo(
 
 /// <summary>
 /// Finds MySQL / MariaDB servers that already exist on the server, including
-/// ones MCPanel did not install, so the 环境 page can show them and the
+/// ones MCGoPanel did not install, so the 环境 page can show them and the
 /// installer can refuse to put a second database next to them. Detection
 /// only reads the registry, the service table and process images: it never
 /// starts a discovered program.

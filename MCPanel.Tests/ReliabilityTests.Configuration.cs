@@ -762,7 +762,7 @@ public sealed partial class ReliabilityTests
             StringAssert.Contains(scripts[2].Text, "$mysqlInstallationRoots");
             StringAssert.Contains(scripts[2].Text, "组件卸载目录与共享目录重叠");
             StringAssert.Contains(scripts[2].Text, "Removing MySQL installation directory");
-            StringAssert.Contains(scripts[2].Text, "非 MCPanel 管理的 MySQL80 服务");
+            StringAssert.Contains(scripts[2].Text, "非 MCGoPanel 管理的 MySQL80 服务");
             StringAssert.Contains(scripts[2].Text, "Assert-ComponentRoot");
             StringAssert.Contains(scripts[2].Text, "Stop-ComponentService 'MySQL80'");
             Assert.IsFalse(scripts[2].Text.Contains("$deleteTargets", StringComparison.Ordinal));
