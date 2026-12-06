@@ -14,6 +14,26 @@ namespace MCPanel.Tests;
 public sealed partial class ReliabilityTests
 {
     [TestMethod]
+    public void AccountApiDatabaseConnectWaitStaysBelowThePlatformTimeout()
+    {
+        // The platform gives up after 10 s; SqlClient's default 15 s connect
+        // wait turned an unreachable database into a bare platform timeout.
+        var sql = new System.Data.SqlClient.SqlConnectionStringBuilder(
+            AccountRepository.WithBoundedConnectTimeout("SqlServer", "Server=10.0.0.1;Database=Exam;User Id=sa;Password=x"));
+        Assert.AreEqual(AccountRepository.MaxConnectTimeoutSeconds, sql.ConnectTimeout);
+        Assert.AreEqual("Exam", sql.InitialCatalog);
+        Assert.IsTrue(AccountRepository.MaxConnectTimeoutSeconds < 10);
+
+        var shorter = new System.Data.SqlClient.SqlConnectionStringBuilder(
+            AccountRepository.WithBoundedConnectTimeout("SqlServer", "Server=10.0.0.1;Connect Timeout=3"));
+        Assert.AreEqual(3, shorter.ConnectTimeout, "A shorter configured wait is kept.");
+
+        var mysql = new MySqlConnector.MySqlConnectionStringBuilder(
+            AccountRepository.WithBoundedConnectTimeout("MySql", "Server=10.0.0.1;Database=exam;User ID=root;Password=x;Connection Timeout=60"));
+        Assert.AreEqual((uint)AccountRepository.MaxConnectTimeoutSeconds, mysql.ConnectionTimeout);
+    }
+
+    [TestMethod]
     public async Task AccountApiReportsDatabaseFailuresInsteadOfAGenericInternalError()
     {
         // Manual credential extraction used to turn every database failure into

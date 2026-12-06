@@ -345,7 +345,28 @@ namespace MarchCenter.AccountApi
         }
 
         private static SystemProfile Clone(SystemProfile p) { return new SystemProfile { Enabled=p.Enabled,DisplayName=p.DisplayName,AdapterType=p.AdapterType,PlatformUrl=p.PlatformUrl,Provider=p.Provider,ConnectionString=p.ConnectionString,AccountTable=p.AccountTable,UsernameColumn=p.UsernameColumn,PasswordColumn=p.PasswordColumn,PasswordAlgorithm=p.PasswordAlgorithm,SaltPrefix=p.SaltPrefix,SaltSuffix=p.SaltSuffix,ResetPassword=p.ResetPassword,StaticResetHash=p.StaticResetHash,CommandTimeoutSeconds=p.CommandTimeoutSeconds }; }
-        private static DbConnection CreateConnection(SystemProfile p) { ValidateConnection(p); return Same(p.Provider, "MySql") ? (DbConnection)new MySqlConnection(p.ConnectionString) : new SqlConnection(p.ConnectionString); }
+        /// <summary>
+        /// The platform gives up on an API call after 10 s by default. SqlClient
+        /// waits 15 s for an unreachable server, so a dead database surfaced on
+        /// the platform as a bare timeout. Cap the connect wait so the API
+        /// answers first, with the actual database error.
+        /// </summary>
+        internal const int MaxConnectTimeoutSeconds = 7;
+
+        internal static string WithBoundedConnectTimeout(string provider, string connectionString)
+        {
+            if (Same(provider, "MySql"))
+            {
+                var builder = new MySqlConnectionStringBuilder(connectionString);
+                if (builder.ConnectionTimeout == 0 || builder.ConnectionTimeout > MaxConnectTimeoutSeconds) builder.ConnectionTimeout = MaxConnectTimeoutSeconds;
+                return builder.ConnectionString;
+            }
+            var sql = new SqlConnectionStringBuilder(connectionString);
+            if (sql.ConnectTimeout == 0 || sql.ConnectTimeout > MaxConnectTimeoutSeconds) sql.ConnectTimeout = MaxConnectTimeoutSeconds;
+            return sql.ConnectionString;
+        }
+
+        private static DbConnection CreateConnection(SystemProfile p) { ValidateConnection(p); var connectionString = WithBoundedConnectTimeout(p.Provider, p.ConnectionString); return Same(p.Provider, "MySql") ? (DbConnection)new MySqlConnection(connectionString) : new SqlConnection(connectionString); }
         private static void ValidateConnection(SystemProfile p) { if (string.IsNullOrWhiteSpace(p.ConnectionString)) throw new AccountApiException("数据库连接字符串尚未配置", 500, "profile_invalid"); }
         private static string NormalizeProvider(string provider) { if (Same(provider, "mysql")) return "MySql"; if (Same(provider, "sqlserver") || Same(provider, "sql_server") || Same(provider, "mssql")) return "SqlServer"; throw new AccountApiException("数据库类型仅支持 MySQL 或 SQL Server"); }
         private static string QuotePath(string value, SystemProfile p) { var parts = SplitPath(value); if (parts.Length < 1 || parts.Length > 2) throw new AccountApiException("账号表名配置无效", 500, "profile_invalid"); return string.Join(".", parts.Select(x => QuoteIdentifier(x, p)).ToArray()); }
