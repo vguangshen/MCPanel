@@ -10,17 +10,20 @@ public sealed partial class EnvironmentRuntimeService
     /// </summary>
     internal Task<string> ApplyGlobalWebsiteAsync(GlobalWebsiteAccessSettings requested, string[] excluded,
         FrpManager frpManager, bool adoptExisting, string expectedRevision,
-        CancellationToken token = default) => NginxConfigurationCoordinator.RunAsync(async () =>
+        CancellationToken token = default, bool renewal = false) => NginxConfigurationCoordinator.RunAsync(async () =>
     {
         var current = NginxRuntimeManager.NormalizeOptions(GetNginxOptions());
         NginxConfigurationCoordinator.EnsureUnchanged(expectedRevision, current);
         var previous = current.GlobalWebsiteBinding;
+        if (renewal && (previous is null ||
+            previous.Settings.Domain != GlobalWebsiteRoutePlanner.NormalizeDomain(requested.Domain)))
+            throw new InvalidOperationException("续期期间全局域名已被修改或解除，请保留新证书供手动绑定。");
         if (previous is not null && previous.Settings.Mode != requested.Mode)
             throw new InvalidOperationException("请先解除现有全局绑定，再切换接入方式。当前版本不自动移除另一种入口。");
 
         var routes = NginxProductProxyService.LoadProductRoutes().ToArray();
-        var preview = GlobalWebsiteRoutePlanner.Build(requested, current.Rules, routes, excluded);
-        if (preview.PublishedRoutes.Count == 0)
+        var preview = GlobalWebsiteRoutePlanner.Build(requested, current.Rules, routes, excluded, automatic: renewal);
+        if (!renewal && preview.PublishedRoutes.Count == 0)
             throw new InvalidOperationException("没有可发布的教学产品。");
 
         // Validate and copy to an ACL-protected location; never deploy directly
@@ -33,7 +36,7 @@ public sealed partial class EnvironmentRuntimeService
             CertificatePath = cert.CertificatePath,
             PrivateKeyPath = cert.PrivateKeyPath
         };
-        var plan = GlobalWebsiteRoutePlanner.Build(settings, current.Rules, routes, excluded);
+        var plan = GlobalWebsiteRoutePlanner.Build(settings, current.Rules, routes, excluded, automatic: renewal);
         var candidate = NginxRuntimeManager.NormalizeOptions(new NginxRuntimeOptions
         {
             ListenPort = current.ListenPort,

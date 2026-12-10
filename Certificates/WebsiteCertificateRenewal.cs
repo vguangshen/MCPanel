@@ -85,7 +85,8 @@ internal static class WebsiteCertificateRenewal
         // A manually installed newer certificate is authoritative; avoid
         // rolling a newer working website back to a stale ACME certificate.
         if (active is not null && active.IsValidAt(DateTime.UtcNow) &&
-            (current is null || active.NotAfterUtc > current.NotAfterUtc))
+            (current is null || (active.NotAfterUtc >= current.NotAfterUtc &&
+                !SameCertificate(active, current))))
         {
             current = active;
             WebsiteAcmeProfileStore.Save(profile = profile with
@@ -102,8 +103,7 @@ internal static class WebsiteCertificateRenewal
             return "已有有效证书，尚未进入续期窗口，无需重复申请。";
 
         if (profile.Staging) return profile.LastStatus;
-        if (profile.AutoRenew && (active is null ||
-            !string.Equals(active.Thumbprint, current.Thumbprint, StringComparison.OrdinalIgnoreCase)))
+        if (profile.AutoRenew)
         {
             try
             {
@@ -112,6 +112,21 @@ internal static class WebsiteCertificateRenewal
                 var binding = options.GlobalWebsiteBinding;
                 if (binding is not null && binding.Settings.Domain == profile.Domain)
                 {
+                    // Issuance may take minutes. The interactive user can
+                    // replace a certificate while DNS validation is pending.
+                    // Re-read the active certificate from the very same
+                    // configuration snapshot used for the optimistic revision.
+                    var latest = InspectActive(binding.Settings);
+                    if (latest is not null && ShouldRetainActive(active, latest, current, DateTime.UtcNow))
+                    {
+                        WebsiteAcmeProfileStore.Save(profile with
+                        {
+                            CertificatePath = latest.CertificatePath, PrivateKeyPath = latest.PrivateKeyPath,
+                            LastStatus = SameCertificate(latest, current) ? "证书已绑定且有效" :
+                                "续期期间发现手动更新或更晚到期的证书，保留当前 HTTPS 绑定"
+                        });
+                        return "保留当前有效 HTTPS 证书，到期：" + latest.NotAfterUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+                    }
                     // Use immutable, validated certificate versions and the
                     // existing transactional Nginx/FRP reload. Unrelated FRP
                     // proxies are preserved and checked after reload.
@@ -119,7 +134,7 @@ internal static class WebsiteCertificateRenewal
                     var settings = binding.Settings with
                     { CertificatePath = current.CertificatePath, PrivateKeyPath = current.PrivateKeyPath };
                     await runtime.ApplyGlobalWebsiteAsync(settings, binding.ExcludedProductIds, frp,
-                        false, NginxConfigurationCoordinator.Revision(options), token);
+                        false, NginxConfigurationCoordinator.Revision(options), token, renewal: true);
                     WebsiteAcmeProfileStore.Save(profile with { LastStatus = "续期证书已验证并应用到全局 HTTPS 入口" });
                     return "续期证书已验证并应用到全局 HTTPS 入口。";
                 }
@@ -139,7 +154,25 @@ internal static class WebsiteCertificateRenewal
     {
         var settings = new EnvironmentRuntimeService().GetNginxOptions().GlobalWebsiteBinding?.Settings;
         if (settings is null || settings.Domain != domain) return null;
-        try { return WebsiteCertificateStore.Inspect(settings.CertificatePath, settings.PrivateKeyPath, domain, requireCurrent: false); }
+        return InspectActive(settings);
+    }
+
+    private static WebsiteCertificateInfo? InspectActive(GlobalWebsiteAccessSettings settings)
+    {
+        try { return WebsiteCertificateStore.Inspect(settings.CertificatePath, settings.PrivateKeyPath, settings.Domain, requireCurrent: false); }
         catch { return null; }
+    }
+
+    private static bool SameCertificate(WebsiteCertificateInfo a, WebsiteCertificateInfo b) =>
+        string.Equals(a.Thumbprint, b.Thumbprint, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool ShouldRetainActive(WebsiteCertificateInfo? before, WebsiteCertificateInfo latest,
+        WebsiteCertificateInfo issued, DateTime now)
+    {
+        if (!latest.IsValidAt(now)) return false;
+        // Respect an operator's certificate change even if its lifetime is
+        // shorter. The next cycle can renew that chosen certificate normally.
+        return SameCertificate(latest, issued) || latest.NotAfterUtc >= issued.NotAfterUtc ||
+            before is null || !SameCertificate(before, latest);
     }
 }

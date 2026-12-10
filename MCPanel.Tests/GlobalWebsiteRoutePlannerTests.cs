@@ -56,7 +56,9 @@ public sealed class GlobalWebsiteRoutePlannerTests
         StringAssert.Contains(config, "proxy_set_header X-Forwarded-Proto https;");
         StringAssert.Contains(config, "proxy_set_header X-Forwarded-Proto $scheme;");
         StringAssert.Contains(config, "location /YX030105/");
-        Assert.IsFalse(config.Contains("proxy_cookie_path"));
+        StringAssert.Contains(config, "proxy_cookie_path ~^/$ /YX030105/;");
+        StringAssert.Contains(config, "proxy_cookie_path ~^/$ /YT00127/;");
+        Assert.IsFalse(config.Contains("proxy_cookie_path /YX030105/ /;"));
     }
 
     [TestMethod]

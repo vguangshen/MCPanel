@@ -711,8 +711,14 @@ public static class NginxRuntimeManager
             ? $"            limit_rate {rule.MaxRateKbps}k;{Environment.NewLine}"
             : string.Empty;
         var cookiePathDirective = string.Empty;
-        if (!GlobalWebsiteRoutePlanner.IsManagedRule(rule) &&
-            !string.IsNullOrWhiteSpace(rule.ManagedWebsiteId) &&
+        if (GlobalWebsiteRoutePlanner.IsManagedRule(rule))
+        {
+            // Keep existing application-scoped cookies intact. Only an
+            // explicit root cookie is narrowed to this product's URL subtree.
+            // A shared origin is not a security boundary between applications.
+            cookiePathDirective = $"            proxy_cookie_path ~^/$ {EscapeNginxLocation(rule.LocationPath)};{Environment.NewLine}";
+        }
+        else if (!string.IsNullOrWhiteSpace(rule.ManagedWebsiteId) &&
             Uri.TryCreate(rule.ProxyTarget, UriKind.Absolute, out var targetUri) &&
             targetUri.AbsolutePath.Length > 1)
         {

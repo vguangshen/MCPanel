@@ -96,6 +96,23 @@ public sealed class WebsiteAcmeTests
         Assert.AreEqual(sample, WebsiteAcmeProfileStore.Unprotect(encrypted));
     }
 
+    [TestMethod]
+    public void RenewalDoesNotOverwriteAConcurrentManualCertificateChange()
+    {
+        var now = new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
+        var original = new WebsiteCertificateInfo(new[] { "itmc.example.com" },
+            now.AddDays(-80), now.AddDays(10), "original", "test", "", "");
+        var issued = original with { Thumbprint = "issued", NotAfterUtc = now.AddDays(90) };
+        var manual = original with { Thumbprint = "manual", NotAfterUtc = now.AddDays(60) };
+        Assert.IsFalse(WebsiteCertificateRenewal.ShouldRetainActive(original, original, issued, now));
+        Assert.IsTrue(WebsiteCertificateRenewal.ShouldRetainActive(original, manual, issued, now));
+        Assert.IsTrue(WebsiteCertificateRenewal.ShouldRetainActive(original, original with
+            { NotAfterUtc = now.AddDays(120) }, issued, now));
+        Assert.IsTrue(WebsiteCertificateRenewal.ShouldRetainActive(original, issued, issued, now));
+        Assert.IsFalse(WebsiteCertificateRenewal.ShouldRetainActive(original, manual with
+            { NotAfterUtc = now.AddDays(-1) }, issued, now));
+    }
+
     private sealed class StubHandler : HttpMessageHandler
     {
         private readonly Func<HttpRequestMessage, Task<HttpResponseMessage>> _send;
