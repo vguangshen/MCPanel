@@ -1,0 +1,156 @@
+using System.Collections;
+using System.IO;
+using Tomlyn;
+using Tomlyn.Model;
+
+namespace MCPanel;
+
+internal sealed record FrpGlobalHttpsConfigPlan(string Toml, string ProxyName,
+    bool RequiresAdminListener, bool AdoptedExistingProxy);
+
+/// <summary>
+/// Plans a single HTTPS proxy change in an existing TOML document. Unknown
+/// configuration is retained by the TOML model and checked after serialization.
+/// No process, FRPS server, or file is modified by this class.
+/// </summary>
+internal static class FrpGlobalHttpsConfigPlanner
+{
+    internal static FrpGlobalHttpsConfigPlan Build(string original, GlobalWebsiteAccessSettings settings,
+        bool allowAdoptExisting = false, string? previouslyOwnedProxy = null, string? previouslyOwnedDomain = null)
+    {
+        if (settings.Mode != GlobalWebsiteIngressMode.FrpHttpsToHttp)
+            throw new InvalidOperationException("只有 FRP 接入模式可以规划 HTTPS 代理。");
+        if (settings.HttpPort is <= 0 or > 65535 || settings.HttpsPort is <= 0 or > 65535)
+            throw new InvalidOperationException("FRP HTTPS 端口无效。");
+        var domain = GlobalWebsiteRoutePlanner.NormalizeDomain(settings.Domain);
+        var model = Parse(original);
+        if (model.TryGetValue("includes", out var includes) &&
+            (includes is not TomlArray includeArray || includeArray.Count != 0))
+            throw new InvalidOperationException("FRP 配置引用了其他文件，无法安全确认域名冲突，请先合并配置。");
+        if (model.TryGetValue("proxies", out var existing) && existing is not TomlTableArray)
+            throw new InvalidOperationException("FRP proxies 必须使用 TOML 数组表。");
+        var proxies = existing as TomlTableArray ?? new TomlTableArray();
+        if (existing is null) model["proxies"] = proxies;
+
+        var seenNames = new HashSet<string>(StringComparer.Ordinal);
+        TomlTable? owned = null;
+        TomlTable? sameDomain = null;
+        string? oldDomain = previouslyOwnedDomain is null ? null : GlobalWebsiteRoutePlanner.NormalizeDomain(previouslyOwnedDomain);
+        foreach (var proxy in proxies)
+        {
+            var name = ReadString(proxy, "name");
+            if (name.Length == 0 || !seenNames.Add(name))
+                throw new InvalidOperationException("FRP 配置存在空白或重复代理名称。");
+
+            var domains = ReadDomains(proxy);
+            if (previouslyOwnedProxy is not null && name == previouslyOwnedProxy)
+            {
+                if (oldDomain is null || !IsCompatible(proxy, oldDomain))
+                    throw new InvalidOperationException("原受管 FRP 代理已被修改，不能自动覆盖。");
+                owned = proxy;
+            }
+            if (domains.Any(d => string.Equals(d.TrimEnd('.'), domain, StringComparison.OrdinalIgnoreCase)))
+            {
+                if (sameDomain is not null) throw new InvalidOperationException("目标域名被多个 FRP 代理使用。");
+                sameDomain = proxy;
+            }
+            if (domains.Any(d => d.StartsWith("*.", StringComparison.Ordinal) &&
+                domain.EndsWith(d.Substring(1), StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("现有 FRP 泛域名代理可能与目标域名冲突。");
+        }
+
+        if (previouslyOwnedProxy is not null && owned is null)
+            throw new InvalidOperationException("原受管 FRP 代理不存在，需重新确认接管。");
+        if (owned is not null && sameDomain is not null && !ReferenceEquals(owned, sameDomain))
+            throw new InvalidOperationException("新域名已被另一个 FRP 代理使用。");
+        var target = owned ?? sameDomain;
+        var adopted = owned is null && sameDomain is not null;
+        if (adopted && (!allowAdoptExisting || !IsCompatible(sameDomain!, domain)))
+            throw new InvalidOperationException("目标域名已有 FRP 代理。仅可明确接管单域名 https2http 代理。");
+
+        if (target is null)
+        {
+            if (seenNames.Contains(GlobalWebsiteRoutePlanner.FrpProxyName))
+                throw new InvalidOperationException("全局 HTTPS 保留代理名称已被占用。");
+            target = new TomlTable();
+            target["name"] = GlobalWebsiteRoutePlanner.FrpProxyName;
+            target["type"] = "https";
+            target["plugin"] = new TomlTable { ["type"] = "https2http" };
+            proxies.Add(target);
+        }
+
+        var proxyName = ReadString(target, "name");
+        var beforeUnrelated = SnapshotUnrelated(model, proxyName);
+        target["customDomains"] = new TomlArray { domain };
+        var plugin = (TomlTable)target["plugin"];
+        plugin["localAddr"] = "127.0.0.1:" + settings.HttpPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        plugin["crtPath"] = Path.GetFullPath(settings.CertificatePath).Replace('\\', '/');
+        plugin["keyPath"] = Path.GetFullPath(settings.PrivateKeyPath).Replace('\\', '/');
+        var output = Toml.FromModel(model);
+        var reparsed = Parse(output);
+        if (!SameValue(beforeUnrelated, SnapshotUnrelated(reparsed, proxyName)) || !SameValue(model, reparsed))
+            throw new InvalidOperationException("FRP TOML 往返校验失败，未生成配置。");
+        bool needsAdminListener = !HasLocalAdminListener(reparsed);
+        return new FrpGlobalHttpsConfigPlan(output, proxyName, needsAdminListener, adopted);
+    }
+
+    internal static bool HasLocalAdminListener(TomlTable model)
+    {
+        if (!model.TryGetValue("webServer", out var value) || value is not TomlTable web) return false;
+        return ReadString(web, "addr") == "127.0.0.1" &&
+               web.TryGetValue("port", out var port) && port is long n && n > 0 && n <= 65535 &&
+               ReadString(web, "user").Length > 0 && ReadString(web, "password").Length > 0;
+    }
+
+    private static bool IsCompatible(TomlTable proxy, string domain)
+    {
+        var domains = ReadDomains(proxy);
+        return ReadString(proxy, "type") == "https" && ReadString(proxy, "subdomain").Length == 0 &&
+            domains.Length == 1 && string.Equals(domains[0].TrimEnd('.'), domain, StringComparison.OrdinalIgnoreCase) &&
+            proxy.TryGetValue("plugin", out var p) && p is TomlTable plugin && ReadString(plugin, "type") == "https2http";
+    }
+
+    private static TomlTable Parse(string input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) throw new InvalidOperationException("FRP 配置为空。");
+        try { return Toml.ToModel(input.TrimStart('\uFEFF')); }
+        catch (Exception) { throw new InvalidOperationException("FRP TOML 无法解析；原文件未修改。"); }
+    }
+
+    private static string ReadString(TomlTable table, string key) =>
+        table.TryGetValue(key, out var v) && v is string s ? s : "";
+
+    private static string[] ReadDomains(TomlTable table)
+    {
+        if (!table.TryGetValue("customDomains", out var value)) return Array.Empty<string>();
+        if (value is not TomlArray array || array.Any(x => x is not string))
+            throw new InvalidOperationException("FRP customDomains 格式无法安全识别。");
+        return array.Cast<string>().ToArray();
+    }
+
+    private static Dictionary<string, object> SnapshotUnrelated(TomlTable model, string proxyName)
+    {
+        var result = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var item in model)
+        {
+            if (item.Key == "proxies" && item.Value is TomlTableArray proxies)
+                result[item.Key] = proxies.Where(p => ReadString(p, "name") != proxyName).ToArray();
+            else result[item.Key] = item.Value!;
+        }
+        return result;
+    }
+
+    private static bool SameValue(object? a, object? b)
+    {
+        if (a is IDictionary<string, object> left && b is IDictionary<string, object> right)
+            return left.Count == right.Count && left.All(item =>
+                right.TryGetValue(item.Key, out var value) && SameValue(item.Value, value));
+        if (a is IEnumerable l && a is not string && b is IEnumerable r && b is not string)
+        {
+            var x = l.Cast<object?>().ToArray();
+            var y = r.Cast<object?>().ToArray();
+            return x.Length == y.Length && x.Zip(y, SameValue).All(same => same);
+        }
+        return Equals(a, b);
+    }
+}
