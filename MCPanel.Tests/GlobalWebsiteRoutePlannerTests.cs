@@ -1,0 +1,158 @@
+using System;
+using System.IO;
+using System.Linq;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace MCPanel.Tests;
+
+[TestClass]
+public sealed class GlobalWebsiteRoutePlannerTests
+{
+    private static GlobalWebsiteAccessSettings Settings(GlobalWebsiteIngressMode mode,
+        int http = 72, int https = 443, string domain = "itmc.example.com") =>
+        new(domain, mode, http, https, Path.Combine(Path.GetTempPath(), "cert.pem"),
+            Path.Combine(Path.GetTempPath(), "key.pem"));
+
+    private static NginxProductProxyService.ProductRoute Route(string id, int port, string? path = null) =>
+        new(id, path ?? "/" + id, port);
+
+    private static NginxProxyRule Existing(string id) => new()
+    {
+        Name = id, ManagedProductId = id, ListenPort = 72, ServerName = "localhost",
+        LocationPath = "/" + id, ProxyTarget = "http://127.0.0.1:9287/" + id
+    };
+
+    [TestMethod]
+    public void PublicModePreservesIpRoutesAndSharesCertificate()
+    {
+        var original = Existing("YX030105");
+        var plan = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.PublicNginx),
+            new[] { original }, new[] { Route("YX030105", 9287), Route("YT00127", 8080) });
+        Assert.AreEqual(3, plan.Rules.Count);
+        Assert.AreSame(original, plan.Rules[0]);
+        Assert.IsFalse(original.SslEnabled);
+        Assert.IsTrue(plan.Rules.Where(GlobalWebsiteRoutePlanner.IsManagedRule).All(r =>
+            r.SslEnabled && r.HttpsPort == 443 && r.SslCertificatePath == plan.Settings.CertificatePath));
+        Assert.AreEqual("https://itmc.example.com/YT00127/", plan.PublishedRoutes.Single(r => r.ProductId == "YT00127").Url);
+        Assert.IsNull(plan.FrpProxyToml);
+    }
+
+    [TestMethod]
+    public void FrpUsesOneProxyWithLoopbackIngressAndCorrectForwardedScheme()
+    {
+        var plan = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443),
+            new[] { Existing("YX030105") }, new[] { Route("YX030105", 9287), Route("YT00127", 8080) });
+        Assert.IsNotNull(plan.FrpProxyToml);
+        Assert.AreEqual(1, plan.FrpProxyToml!.Split(new[] { "[[proxies]]" }, StringSplitOptions.None).Length - 1);
+        StringAssert.Contains(plan.FrpProxyToml, "customDomains = [\"itmc.example.com\"]");
+        StringAssert.Contains(plan.FrpProxyToml, "type = \"https2http\"");
+        StringAssert.Contains(plan.FrpProxyToml, "localAddr = \"127.0.0.1:17443\"");
+        Assert.IsFalse(plan.FrpProxyToml.Contains("remotePort"));
+        var options = new NginxRuntimeOptions { Rules = plan.Rules.ToList() };
+        NginxRuntimeManager.ValidateOptions(options);
+        var config = NginxRuntimeManager.BuildManagedConfig(options);
+        StringAssert.Contains(config, "listen       127.0.0.1:17443;");
+        StringAssert.Contains(config, "absolute_redirect off;");
+        StringAssert.Contains(config, "proxy_set_header X-Forwarded-Proto https;");
+        StringAssert.Contains(config, "proxy_set_header X-Forwarded-Proto $scheme;");
+        StringAssert.Contains(config, "location /YX030105/");
+        Assert.IsFalse(config.Contains("proxy_cookie_path"));
+    }
+
+    [TestMethod]
+    public void ReplanRemovesUninstalledAndUpdatesNewProductsAndBackendPorts()
+    {
+        var existing = Existing("A");
+        var initial = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443),
+            new[] { existing }, new[] { Route("A", 9287), Route("Removed", 8080) });
+        var next = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443, domain: "new.example.com"),
+            initial.Rules, new[] { Route("A", 9300), Route("New", 8181) });
+        Assert.AreSame(existing, next.Rules[0]);
+        Assert.AreEqual(3, next.Rules.Count);
+        Assert.IsFalse(next.Rules.Any(r => r.ServerName == "itmc.example.com" ||
+            r.ManagedWebsiteId == GlobalWebsiteRoutePlanner.ManagedPrefix + "Removed"));
+        StringAssert.Contains(next.Rules.Single(r => r.ManagedWebsiteId == GlobalWebsiteRoutePlanner.ManagedPrefix + "A").ProxyTarget, ":9300/");
+        Assert.AreEqual("https://new.example.com/New/", next.PublishedRoutes.Single(r => r.ProductId == "New").Url);
+    }
+
+    [TestMethod]
+    public void PreservesAdminOverridesAndSkipsIndependentAndExcludedProducts()
+    {
+        var suppressed = Existing("Hidden");
+        suppressed.Enabled = false;
+        suppressed.ManagedProductId = NginxProductProxyService.CreateSuppressedId("Hidden");
+        var overridden = Existing("Override");
+        overridden.ManagedProductId = NginxProductProxyService.CreateUserOverrideId("Override");
+        var independent = new NginxProxyRule
+        {
+            ManagedWebsiteId = "product-domain:Independent", ServerName = "individual.example.com",
+            ListenPort = 8888, ProxyTarget = "http://127.0.0.1:9287/Independent/"
+        };
+        var plan = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443),
+            new[] { suppressed, overridden, independent },
+            new[] { Route("Hidden", 9287), Route("Override", 9287), Route("Independent", 9287),
+                Route("OptOut", 9287), Route("Visible", 9287) }, new[] { "optout" });
+        Assert.AreEqual("Visible", plan.PublishedRoutes.Single().ProductId);
+        Assert.AreEqual(4, plan.SkippedRoutes.Count);
+        Assert.AreSame(independent, plan.Rules[2]);
+    }
+
+    [TestMethod]
+    public void RejectsOccupiedFrpListenerAndConflictingPublicHost()
+    {
+        Assert.ThrowsException<InvalidOperationException>(() => GlobalWebsiteRoutePlanner.Build(
+            Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp), new[] { Existing("Old") }, new[] { Route("New", 9287) }));
+        var other = Existing("Other");
+        other.ServerName = "www.example.com itmc.example.com";
+        Assert.ThrowsException<InvalidOperationException>(() => GlobalWebsiteRoutePlanner.Build(
+            Settings(GlobalWebsiteIngressMode.PublicNginx), new[] { other }, new[] { Route("New", 9287) }));
+    }
+
+    [TestMethod]
+    public void RejectsLaterPublicRuleSharingLoopbackListener()
+    {
+        var plan = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443),
+            Array.Empty<NginxProxyRule>(), new[] { Route("New", 9287) });
+        var other = Existing("Other");
+        other.ListenPort = 17443;
+        Assert.ThrowsException<InvalidOperationException>(() => NginxRuntimeManager.ValidateOptions(
+            new NginxRuntimeOptions { Rules = plan.Rules.Concat(new[] { other }).ToList() }));
+    }
+
+    [TestMethod]
+    public void RejectsUnsafeDuplicateAndOverlappingPathsAndProxyLoops()
+    {
+        var s = Settings(GlobalWebsiteIngressMode.PublicNginx);
+        foreach (var path in new[] { "/../private", "/bad;path", "/" })
+            Assert.ThrowsException<InvalidOperationException>(() => GlobalWebsiteRoutePlanner.Build(
+                s, Array.Empty<NginxProxyRule>(), new[] { Route("A", 9287, path) }));
+        Assert.ThrowsException<InvalidOperationException>(() => GlobalWebsiteRoutePlanner.Build(
+            s, Array.Empty<NginxProxyRule>(), new[] { Route("A", 9287, "/same"), Route("B", 8080, "/SAME/") }));
+        Assert.ThrowsException<InvalidOperationException>(() => GlobalWebsiteRoutePlanner.Build(
+            s, Array.Empty<NginxProxyRule>(), new[] { Route("A", 9287, "/same"), Route("B", 8080, "/same/child") }));
+        Assert.ThrowsException<InvalidOperationException>(() => GlobalWebsiteRoutePlanner.Build(
+            s, Array.Empty<NginxProxyRule>(), new[] { Route("A", 72) }));
+    }
+
+    [TestMethod]
+    public void ValidatesDomainAndDisallowsRedirectLoop()
+    {
+        Assert.AreEqual("itmc.example.com", GlobalWebsiteRoutePlanner.NormalizeDomain(" ITMC.Example.COM. "));
+        foreach (var bad in new[] { "https://itmc.example.com", "*.example.com", "127.0.0.1", "a.example.com;return", "localhost" })
+            Assert.ThrowsException<InvalidOperationException>(() => GlobalWebsiteRoutePlanner.NormalizeDomain(bad));
+        Assert.ThrowsException<InvalidOperationException>(() => GlobalWebsiteRoutePlanner.Build(
+            Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443) with { RedirectHttpToHttps = true },
+            Array.Empty<NginxProxyRule>(), new[] { Route("A", 9287) }));
+    }
+
+    [TestMethod]
+    public void EmptyDeploymentDoesNotPublishOrReserveAnFrpProxy()
+    {
+        var existing = Existing("Old");
+        var plan = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp),
+            new[] { existing }, Array.Empty<NginxProductProxyService.ProductRoute>());
+        Assert.AreSame(existing, plan.Rules.Single());
+        Assert.AreEqual(0, plan.PublishedRoutes.Count);
+        Assert.IsNull(plan.FrpProxyToml);
+    }
+}
