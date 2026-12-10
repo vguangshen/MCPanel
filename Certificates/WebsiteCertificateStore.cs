@@ -88,8 +88,13 @@ internal static class WebsiteCertificateStore
     {
         // Snapshot once, validate the copied files, and publish only complete
         // pairs. The source paths may belong to an interactive ACME client.
-        var certificate = ReadBounded(certPath);
-        var key = ReadBounded(keyPath);
+        return ImportPem(ReadBounded(certPath), ReadBounded(keyPath), requiredDomain);
+    }
+
+    internal static WebsiteCertificateInfo ImportPem(string certificate, string key, string? requiredDomain = null)
+    {
+        if (Encoding.UTF8.GetByteCount(certificate) > MaximumPemBytes || Encoding.UTF8.GetByteCount(key) > MaximumPemBytes)
+            throw new InvalidOperationException("证书或私钥超过允许大小。");
         EnsureProtectedRoot();
         var version = Path.Combine(Root, Guid.NewGuid().ToString("N"));
         var versionSecurity = NewPrivateDirectorySecurity();
@@ -227,6 +232,29 @@ internal static class WebsiteCertificateStore
         }
         catch (Exception) { /* Report a generic mismatch without key material. */ }
         throw new InvalidOperationException("证书与私钥不匹配。");
+    }
+
+    internal static string GetProtectedRoot()
+    {
+        EnsureProtectedRoot();
+        return Root;
+    }
+
+    internal static string GetProtectedStatePath(string name)
+    {
+        if (name != Path.GetFileName(name) || !name.StartsWith("acme-", StringComparison.Ordinal) ||
+            !name.EndsWith(".json", StringComparison.Ordinal))
+            throw new InvalidOperationException("证书账户文件名无效。");
+        EnsureProtectedRoot();
+        var path = Path.Combine(Root, name);
+        if (File.Exists(path)) AssertProtectedFile(path);
+        return path;
+    }
+
+    internal static void VerifyProtectedStateFile(string path)
+    {
+        EnsureAdminOwner(path);
+        AssertProtectedFile(path);
     }
 
     private static void EnsureProtectedRoot()

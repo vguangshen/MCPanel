@@ -26,6 +26,8 @@
     <PackageReference Include="MySqlConnector" Version="2.6.2" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <PackageReference Include="Tomlyn" Version="0.19.0" />
+    <PackageReference Include="Certes" Version="4.1.0" />
+    <PackageReference Include="DnsClient" Version="1.8.0" />
     <Reference Include="System.Net.Http" />
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.Configuration" />

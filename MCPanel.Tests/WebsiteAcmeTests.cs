@@ -1,0 +1,73 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace MCPanel.Tests;
+
+[TestClass]
+public sealed class WebsiteAcmeTests
+{
+    [TestMethod]
+    public async Task CloudflareOnlyCreatesAndDeletesItsExactTxtRecord()
+    {
+        var requests = new List<(string Method, string Path, string Body)>();
+        const string zone = "0123456789abcdef0123456789abcdef";
+        const string record = "abcdef0123456789abcdef0123456789";
+        using var handler = new StubHandler(async request =>
+        {
+            Assert.AreEqual("api.cloudflare.com", request.RequestUri!.Host);
+            Assert.AreEqual("Bearer", request.Headers.Authorization!.Scheme);
+            Assert.AreEqual("test-token", request.Headers.Authorization.Parameter);
+            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync();
+            requests.Add((request.Method.Method, request.RequestUri.PathAndQuery, body));
+            var result = request.Method == HttpMethod.Get ? "[{\"id\":\"" + zone + "\",\"name\":\"example.com\"}]"
+                : "{\"id\":\"" + record + "\"}";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"success\":true,\"result\":" + result + "}", Encoding.UTF8, "application/json")
+            };
+        });
+        using var http = new HttpClient(handler);
+        using var client = new CloudflareDnsChallengeClient("test-token", http);
+        var id = await client.FindZoneIdAsync("example.com", "itmc.example.com", CancellationToken.None);
+        var lease = await client.CreateAsync(id, "itmc.example.com", "test_txt", CancellationToken.None);
+        await client.DeleteAsync(lease, CancellationToken.None);
+        Assert.AreEqual(3, requests.Count);
+        Assert.AreEqual("POST", requests[1].Method);
+        StringAssert.Contains(requests[1].Body, "\"type\":\"TXT\"");
+        StringAssert.Contains(requests[1].Body, "_acme-challenge.itmc.example.com");
+        Assert.AreEqual("DELETE", requests[2].Method);
+        Assert.IsTrue(requests[2].Path.EndsWith("/" + record, StringComparison.Ordinal));
+        Assert.IsFalse(requests[0].Path.Contains("test-token"));
+        await Assert.ThrowsExceptionAsync<InvalidOperationException>(() =>
+            client.FindZoneIdAsync("example.com", "unrelated.test", CancellationToken.None));
+    }
+
+    [TestMethod]
+    public void RenewalWindowScalesWithCertificateLifetime()
+    {
+        var now = new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
+        var cert = new WebsiteCertificateInfo(new[] { "itmc.example.com" }, now, now.AddDays(90), "test", "test", "", "");
+        Assert.IsFalse(WebsiteAcmeIssuance.IsDue(cert, now.AddDays(59)));
+        Assert.IsTrue(WebsiteAcmeIssuance.IsDue(cert, now.AddDays(60)));
+        var shortLife = cert with { NotAfterUtc = now.AddDays(6) };
+        Assert.IsFalse(WebsiteAcmeIssuance.IsDue(shortLife, now.AddDays(3)));
+        Assert.IsTrue(WebsiteAcmeIssuance.IsDue(shortLife, now.AddDays(4)));
+        var profile = new WebsiteAcmeProfile("itmc.example.com", "example.com", "admin@example.com", "", true, false,
+            LastAttemptUtc: now);
+        Assert.IsFalse(WebsiteAcmeIssuance.RetryAllowed(profile, now.AddHours(5)));
+        Assert.IsTrue(WebsiteAcmeIssuance.RetryAllowed(profile, now.AddHours(6)));
+    }
+
+    private sealed class StubHandler : HttpMessageHandler
+    {
+        private readonly Func<HttpRequestMessage, Task<HttpResponseMessage>> _send;
+        public StubHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> send) { _send = send; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) => _send(request);
+    }
+}
