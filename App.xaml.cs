@@ -114,6 +114,14 @@ public partial class App : Application
                 return;
             }
 
+            if (WebsiteCertificateWindowsServiceHost.IsServiceRequest(e.Args))
+            {
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                var exitCode = WebsiteCertificateWindowsServiceHost.Run(e.Args);
+                Shutdown(exitCode);
+                return;
+            }
+
             if (EnvironmentInstallWorker.IsWorkerRequest(e.Args))
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;

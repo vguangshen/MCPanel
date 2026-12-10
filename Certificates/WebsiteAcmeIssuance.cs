@@ -79,6 +79,16 @@ internal static class WebsiteAcmeIssuance
                 stage = "提交 ACME DNS 验证";
                 token.ThrowIfCancellationRequested();
                 await challenge.Validate();
+                stage = "等待 ACME 验证结果";
+                for (var attempt = 0; ; attempt++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var status = (await authorization.Resource()).Status.ToString();
+                    if (string.Equals(status, "Valid", StringComparison.OrdinalIgnoreCase)) break;
+                    if (attempt >= 59 || string.Equals(status, "Invalid", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("ACME DNS 验证失败或超时。");
+                    await Task.Delay(TimeSpan.FromSeconds(3), token);
+                }
             }
 
             stage = "获取证书";

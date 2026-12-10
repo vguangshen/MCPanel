@@ -19,7 +19,10 @@
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                     <DockPanel Margin="0,0,0,8">
-                        <Button DockPanel.Dock="Right" Content="导入证书" Style="{StaticResource PrimaryDialogButton}" Click="Import_Click" />
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="申请 / 自动续期" Click="Acme_Click" Margin="0,0,8,0"/>
+                            <Button Content="导入证书" Style="{StaticResource PrimaryDialogButton}" Click="Import_Click" />
+                        </StackPanel>
                         <TextBlock x:Name="SummaryText" Text="正在读取证书…" VerticalAlignment="Center" Foreground="{DynamicResource DialogMutedBrush}" TextWrapping="Wrap" />
                     </DockPanel>
                     <ListBox x:Name="CertificateList" Grid.Row="1" SelectionChanged="SelectionChanged"

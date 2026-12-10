@@ -7,6 +7,7 @@ namespace MCPanel;
 public partial class CertificateManagerDialog : PanelModalWindow
 {
     private readonly string? _requiredDomain;
+    private bool _dark;
 
     internal CertificateManagerDialog(string? requiredDomain = null)
     {
@@ -18,7 +19,7 @@ public partial class CertificateManagerDialog : PanelModalWindow
 
     internal WebsiteCertificateInfo? SelectedCertificate { get; private set; }
 
-    public void ApplyTheme(bool dark) => PanelThemeService.Apply(dark, Resources);
+    public void ApplyTheme(bool dark) { _dark = dark; PanelThemeService.Apply(dark, Resources); }
 
     private async Task RefreshAsync()
     {
@@ -33,6 +34,15 @@ public partial class CertificateManagerDialog : PanelModalWindow
             CertificateList.SelectedIndex = rows.Length == 0 ? -1 : 0;
         }
         catch (Exception e) { StatusText.Text = e.Message; }
+    }
+
+    private async void Acme_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = (CertificateList.SelectedItem as CertificateRow)?.Info.Domains.FirstOrDefault(d => !d.StartsWith("*."));
+        var dialog = new AcmeProfileDialog(_requiredDomain ?? selected) { Owner = this };
+        dialog.ApplyTheme(_dark);
+        dialog.ShowDialog();
+        await RefreshAsync();
     }
 
     private async void Import_Click(object sender, RoutedEventArgs e)
