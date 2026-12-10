@@ -85,8 +85,8 @@ internal static class WebsiteCertificateRenewal
             return "已有有效证书，尚未进入续期窗口，无需重复申请。";
 
         if (profile.Staging) return profile.LastStatus;
-        if (profile.AutoRenew && active is not null &&
-            !string.Equals(active.Thumbprint, current.Thumbprint, StringComparison.OrdinalIgnoreCase))
+        if (profile.AutoRenew && (active is null ||
+            !string.Equals(active.Thumbprint, current.Thumbprint, StringComparison.OrdinalIgnoreCase)))
         {
             try
             {

@@ -251,7 +251,12 @@ public sealed partial class EnvironmentRuntimeService
         }
     }
 
-    public async Task<string> RestartAsync(EnvironmentKind kind, CancellationToken cancellationToken = default)
+    public Task<string> RestartAsync(EnvironmentKind kind, CancellationToken cancellationToken = default) =>
+        kind == EnvironmentKind.Nginx
+            ? NginxConfigurationCoordinator.RunAsync(() => RestartCoreAsync(kind, cancellationToken), cancellationToken)
+            : RestartCoreAsync(kind, cancellationToken);
+
+    private async Task<string> RestartCoreAsync(EnvironmentKind kind, CancellationToken cancellationToken)
     {
         if (kind == EnvironmentKind.Iis)
         {

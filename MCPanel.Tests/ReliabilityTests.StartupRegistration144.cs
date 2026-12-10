@@ -33,6 +33,7 @@ public sealed partial class ReliabilityTests
     public void StartupRegistration_SkipsUpdaterButAllowsTrayUiLaunch()
     {
         Assert.IsTrue(App.IsNonInteractiveLaunch(new[] { "--apply-update", "plan.json" }));
+        Assert.IsTrue(App.IsNonInteractiveLaunch(new[] { WebsiteCertificateWindowsServiceHost.ServiceArgument, @"C:\MCPanel" }));
         Assert.IsTrue(App.IsNonInteractiveLaunch(new[] { "--wait-update-plan", "plan.json" }));
         Assert.IsFalse(App.IsNonInteractiveLaunch(new[] { ApplicationLaunchMode.TrayArgument }));
         Assert.IsFalse(App.IsNonInteractiveLaunch(Array.Empty<string>()));

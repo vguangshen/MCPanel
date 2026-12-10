@@ -27,6 +27,7 @@ public partial class App
         if (NginxWindowsServiceHost.IsServiceRequest(arguments) ||
             TomcatWindowsServiceHost.IsServiceRequest(arguments) ||
             FrpWindowsServiceHost.IsServiceRequest(arguments) ||
+            WebsiteCertificateWindowsServiceHost.IsServiceRequest(arguments) ||
             EnvironmentInstallWorker.IsWorkerRequest(arguments) ||
             ProductInstallWorker.IsWorkerRequest(arguments) ||
             TomcatProductStartupManager.IsRestoreRequest(arguments))

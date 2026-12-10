@@ -64,6 +64,38 @@ public sealed class WebsiteAcmeTests
         Assert.IsTrue(WebsiteAcmeIssuance.RetryAllowed(profile, now.AddHours(6)));
     }
 
+    [TestMethod]
+    public async Task CrossProcessFileLockSerializesAndReleasesHandles()
+    {
+        var directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mcpanel-lock-" + Guid.NewGuid().ToString("N"));
+        var path = System.IO.Path.Combine(directory, "test.lock");
+        try
+        {
+            using (var first = await CrossProcessFileLock.AcquireAsync(path))
+            {
+                using var cancel = new CancellationTokenSource(100);
+                try
+                {
+                    using var unexpected = await CrossProcessFileLock.AcquireAsync(path, cancel.Token);
+                    Assert.Fail("A second writer acquired the same configuration lock.");
+                }
+                catch (OperationCanceledException) { }
+            }
+            using var next = await CrossProcessFileLock.AcquireAsync(path);
+            Assert.IsTrue(next.CanWrite);
+        }
+        finally { System.IO.Directory.Delete(directory, true); }
+    }
+
+    [TestMethod]
+    public void MachineProtectedTokenRoundTripsWithoutPlaintext()
+    {
+        const string sample = "test-only-cloudflare-token";
+        var encrypted = WebsiteAcmeProfileStore.Protect(sample);
+        Assert.AreNotEqual(sample, encrypted);
+        Assert.AreEqual(sample, WebsiteAcmeProfileStore.Unprotect(encrypted));
+    }
+
     private sealed class StubHandler : HttpMessageHandler
     {
         private readonly Func<HttpRequestMessage, Task<HttpResponseMessage>> _send;
