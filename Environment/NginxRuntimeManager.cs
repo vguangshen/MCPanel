@@ -712,7 +712,7 @@ public static class NginxRuntimeManager
 
         var forwardedProto = GlobalWebsiteRoutePlanner.IsLoopbackRule(rule) ? "https" : "$scheme";
         var forwardedHost = GlobalWebsiteRoutePlanner.IsManagedRule(rule) ? "$server_name" : "$host";
-        return $"""
+        return $$"""
                     location {{EscapeNginxLocation(rule.LocationPath)}} {
                         proxy_pass {{rule.ProxyTarget}};
                         proxy_http_version 1.1;
