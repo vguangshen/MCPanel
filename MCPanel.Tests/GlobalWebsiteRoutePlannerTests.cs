@@ -177,7 +177,13 @@ public sealed class GlobalWebsiteRoutePlannerTests
         Assert.IsFalse(planned.Rules.Any(rule => rule.ManagedWebsiteId == GlobalWebsiteRoutePlanner.ManagedPrefix + "Hidden"));
         var empty = GlobalWebsiteRoutePlanner.Reconcile(planned, Array.Empty<NginxProductProxyService.ProductRoute>());
         Assert.IsNotNull(empty.GlobalWebsiteBinding);
-        Assert.IsFalse(empty.Rules.Any(GlobalWebsiteRoutePlanner.IsManagedRule));
+        var placeholder = empty.Rules.Single(GlobalWebsiteRoutePlanner.IsManagedRule);
+        Assert.IsTrue(GlobalWebsiteRoutePlanner.IsEmptyIngress(placeholder));
+        Assert.AreEqual(17443, placeholder.ListenPort);
+        var config = NginxRuntimeManager.BuildManagedConfig(empty);
+        StringAssert.Contains(config, "listen       127.0.0.1:17443;");
+        StringAssert.Contains(config, "location / { return 404; }");
+        Assert.IsFalse(config.Contains("proxy_pass http://127.0.0.1:1;"));
         var reinstalled = GlobalWebsiteRoutePlanner.Reconcile(empty, new[] { Route("New", 8000) });
         Assert.AreEqual(1, reinstalled.Rules.Count(GlobalWebsiteRoutePlanner.IsManagedRule));
     }
@@ -197,5 +203,56 @@ public sealed class GlobalWebsiteRoutePlannerTests
         options.GlobalWebsiteBinding = new GlobalWebsiteBindingProfile(
             Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443), Array.Empty<string>());
         Assert.AreNotEqual(before, NginxConfigurationCoordinator.Revision(options));
+    }
+
+    [TestMethod]
+    public void AutomaticReconcileExcludesOnlyConflictingProductsAndPreservesLegacy()
+    {
+        var original = Existing("A");
+        var settings = Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443);
+        var existing = new NginxRuntimeOptions
+        {
+            Rules = new[] { original }.ToList(),
+            GlobalWebsiteBinding = new GlobalWebsiteBindingProfile(settings, Array.Empty<string>(), "itmc_https")
+        };
+        var routes = new[]
+        {
+            Route("A", 9287), Route("Conflict1", 8001, "/same"),
+            Route("Conflict2", 8002, "/SAME/child"), Route("Unsafe", 8003, "/bad;path"),
+            Route("Loop", 17443), Route("Valid", 8004)
+        };
+        var reconciled = GlobalWebsiteRoutePlanner.Reconcile(existing, routes);
+        CollectionAssert.AreEquivalent(new[] { "global-domain:A", "global-domain:Valid" },
+            reconciled.Rules.Where(GlobalWebsiteRoutePlanner.IsManagedRule).Select(r => r.ManagedWebsiteId).ToArray());
+        Assert.AreEqual("A", reconciled.Rules.First().ManagedProductId);
+        Assert.AreEqual("itmc_https", reconciled.GlobalWebsiteBinding!.FrpProxyName);
+        Assert.ThrowsException<InvalidOperationException>(() => GlobalWebsiteRoutePlanner.Build(
+            settings, existing.Rules, routes));
+    }
+
+    [TestMethod]
+    public void EmptyPrivateIngressCannotBecomeDefaultLegacyListener()
+    {
+        var settings = Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443);
+        var options = new NginxRuntimeOptions
+        {
+            Rules = GlobalWebsiteRoutePlanner.Build(settings, Array.Empty<NginxProxyRule>(),
+                Array.Empty<NginxProductProxyService.ProductRoute>(), automatic: true).Rules.ToList(),
+            GlobalWebsiteBinding = new GlobalWebsiteBindingProfile(settings, Array.Empty<string>(), "itmc_https")
+        };
+        var normalized = NginxRuntimeManager.NormalizeOptions(options);
+        Assert.AreEqual(17443, normalized.ListenPort);
+        Assert.AreEqual(72, NginxProductProxyService.ResolveDefaultPublicPort(normalized));
+        var generated = NginxProductProxyService.BuildProductRules(
+            NginxProductProxyService.ResolveDefaultPublicPort(normalized), normalized.Rules, new[] { Route("New", 8080) });
+        Assert.AreEqual(72, generated.Single().ListenPort);
+        var next = GlobalWebsiteRoutePlanner.Reconcile(new NginxRuntimeOptions
+        {
+            Rules = NginxProductProxyService.MergeProductRules(normalized.Rules, generated),
+            GlobalWebsiteBinding = normalized.GlobalWebsiteBinding
+        }, new[] { Route("New", 8080) });
+        NginxRuntimeManager.ValidateOptions(next);
+        Assert.IsFalse(next.Rules.Any(GlobalWebsiteRoutePlanner.IsEmptyIngress));
+        Assert.AreEqual(72, next.ListenPort);
     }
 }

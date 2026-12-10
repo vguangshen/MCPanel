@@ -122,9 +122,18 @@ public static class NginxProductProxyService
             }
         }
 
-        return IsValidPort(current.ListenPort)
+        var fallback = IsValidPort(current.ListenPort)
             ? current.ListenPort
             : NginxRuntimeManager.DefaultListenPort;
+        if (current.GlobalWebsiteBinding?.Settings is { Mode: GlobalWebsiteIngressMode.FrpHttpsToHttp } global &&
+            fallback == global.HttpPort)
+        {
+            // The last product may have been removed. Do not inherit its
+            // private HTTPS relay port when the next legacy route is created.
+            return global.HttpPort == NginxRuntimeManager.DefaultListenPort
+                ? 8088 : NginxRuntimeManager.DefaultListenPort;
+        }
+        return fallback;
     }
 
     internal static IReadOnlyList<NginxProxyRule> RebindManagedWebsiteTargets(

@@ -34,6 +34,10 @@ internal static class GlobalWebsiteRoutePlanner
 {
     internal const string ManagedPrefix = "global-domain:";
     internal const string FrpProxyName = "mcpanel_global_https";
+    // Empty product ID is reserved for the fail-closed, health-only ingress.
+    internal const string EmptyIngressId = ManagedPrefix;
+    internal static bool IsEmptyIngress(NginxProxyRule rule) =>
+        string.Equals(rule.ManagedWebsiteId, EmptyIngressId, StringComparison.OrdinalIgnoreCase);
     private const string IndependentPrefix = "product-domain:";
     private static readonly Regex SafeLabel = new Regex(@"\A[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\z", RegexOptions.CultureInvariant);
     private static readonly Regex SafeSegment = new Regex(@"\A[A-Za-z0-9._~-]+\z", RegexOptions.CultureInvariant);
@@ -50,7 +54,7 @@ internal static class GlobalWebsiteRoutePlanner
         // Legacy configurations are untouched unless a global binding exists.
         if (options.GlobalWebsiteBinding is null) return options;
         var profile = options.GlobalWebsiteBinding;
-        var plan = Build(profile.Settings, options.Rules, deployedRoutes, profile.ExcludedProductIds);
+        var plan = Build(profile.Settings, options.Rules, deployedRoutes, profile.ExcludedProductIds, automatic: true);
         return NginxRuntimeManager.NormalizeOptions(new NginxRuntimeOptions
         {
             ListenPort = options.ListenPort,
@@ -64,7 +68,7 @@ internal static class GlobalWebsiteRoutePlanner
     internal static GlobalWebsiteAccessPlan Build(
         GlobalWebsiteAccessSettings requested, IEnumerable<NginxProxyRule> currentRules,
         IEnumerable<NginxProductProxyService.ProductRoute> deployedRoutes,
-        IEnumerable<string>? excludedProductIds = null)
+        IEnumerable<string>? excludedProductIds = null, bool automatic = false)
     {
         if (requested is null) throw new ArgumentNullException(nameof(requested));
         if (!Enum.IsDefined(typeof(GlobalWebsiteIngressMode), requested.Mode))
@@ -105,49 +109,94 @@ internal static class GlobalWebsiteRoutePlanner
         var added = new List<NginxProxyRule>();
         var published = new List<GlobalWebsitePublishedRoute>();
         var skipped = new List<GlobalWebsiteSkippedRoute>();
-        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Automatic lifecycle sync is fail-closed per product: an invalid
+        // route must not prevent independent products or the legacy IP route
+        // from updating. Explicit deployment remains strict.
+        var candidates = new List<(string Id, string Path, int Port)>();
         foreach (var group in deployedRoutes.GroupBy(r => (r.ProductId ?? "").Trim(), StringComparer.OrdinalIgnoreCase)
                      .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
         {
             var id = group.Key;
-            if (id.Length == 0) throw new InvalidOperationException("部署记录缺少产品编号。");
+            if (id.Length == 0)
+            {
+                if (!automatic) throw new InvalidOperationException("部署记录缺少产品编号。");
+                skipped.Add(new GlobalWebsiteSkippedRoute("(未知)", "部署记录缺少产品编号"));
+                continue;
+            }
             if (excluded.Contains(id) || independent.Contains(ProductKey(id)))
             {
                 skipped.Add(new GlobalWebsiteSkippedRoute(id, "独立域名、管理员覆盖或不对外发布"));
                 continue;
             }
             var route = group.First();
-            if (group.Any(r => r.Port != route.Port || r.LocationPath != route.LocationPath))
-                throw new InvalidOperationException($"产品 {id} 的部署记录冲突。");
-            if (!ValidPort(route.Port) || route.Port == settings.HttpPort ||
-                (direct && route.Port == settings.HttpsPort))
-                throw new InvalidOperationException($"产品 {id} 后端端口无效或会造成代理循环。");
+            try
+            {
+                if (group.Any(r => r.Port != route.Port || r.LocationPath != route.LocationPath))
+                    throw new InvalidOperationException($"产品 {id} 的部署记录冲突。");
+                if (!ValidPort(route.Port) || route.Port == settings.HttpPort ||
+                    (direct && route.Port == settings.HttpsPort))
+                    throw new InvalidOperationException($"产品 {id} 后端端口无效或会造成代理循环。");
+                candidates.Add((id, NormalizePath(route.LocationPath), route.Port));
+            }
+            catch (InvalidOperationException error) when (automatic)
+            {
+                skipped.Add(new GlobalWebsiteSkippedRoute(id, error.Message));
+            }
+        }
 
-            var path = NormalizePath(route.LocationPath);
-            // Overlapping path trees can change which product receives a request.
-            if (paths.Any(p => p.StartsWith(path, StringComparison.OrdinalIgnoreCase) ||
-                               path.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidOperationException($"全局产品路径冲突：{path}");
-            paths.Add(path);
+        foreach (var candidate in candidates)
+        {
+            var id = candidate.Id;
+            var path = candidate.Path;
+            // Never choose an arbitrary winner when two product URL trees
+            // overlap. Both are excluded in automatic mode; unrelated products
+            // continue to work. Explicit preview/apply surfaces the conflict.
+            if (candidates.Any(other => other.Id != id && PathsOverlap(path, other.Path)))
+            {
+                if (!automatic) throw new InvalidOperationException($"全局产品路径冲突：{path}");
+                skipped.Add(new GlobalWebsiteSkippedRoute(id, $"全局产品路径冲突：{path}"));
+                continue;
+            }
             added.Add(new NginxProxyRule
             {
                 Enabled = true, Name = "全局域名 " + id, ServerName = settings.Domain,
                 ListenPort = settings.HttpPort, LocationPath = path,
-                ProxyTarget = $"http://127.0.0.1:{route.Port}{path}", WebSocket = true,
+                ProxyTarget = $"http://127.0.0.1:{candidate.Port}{path}", WebSocket = true,
                 ManagedWebsiteId = ManagedPrefix + id, SslEnabled = direct, HttpsPort = settings.HttpsPort,
                 SslCertificatePath = direct ? settings.CertificatePath : "",
                 SslCertificateKeyPath = direct ? settings.PrivateKeyPath : "",
                 RedirectHttpToHttps = direct && settings.RedirectHttpToHttps
             });
             string authority = settings.Domain + (settings.HttpsPort == 443 ? "" : ":" + settings.HttpsPort.ToString(CultureInfo.InvariantCulture));
-            published.Add(new GlobalWebsitePublishedRoute(id, path, route.Port, "https://" + authority + path));
+            published.Add(new GlobalWebsitePublishedRoute(id, path, candidate.Port, "https://" + authority + path));
         }
 
+        // A committed binding keeps its dedicated listener even with zero
+        // eligible products. FRPC must never forward to a port that was freed
+        // and later reused by an unrelated local service.
+        if (automatic && added.Count == 0)
+        {
+            added.Add(new NginxProxyRule
+            {
+                Enabled = true, Name = "全局域名（无可发布产品）",
+                ManagedWebsiteId = EmptyIngressId, LocationPath = "/",
+                ListenPort = settings.HttpPort, ServerName = settings.Domain,
+                ProxyTarget = "http://127.0.0.1:1", WebSocket = false,
+                SslEnabled = direct, HttpsPort = settings.HttpsPort,
+                SslCertificatePath = direct ? settings.CertificatePath : "",
+                SslCertificateKeyPath = direct ? settings.PrivateKeyPath : "",
+                RedirectHttpToHttps = direct && settings.RedirectHttpToHttps
+            });
+        }
         if (added.Count > 0) EnsureListenerCompatibility(settings, preserved);
         return new GlobalWebsiteAccessPlan(settings, preserved.Concat(added).ToArray(),
             published.AsReadOnly(), skipped.AsReadOnly(),
             !direct && added.Count > 0 ? BuildFrpBlock(settings) : null);
     }
+
+    private static bool PathsOverlap(string a, string b) =>
+        a.StartsWith(b, StringComparison.OrdinalIgnoreCase) ||
+        b.StartsWith(a, StringComparison.OrdinalIgnoreCase);
 
     internal static string NormalizeDomain(string? value)
     {

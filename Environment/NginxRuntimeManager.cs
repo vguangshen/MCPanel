@@ -196,7 +196,11 @@ public static class NginxRuntimeManager
             ? options.Rules.Select(NormalizeRule).ToList()
             : [CreateDefaultRule(options.ListenPort, options.ProxyTarget, options.ProxyEnabled)];
 
-        var firstEnabled = rules.FirstOrDefault(rule => rule.Enabled) ?? rules.First();
+        // Keep the legacy summary/listen port independent from generated
+        // global-domain routes, particularly the dedicated FRP listener.
+        var legacy = rules.Where(rule => !GlobalWebsiteRoutePlanner.IsManagedRule(rule)).ToArray();
+        var firstEnabled = legacy.FirstOrDefault(rule => rule.Enabled) ?? legacy.FirstOrDefault()
+            ?? rules.FirstOrDefault(rule => rule.Enabled) ?? rules.First();
         return new NginxRuntimeOptions
         {
             ListenPort = firstEnabled.ListenPort,
@@ -630,7 +634,11 @@ public static class NginxRuntimeManager
             .ThenBy(rule => rule.LocationPath)
             .Select(BuildLocationBlock));
         if (GlobalWebsiteRoutePlanner.IsManagedRule(first))
+        {
+            if (!normalizedRules.Any(GlobalWebsiteRoutePlanner.IsEmptyIngress))
+                locations += Environment.NewLine + "            location / { return 404; }";
             locations += Environment.NewLine + "            location = " + GlobalWebsiteTlsProbe.HealthPath + " { return 204; }";
+        }
 
         if (!first.SslEnabled)
         {
@@ -689,6 +697,8 @@ public static class NginxRuntimeManager
 
     private static string BuildLocationBlock(NginxProxyRule rule)
     {
+        if (GlobalWebsiteRoutePlanner.IsEmptyIngress(rule))
+            return "            location / { return 404; }";
         var upgradeHeaders = rule.WebSocket
             ? """
                         proxy_set_header Upgrade $http_upgrade;
