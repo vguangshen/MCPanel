@@ -250,8 +250,10 @@ public sealed class FrpHttpsLoopbackIntegrationTests
         var request = Encoding.ASCII.GetBytes("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
         await stream.WriteAsync(request, 0, request.Length, token);
         using var reader = new StreamReader(stream, Encoding.ASCII);
-        var result = await reader.ReadLineAsync();
-        StringAssert.Contains(result, "200 OK");
+        var read = reader.ReadLineAsync();
+        if (await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(10), token)) != read)
+            throw new AssertFailedException("Existing TCP proxy did not return its response in time.");
+        StringAssert.Contains(await read, "200 OK");
     }
 
     private static AsymmetricCipherKeyPair Keys()

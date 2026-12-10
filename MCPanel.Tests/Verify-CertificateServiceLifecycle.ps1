@@ -45,6 +45,14 @@ try {
             throw 'Unexpected access to certificate store.'
         }
     }
+    $env:MCPANEL_CERTIFICATE_SERVICE_TEST_ROOT = $root
+    try {
+        & dotnet test MCPanel.Tests/MCPanel.Tests.csproj --configuration Release --framework net462 --no-build --filter 'TestCategory=CertificateServiceIntegration' --logger 'console;verbosity=normal'
+        if ($LASTEXITCODE -ne 0) { throw 'Certificate service upgrade suspend/resume integration failed.' }
+    }
+    finally {
+        Remove-Item Env:MCPANEL_CERTIFICATE_SERVICE_TEST_ROOT -ErrorAction SilentlyContinue
+    }
     Stop-Service -Name $name
     (Get-Service -Name $name).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
     Start-Service -Name $name
