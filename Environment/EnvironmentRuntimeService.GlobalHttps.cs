@@ -104,4 +104,57 @@ public sealed partial class EnvironmentRuntimeService
             throw;
         }
     }, token);
+
+    internal Task<string> RemoveGlobalWebsiteAsync(FrpManager frpManager, string expectedRevision,
+        CancellationToken token = default) => NginxConfigurationCoordinator.RunAsync(async () =>
+    {
+        var current = NginxRuntimeManager.NormalizeOptions(GetNginxOptions());
+        NginxConfigurationCoordinator.EnsureUnchanged(expectedRevision, current);
+        var binding = current.GlobalWebsiteBinding;
+        if (binding is null) return "当前没有全局域名绑定。";
+        var candidate = GlobalWebsiteRoutePlanner.WithoutBinding(current);
+        NginxRuntimeManager.ValidateOptions(candidate);
+
+        async Task RemoveLocalAsync()
+        {
+            var nginxExe = new ComponentLocator().FindNginxExecutable();
+            if (nginxExe is null)
+            {
+                // Nginx has been uninstalled; only remove our persisted state.
+                NginxRuntimeManager.SaveOptions(candidate);
+                return;
+            }
+            var nginxRoot = Path.GetDirectoryName(nginxExe)!;
+            var running = IsNginxOperational(nginxRoot);
+            var transaction = CaptureNginxTransaction(nginxRoot);
+            try
+            {
+                NginxRuntimeManager.CleanConfigFiles(nginxRoot);
+                NginxRuntimeManager.WriteManagedConfig(nginxRoot, candidate);
+                await RunFileAsync(nginxExe, "-t", nginxRoot, false, token);
+                if (running) await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, token);
+                NginxRuntimeManager.SaveOptions(candidate);
+            }
+            catch (Exception error)
+            {
+                try
+                {
+                    transaction.Rollback();
+                    await RunFileAsync(nginxExe, "-t", nginxRoot, false, CancellationToken.None);
+                    if (running) await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, CancellationToken.None);
+                }
+                catch (Exception rollback)
+                {
+                    throw new AggregateException("解除全局域名失败，Nginx 回滚未完全验证。", error, rollback);
+                }
+                throw;
+            }
+        }
+
+        // Never release the private listener before removing its FRP proxy.
+        if (binding.Settings.Mode == GlobalWebsiteIngressMode.FrpHttpsToHttp)
+            await frpManager.RemoveGlobalHttpsProxyAsync(binding, RemoveLocalAsync, token);
+        else await RemoveLocalAsync();
+        return "已解除全局域名绑定。证书库、独立域名和原有访问配置已保留；可重新选择接入方式。";
+    }, token);
 }

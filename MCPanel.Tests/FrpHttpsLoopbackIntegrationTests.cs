@@ -158,6 +158,20 @@ public sealed class FrpHttpsLoopbackIntegrationTests
             Assert.IsTrue((await WaitStatusAsync(status, cancel.Token))["other_tcp"].Preserves(baseline["other_tcp"]));
             await CheckPlainTcpAsync(tcp, cancel.Token);
             Assert.IsFalse(client.HasExited);
+
+            // A local ingress failure must restore the removed FRP mapping,
+            // then a confirmed removal must leave the original TCP route live.
+            var binding = new GlobalWebsiteBindingProfile(settings, Array.Empty<string>(), "itmc_https");
+            await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => manager.RemoveGlobalHttpsProxyAsync(
+                binding, () => throw new InvalidOperationException("simulated local failure"), cancel.Token));
+            CollectionAssert.AreEqual(committed, File.ReadAllBytes(config));
+            await GlobalWebsiteTlsProbe.VerifyAsync("127.0.0.1", https, Domain, second.Thumbprint, cancel.Token);
+            await manager.RemoveGlobalHttpsProxyAsync(binding, () => Task.CompletedTask, cancel.Token);
+            var removed = await status.QueryAsync(cancel.Token);
+            Assert.IsFalse(removed.ContainsKey("itmc_https"));
+            Assert.IsTrue(removed["other_tcp"].Preserves(baseline["other_tcp"]));
+            await CheckPlainTcpAsync(tcp, cancel.Token);
+            Assert.IsFalse(client.HasExited);
         }
         finally
         {

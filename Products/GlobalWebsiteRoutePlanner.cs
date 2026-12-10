@@ -65,6 +65,19 @@ internal static class GlobalWebsiteRoutePlanner
         });
     }
 
+    internal static NginxRuntimeOptions WithoutBinding(NginxRuntimeOptions current)
+    {
+        var legacy = current.Rules.Where(rule => !IsManagedRule(rule)).ToList();
+        var port = NginxProductProxyService.ResolveDefaultPublicPort(current);
+        if (legacy.Count == 0)
+            legacy.Add(NginxRuntimeManager.CreateDefaultRule(port, "http://127.0.0.1:1", enabled: false));
+        return NginxRuntimeManager.NormalizeOptions(new NginxRuntimeOptions
+        {
+            ListenPort = port, ProxyEnabled = legacy.Any(rule => rule.Enabled),
+            Rules = legacy, GlobalWebsiteBinding = null
+        });
+    }
+
     internal static GlobalWebsiteAccessPlan Build(
         GlobalWebsiteAccessSettings requested, IEnumerable<NginxProxyRule> currentRules,
         IEnumerable<NginxProductProxyService.ProductRoute> deployedRoutes,

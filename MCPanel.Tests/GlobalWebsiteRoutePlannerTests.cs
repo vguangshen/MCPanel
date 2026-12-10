@@ -257,4 +257,23 @@ public sealed class GlobalWebsiteRoutePlannerTests
         Assert.IsFalse(next.Rules.Any(GlobalWebsiteRoutePlanner.IsEmptyIngress));
         Assert.AreEqual(72, next.ListenPort);
     }
+
+    [TestMethod]
+    public void UnbindingRemovesOnlyGlobalRulesAndRetainsLegacySettings()
+    {
+        var settings = Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443);
+        var original = Existing("A");
+        var plan = GlobalWebsiteRoutePlanner.Build(settings, new[] { original }, new[] { Route("A", 9287) });
+        var current = new NginxRuntimeOptions
+        {
+            Rules = plan.Rules.ToList(),
+            GlobalWebsiteBinding = new GlobalWebsiteBindingProfile(settings, Array.Empty<string>(), "itmc_https")
+        };
+        var removed = GlobalWebsiteRoutePlanner.WithoutBinding(current);
+        Assert.IsNull(removed.GlobalWebsiteBinding);
+        Assert.AreEqual(1, removed.Rules.Count);
+        Assert.AreEqual("A", removed.Rules.Single().ManagedProductId);
+        Assert.AreEqual(72, removed.ListenPort);
+        Assert.IsFalse(NginxRuntimeManager.GetEffectiveListenPorts(removed).Contains(17443));
+    }
 }

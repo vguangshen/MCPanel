@@ -108,4 +108,34 @@ public sealed class FrpGlobalHttpsConfigPlannerTests
         Assert.IsTrue(result.RequiresAdminListener);
         Assert.AreEqual("0.0.0.0", ((TomlTable)Toml.ToModel(result.Toml)["webServer"])["addr"]);
     }
+
+    [TestMethod]
+    public void RemoveBindingPreservesOtherMappingsAndRejectsChangedManagedProxy()
+    {
+        var settings = Settings();
+        var plan = FrpGlobalHttpsConfigPlanner.Build(Original, settings);
+        var binding = new GlobalWebsiteBindingProfile(settings, Array.Empty<string>(), plan.ProxyName);
+        var removed = Toml.ToModel(FrpGlobalHttpsConfigPlanner.BuildRemoval(plan.Toml, binding));
+        var proxies = (TomlTableArray)removed["proxies"];
+        Assert.AreEqual(2, proxies.Count);
+        Assert.AreEqual("nginx", proxies[0]["name"]);
+        Assert.AreEqual(1433L, proxies[1]["remotePort"]);
+        Assert.AreEqual("quic", ((TomlTable)removed["transport"])["protocol"]);
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            FrpGlobalHttpsConfigPlanner.BuildRemoval(plan.Toml.Replace("127.0.0.1:17443", "127.0.0.1:7777"), binding));
+        var allowlist = "start = [\"" + plan.ProxyName + "\"]\n" + plan.Toml;
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            FrpGlobalHttpsConfigPlanner.BuildRemoval(allowlist, binding));
+    }
+
+    [TestMethod]
+    public void RemoveOnlyProxyDoesNotLeaveAnInvalidEmptyTableArray()
+    {
+        var settings = Settings();
+        var plan = FrpGlobalHttpsConfigPlanner.Build("serverAddr = \"127.0.0.1\"\nserverPort = 7000\n", settings);
+        var binding = new GlobalWebsiteBindingProfile(settings, Array.Empty<string>(), plan.ProxyName);
+        var removed = Toml.ToModel(FrpGlobalHttpsConfigPlanner.BuildRemoval(plan.Toml, binding));
+        Assert.IsFalse(removed.ContainsKey("proxies"));
+        Assert.AreEqual(7000L, removed["serverPort"]);
+    }
 }

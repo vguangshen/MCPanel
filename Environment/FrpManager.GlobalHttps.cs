@@ -96,14 +96,86 @@ public sealed partial class FrpManager
         finally { _operationLock.Release(); }
     }
 
+    // Remove only our exact managed mapping; complete the local Nginx
+    // transaction while holding the FRP lock, after FRPC confirms removal.
+    internal async Task RemoveGlobalHttpsProxyAsync(GlobalWebsiteBindingProfile binding,
+        Func<Task> removeLocalIngress, CancellationToken token)
+    {
+        ThrowIfDisposed();
+        await _operationLock.WaitAsync(token);
+        try
+        {
+            using var processLock = await CrossProcessFileLock.AcquireAsync(ConfigurationLockPath, token);
+            await _frpFilesLock.WaitAsync(token);
+            try
+            {
+                if (!File.Exists(ConfigPath) && !IsRunning &&
+                    !FrpWindowsServiceManager.IsRegisteredForRoot(_applicationRoot))
+                {
+                    // The local FRP component has already been uninstalled.
+                    await removeLocalIngress();
+                    return;
+                }
+                RequireInstalled();
+                if (!IsRunning) throw new InvalidOperationException("请先启动 FRP，以确认公网 HTTPS 代理已解除。");
+                var originalBytes = File.ReadAllBytes(ConfigPath);
+                var original = Encoding.UTF8.GetString(originalBytes).TrimStart('\uFEFF');
+                var output = FrpGlobalHttpsConfigPlanner.BuildRemoval(original, binding);
+                using var status = new FrpLocalStatusClient(Toml.ToModel(original));
+                var baseline = await status.QueryAsync(token);
+                var name = binding.FrpProxyName!;
+                if (baseline.TryGetValue(name, out var selected) && selected.Source == "store")
+                    throw new InvalidOperationException("代理已由动态 Store API 管理，不能通过 TOML 解除。");
+                var running = baseline.Values.Where(p => p.Running).ToArray();
+                var preserve = running.Where(p => p.Name != name).ToArray();
+                var configArgument = "-c \"" + ConfigPath + "\"";
+                var candidate = Path.Combine(FrpWorkDirectory, "global-https-remove-" + Guid.NewGuid().ToString("N") + ".toml");
+                bool written = false;
+                try
+                {
+                    AtomicFile.WriteAllText(candidate, output, Utf8NoBom);
+                    await RunHttpsCommandAsync("verify -c \"" + candidate + "\"", token);
+                    if (!File.ReadAllBytes(ConfigPath).SequenceEqual(originalBytes))
+                        throw new InvalidOperationException("FRP 配置已发生变化，请重新打开网站管理。");
+                    AtomicFile.WriteAllText(ConfigPath, output, Utf8NoBom);
+                    written = true;
+                    await RunHttpsCommandAsync("reload " + configArgument, token);
+                    await WaitForRunningAsync(status, preserve, null, token, absent: name);
+                    await removeLocalIngress();
+                }
+                catch (Exception error)
+                {
+                    if (written)
+                    {
+                        try
+                        {
+                            AtomicFile.WriteAllBytes(ConfigPath, originalBytes);
+                            await RunHttpsCommandAsync("reload " + configArgument, CancellationToken.None);
+                            await WaitForRunningAsync(status, running, null, CancellationToken.None);
+                        }
+                        catch (Exception rollback)
+                        {
+                            throw new AggregateException("解除 FRP HTTPS 绑定失败，旧代理回滚未完全验证。", error, rollback);
+                        }
+                    }
+                    throw;
+                }
+                finally { try { File.Delete(candidate); } catch { } }
+            }
+            finally { _frpFilesLock.Release(); }
+        }
+        finally { _operationLock.Release(); }
+    }
+
     private static async Task WaitForRunningAsync(FrpLocalStatusClient client,
-        IEnumerable<FrpProxyRuntimeStatus> preserve, string? target, CancellationToken token)
+        IEnumerable<FrpProxyRuntimeStatus> preserve, string? target, CancellationToken token, string? absent = null)
     {
         for (int attempt = 0; attempt < 30; attempt++)
         {
             token.ThrowIfCancellationRequested();
             var status = await client.QueryAsync(token);
-            if (FrpLocalStatusClient.Matches(status, preserve, target)) return;
+            if (FrpLocalStatusClient.Matches(status, preserve, target) &&
+                (absent is null || !status.ContainsKey(absent))) return;
             await Task.Delay(TimeSpan.FromSeconds(1), token);
         }
         throw new InvalidOperationException("FRP HTTPS 或原有代理未恢复健康状态、端点发生变化或证书刷新失败。");

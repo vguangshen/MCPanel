@@ -70,6 +70,7 @@
             </Border>
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="关闭" IsCancel="True" Click="Close_Click" />
+                <Button x:Name="RemoveBindingButton" Content="解除全局绑定" Click="RemoveBinding_Click" Margin="8,0,0,0" />
                 <Button Content="预览绑定方案" Click="Preview_Click" />
                 <Button Content="一键绑定 HTTPS" IsDefault="True" Style="{StaticResource PrimaryDialogButton}" Click="Apply_Click" />
             </StackPanel>

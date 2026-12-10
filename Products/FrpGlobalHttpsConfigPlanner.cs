@@ -94,6 +94,60 @@ internal static class FrpGlobalHttpsConfigPlanner
         return new FrpGlobalHttpsConfigPlan(output, proxyName, needsAdminListener, adopted);
     }
 
+    internal static string BuildRemoval(string original, GlobalWebsiteBindingProfile binding)
+    {
+        var settings = binding.Settings;
+        if (settings.Mode != GlobalWebsiteIngressMode.FrpHttpsToHttp ||
+            string.IsNullOrWhiteSpace(binding.FrpProxyName))
+            throw new InvalidOperationException("当前全局域名没有明确的受管 FRP 代理。");
+        var model = Parse(original);
+        if (model.TryGetValue("includes", out var includes) &&
+            (includes is not TomlArray includeArray || includeArray.Count != 0))
+            throw new InvalidOperationException("FRP 配置引用外部文件，不能安全解除绑定。");
+        if (!model.TryGetValue("proxies", out var existing) || existing is not TomlTableArray proxies)
+            throw new InvalidOperationException("无法确认受管 FRP 代理。");
+        var name = binding.FrpProxyName!;
+        var matches = proxies.Where(p => ReadString(p, "name") == name).ToArray();
+        if (matches.Length != 1 || !IsCompatible(matches[0], settings.Domain))
+            throw new InvalidOperationException("受管 FRP 代理已被修改或移除，请核对配置后再解除绑定。");
+        var plugin = (TomlTable)matches[0]["plugin"];
+        if (ReadString(plugin, "localAddr") != "127.0.0.1:" + settings.HttpPort.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+            !SamePath(ReadString(plugin, "crtPath"), settings.CertificatePath) ||
+            !SamePath(ReadString(plugin, "keyPath"), settings.PrivateKeyPath))
+            throw new InvalidOperationException("FRP 中转地址或证书文件已被手动修改，不能自动删除该代理。");
+        // Removing the final member of a non-empty start allowlist would
+        // turn it into an unrestricted allowlist and activate other proxies.
+        if (model.TryGetValue("start", out var start))
+        {
+            if (start is not TomlArray list || list.Any(value => value is not string))
+                throw new InvalidOperationException("无法安全识别 FRP start 白名单。");
+            if (list.Any(value => Equals(value, name)))
+            {
+                var remaining = list.Where(value => !Equals(value, name)).ToArray();
+                if (remaining.Length == 0 && proxies.Count > 1)
+                    throw new InvalidOperationException("解除绑定会清空 FRP start 白名单并意外启用其他代理，请先明确调整白名单。");
+                var next = new TomlArray();
+                foreach (var item in remaining) next.Add(item);
+                model["start"] = next;
+            }
+        }
+        var before = SnapshotUnrelated(model, name);
+        proxies.Remove(matches[0]);
+        if (proxies.Count == 0) model.Remove("proxies");
+        var output = Toml.FromModel(model);
+        var reparsed = Parse(output);
+        if (!SameValue(before, SnapshotUnrelated(reparsed, name)) || !SameValue(model, reparsed))
+            throw new InvalidOperationException("FRP 解除绑定配置往返校验失败。");
+        return output;
+    }
+
+    private static bool SamePath(string left, string right)
+    {
+        if (!Path.IsPathRooted(left) || !Path.IsPathRooted(right)) return false;
+        try { return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception) { return false; }
+    }
+
     internal static bool HasLocalAdminListener(TomlTable model)
     {
         if (!model.TryGetValue("webServer", out var value) || value is not TomlTable web) return false;
@@ -134,7 +188,10 @@ internal static class FrpGlobalHttpsConfigPlanner
         foreach (var item in model)
         {
             if (item.Key == "proxies" && item.Value is TomlTableArray proxies)
-                result[item.Key] = proxies.Where(p => ReadString(p, "name") != proxyName).ToArray();
+            {
+                var remaining = proxies.Where(p => ReadString(p, "name") != proxyName).ToArray();
+                if (remaining.Length > 0) result[item.Key] = remaining;
+            }
             else result[item.Key] = item.Value!;
         }
         return result;

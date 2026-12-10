@@ -31,6 +31,7 @@ public partial class GlobalWebsiteDialog : PanelModalWindow
         KeyBox.Text = settings?.PrivateKeyPath ?? "";
         ExcludedBox.Text = string.Join(", ", profile?.ExcludedProductIds ?? Array.Empty<string>());
         RedirectBox.IsChecked = settings?.RedirectHttpToHttps == true;
+        RemoveBindingButton.IsEnabled = profile is not null;
         _ready = true;
         UpdateMode(false);
     }
@@ -137,8 +138,36 @@ public partial class GlobalWebsiteDialog : PanelModalWindow
             var message = await Task.Run(() => _runtime.ApplyGlobalWebsiteAsync(settings, proposal.Excluded, _frpManager,
                 adopt, proposal.Revision));
             Applied = true;
+            RemoveBindingButton.IsEnabled = true;
             var stored = _runtime.GetNginxOptions().GlobalWebsiteBinding?.Settings;
             if (stored is not null) { CertificateBox.Text = stored.CertificatePath; KeyBox.Text = stored.PrivateKeyPath; }
+            StatusText.Text = message;
+            MessageBox.Show(message, "全局域名绑定", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception error) { StatusText.Text = error.Message; }
+        finally { IsEnabled = true; }
+    }
+
+    private async void RemoveBinding_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var options = _runtime.GetNginxOptions();
+            var binding = options.GlobalWebsiteBinding;
+            if (binding is null) { RemoveBindingButton.IsEnabled = false; return; }
+            var prompt = "确定解除 " + binding.Settings.Domain + " 的全局 HTTPS 绑定？\n" +
+                "原有 IP 访问、独立域名、证书库及续期账户会保留；已配置的自动续期可以在 SSL 证书管理中关闭。" +
+                (binding.Settings.Mode == GlobalWebsiteIngressMode.FrpHttpsToHttp
+                    ? "\n只删除此功能管理的 FRP HTTPS 代理（包含明确接管的代理），保留其他映射。" : "");
+            if (MessageBox.Show(prompt, "解除全局域名绑定", MessageBoxButton.YesNo, MessageBoxImage.Warning)
+                != MessageBoxResult.Yes) return;
+            IsEnabled = false;
+            StatusText.Text = "正在安全解除全局绑定…";
+            var message = await Task.Run(() => _runtime.RemoveGlobalWebsiteAsync(_frpManager,
+                NginxConfigurationCoordinator.Revision(options)));
+            Applied = true;
+            RemoveBindingButton.IsEnabled = false;
+            PreviewBox.Clear();
             StatusText.Text = message;
             MessageBox.Show(message, "全局域名绑定", MessageBoxButton.OK, MessageBoxImage.Information);
         }
