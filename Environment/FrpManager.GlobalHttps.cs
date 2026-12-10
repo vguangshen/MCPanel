@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text;
-using System.Text.RegularExpressions;
 using Tomlyn;
 using Tomlyn.Model;
 
@@ -41,13 +40,15 @@ public sealed partial class FrpManager
                     allowlist.Count > 0 && !allowlist.Any(x => x is string name && name == plan.ProxyName))
                     throw new InvalidOperationException("FRP start 白名单未包含全局 HTTPS 代理。");
 
-                var previousNames = existingModel.TryGetValue("proxies", out var value) && value is TomlTableArray proxies
-                    ? proxies.Select(p => p.TryGetValue("name", out var name) ? name as string : null)
-                        .Where(n => !string.IsNullOrEmpty(n)).Cast<string>().ToArray()
-                    : Array.Empty<string>();
                 var configArgument = "-c \"" + ConfigPath + "\"";
-                var baseline = await RunHttpsCommandAsync("status " + configArgument, token);
-                var previouslyRunning = previousNames.Where(name => ReportsRunning(baseline, name)).ToArray();
+                using var statusClient = new FrpLocalStatusClient(existingModel);
+                var baseline = await statusClient.QueryAsync(token);
+                if (baseline.TryGetValue(plan.ProxyName, out var selected) && selected.Source == "store")
+                    throw new InvalidOperationException("目标 FRP 代理由动态 Store API 管理，不能通过 TOML 接管。");
+                // Include dynamically managed proxies, not just names present
+                // in the on-disk file. Preserve their actual endpoint state.
+                var previouslyRunning = baseline.Values.Where(p => p.Running).ToArray();
+                var unrelated = previouslyRunning.Where(p => p.Name != plan.ProxyName).ToArray();
 
                 // Verify the exact candidate before touching the active config.
                 var candidate = Path.Combine(FrpWorkDirectory, "global-https-" + Guid.NewGuid().ToString("N") + ".toml");
@@ -62,7 +63,7 @@ public sealed partial class FrpManager
                     AtomicFile.WriteAllText(ConfigPath, plan.Toml, Utf8NoBom);
                     written = true;
                     await RunHttpsCommandAsync("reload " + configArgument, token);
-                    await WaitForRunningAsync(previouslyRunning.Concat(new[] { plan.ProxyName }), configArgument, token);
+                    await WaitForRunningAsync(statusClient, unrelated, plan.ProxyName, token);
 
                     // DNS must resolve to the FRPS HTTPS entrance for this mode.
                     // A CDN that terminates TLS with its own certificate does
@@ -79,7 +80,7 @@ public sealed partial class FrpManager
                         {
                             AtomicFile.WriteAllBytes(ConfigPath, originalBytes);
                             await RunHttpsCommandAsync("reload " + configArgument, CancellationToken.None);
-                            await WaitForRunningAsync(previouslyRunning, configArgument, CancellationToken.None);
+                            await WaitForRunningAsync(statusClient, previouslyRunning, null, CancellationToken.None);
                         }
                         catch (Exception rollback)
                         {
@@ -95,23 +96,18 @@ public sealed partial class FrpManager
         finally { _operationLock.Release(); }
     }
 
-    private async Task WaitForRunningAsync(IEnumerable<string> names, string configArgument, CancellationToken token)
+    private static async Task WaitForRunningAsync(FrpLocalStatusClient client,
+        IEnumerable<FrpProxyRuntimeStatus> preserve, string? target, CancellationToken token)
     {
-        var required = names.Distinct(StringComparer.Ordinal).ToArray();
-        if (required.Length == 0) return;
-        for (int attempt = 0; attempt < 12; attempt++)
+        for (int attempt = 0; attempt < 30; attempt++)
         {
             token.ThrowIfCancellationRequested();
-            var status = await RunHttpsCommandAsync("status " + configArgument, token);
-            if (required.All(name => ReportsRunning(status, name))) return;
+            var status = await client.QueryAsync(token);
+            if (FrpLocalStatusClient.Matches(status, preserve, target)) return;
             await Task.Delay(TimeSpan.FromSeconds(1), token);
         }
-        throw new InvalidOperationException("FRP HTTPS 或原有代理尚未恢复运行。");
+        throw new InvalidOperationException("FRP HTTPS 或原有代理未恢复健康状态、端点发生变化或证书刷新失败。");
     }
-
-    internal static bool ReportsRunning(string status, string name) =>
-        Regex.IsMatch(status, @"(?m)^[ \t]*" + Regex.Escape(name) + @"[ \t]+running(?:[ \t]|\r?$)",
-            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     private async Task<string> RunHttpsCommandAsync(string arguments, CancellationToken token)
     {
