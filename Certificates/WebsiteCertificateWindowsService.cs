@@ -75,7 +75,7 @@ internal sealed class WebsiteCertificateWindowsService : ServiceBase
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        }, token);
+        });
     }
 
     protected override void OnStop()

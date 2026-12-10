@@ -63,6 +63,23 @@ internal static class WebsiteCertificateRenewal
 
     private static async Task<string> ProcessAsync(WebsiteAcmeProfile profile, bool manual, CancellationToken token)
     {
+        // Retry outstanding DNS cleanup on every check, even when the newly
+        // issued certificate is not yet due. Never create a second TXT lease
+        // while the previous record still needs cleanup.
+        if (profile.PendingZoneId is not null && profile.PendingRecordId is not null)
+        {
+            using var cloudflare = new CloudflareDnsChallengeClient(WebsiteAcmeProfileStore.Unprotect(profile.ProtectedToken));
+            try
+            {
+                await cloudflare.DeleteAsync(new CloudflareChallengeLease(profile.PendingZoneId, profile.PendingRecordId), token);
+                WebsiteAcmeProfileStore.Save(profile = profile with { PendingZoneId = null, PendingRecordId = null });
+            }
+            catch (Exception e) when (!(e is OperationCanceledException))
+            {
+                WebsiteAcmeProfileStore.Save(profile with { LastStatus = "上次 DNS 验证记录清理待重试，保留现有证书" });
+                throw new InvalidOperationException("上次 DNS 验证记录尚未清理，已暂停新证书申请。");
+            }
+        }
         var current = WebsiteAcmeIssuance.CurrentCertificate(profile);
         var active = profile.Staging ? null : GetActiveCertificate(profile.Domain);
         // A manually installed newer certificate is authoritative; avoid

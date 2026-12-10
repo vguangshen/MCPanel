@@ -224,6 +224,7 @@ namespace MCPanel.Setup
             var work = Path.Combine(Path.GetTempPath(), "MCPanel-Setup-" + Guid.NewGuid().ToString("N"));
             FileStream updateLock = null;
             string transactionRoot = null;
+            MCPanel.CertificateServiceUpgradeScope certificateService = null;
             try
             {
                 Begin(InstallStage.Verify, "检查系统组件", 0.02, "确认 Windows、PowerShell 与管理员权限");
@@ -275,7 +276,8 @@ namespace MCPanel.Setup
                 updateLock = AcquireUpdateLock(root);
                 MergeOriginalConfiguration(root, Path.Combine(payload, "MCPanel.exe.config"));
 
-                Begin(InstallStage.Prepare, "检查程序文件占用", 0.54, "确认需要替换的文件没有被其他程序占用");
+                Begin(InstallStage.Prepare, "检查程序文件占用", 0.54, "安全暂停证书续期服务并检查需要替换的程序文件");
+                certificateService = MCPanel.CertificateServiceUpgradeScope.Suspend(root);
                 CheckChangedProgramFiles(root, payload);
                 cancellation.ThrowIfCancellationRequested();
 
@@ -324,6 +326,15 @@ namespace MCPanel.Setup
             }
             finally
             {
+                if (certificateService != null)
+                {
+                    var warning = certificateService.Resume();
+                    if (warning.Length > 0)
+                    {
+                        result.Warnings.Add(warning);
+                        _log.Write(warning);
+                    }
+                }
                 updateLock?.Dispose();
                 TryDeleteDirectory(work);
             }
