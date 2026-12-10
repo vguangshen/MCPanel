@@ -1,0 +1,103 @@
+using System.IO;
+
+namespace MCPanel;
+
+public sealed partial class EnvironmentRuntimeService
+{
+    /// <summary>
+    /// Explicit, opt-in deployment. No automatic full restart is allowed:
+    /// preserve existing business routes and restore the prior files on failure.
+    /// </summary>
+    internal Task<string> ApplyGlobalWebsiteAsync(GlobalWebsiteAccessSettings requested, string[] excluded,
+        FrpManager frpManager, bool adoptExisting, string expectedRevision,
+        CancellationToken token = default) => NginxConfigurationCoordinator.RunAsync(async () =>
+    {
+        var current = NginxRuntimeManager.NormalizeOptions(GetNginxOptions());
+        NginxConfigurationCoordinator.EnsureUnchanged(expectedRevision, current);
+        var previous = current.GlobalWebsiteBinding;
+        if (previous is not null && previous.Settings.Mode != requested.Mode)
+            throw new InvalidOperationException("请先解除现有全局绑定，再切换接入方式。当前版本不自动移除另一种入口。");
+
+        var routes = NginxProductProxyService.LoadProductRoutes().ToArray();
+        var preview = GlobalWebsiteRoutePlanner.Build(requested, current.Rules, routes, excluded);
+        if (preview.PublishedRoutes.Count == 0)
+            throw new InvalidOperationException("没有可发布的教学产品。");
+
+        // Validate and copy to an ACL-protected location; never deploy directly
+        // from a user's editable certificate file or DPAPI-specific directory.
+        var cert = WebsiteCertificateStore.Import(preview.Settings.CertificatePath,
+            preview.Settings.PrivateKeyPath, preview.Settings.Domain);
+        WebsiteCertificateStore.VerifyPublicTrust(cert);
+        var settings = preview.Settings with
+        {
+            CertificatePath = cert.CertificatePath,
+            PrivateKeyPath = cert.PrivateKeyPath
+        };
+        var plan = GlobalWebsiteRoutePlanner.Build(settings, current.Rules, routes, excluded);
+        var candidate = NginxRuntimeManager.NormalizeOptions(new NginxRuntimeOptions
+        {
+            ListenPort = current.ListenPort,
+            ProxyEnabled = current.ProxyEnabled,
+            ProxyTarget = current.ProxyTarget,
+            Rules = plan.Rules.ToList(),
+            GlobalWebsiteBinding = new GlobalWebsiteBindingProfile(plan.Settings, excluded)
+        });
+        NginxRuntimeManager.ValidateOptions(candidate);
+
+        var nginxExe = RequireNginxExe();
+        var nginxRoot = Path.GetDirectoryName(nginxExe)!;
+        if (!IsNginxOperational(nginxRoot))
+            throw new InvalidOperationException("请先启动 Nginx，再执行全局 HTTPS 绑定。");
+
+        var currentPorts = NginxRuntimeManager.ReadConfiguredListenPorts(nginxRoot).ToHashSet();
+        foreach (var port in NginxRuntimeManager.GetEffectiveListenPorts(candidate))
+        {
+            if (!currentPorts.Contains(port) && !SystemProbe.IsPortAvailable(port))
+                throw new InvalidOperationException($"全局 HTTPS 所需端口 {port} 已被其他服务占用。");
+        }
+
+        var transaction = CaptureNginxTransaction(nginxRoot);
+        bool changed = false;
+        try
+        {
+            changed = true;
+            NginxRuntimeManager.CleanConfigFiles(nginxRoot);
+            NginxRuntimeManager.WriteManagedConfig(nginxRoot, candidate);
+            await RunFileAsync(nginxExe, "-t", nginxRoot, false, token);
+            await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, token);
+
+            if (settings.Mode == GlobalWebsiteIngressMode.FrpHttpsToHttp)
+            {
+                // Save Nginx state before entering FRP's transaction. If FRP
+                // fails, restore both the previous config and persisted state.
+                NginxRuntimeManager.SaveOptions(candidate);
+                var applied = await frpManager.ApplyGlobalHttpsProxyAsync(settings, adoptExisting,
+                    previous?.FrpProxyName, previous?.Settings.Domain, cert.Thumbprint, token);
+                candidate.GlobalWebsiteBinding = candidate.GlobalWebsiteBinding! with { FrpProxyName = applied.ProxyName };
+                NginxRuntimeManager.SaveOptions(candidate);
+                return $"已验证 FRP HTTPS 入口，绑定 {plan.PublishedRoutes.Count} 个产品。";
+            }
+
+            await GlobalWebsiteTlsProbe.VerifyAsync("127.0.0.1", settings.HttpsPort, settings.Domain, cert.Thumbprint, token);
+            NginxRuntimeManager.SaveOptions(candidate);
+            return $"已验证本机 HTTPS 入口，绑定 {plan.PublishedRoutes.Count} 个产品。公网 DNS、路由器和防火墙仍需从外网确认。";
+        }
+        catch (Exception error)
+        {
+            if (changed)
+            {
+                try
+                {
+                    transaction.Rollback();
+                    await RunFileAsync(nginxExe, "-t", nginxRoot, false, CancellationToken.None);
+                    await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, CancellationToken.None);
+                }
+                catch (Exception rollback)
+                {
+                    throw new AggregateException("全局 HTTPS 应用失败，Nginx 回滚未完全验证。", error, rollback);
+                }
+            }
+            throw;
+        }
+    }, token);
+}

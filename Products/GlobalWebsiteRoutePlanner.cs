@@ -19,7 +19,7 @@ public sealed record GlobalWebsiteAccessSettings(
 // Persist an explicit administrator-enabled binding with the generated Nginx
 // rules, including when every product is temporarily uninstalled.
 public sealed record GlobalWebsiteBindingProfile(
-    GlobalWebsiteAccessSettings Settings, string[] ExcludedProductIds);
+    GlobalWebsiteAccessSettings Settings, string[] ExcludedProductIds, string? FrpProxyName = null);
 
 internal sealed record GlobalWebsitePublishedRoute(string ProductId, string Path, int BackendPort, string Url);
 internal sealed record GlobalWebsiteSkippedRoute(string ProductId, string Reason);
@@ -163,7 +163,8 @@ internal static class GlobalWebsiteRoutePlanner
     private static string NormalizePath(string? value)
     {
         var path = (value ?? "").Trim().TrimEnd('/');
-        if (path.Length <= 1 || path[0] != '/' ||
+        if (string.Equals(path, GlobalWebsiteTlsProbe.HealthPath, StringComparison.OrdinalIgnoreCase) ||
+            path.Length <= 1 || path[0] != '/' ||
             path.Substring(1).Split('/').Any(s => s == "." || s == ".." || !SafeSegment.IsMatch(s)))
             throw new InvalidOperationException("产品部署路径不适合全局子目录访问。");
         return path + "/";

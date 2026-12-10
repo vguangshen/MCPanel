@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 
 namespace MCPanel;
 
-public sealed class FrpManager : IDisposable
+public sealed partial class FrpManager : IDisposable
 {
     private const int PreferredPort = 57400;
     private const int MaxManagementBodyBytes = 4 * 1024 * 1024;
@@ -353,7 +353,9 @@ public sealed class FrpManager : IDisposable
                 if (path.Equals("/save", StringComparison.OrdinalIgnoreCase))
                 {
                     var form = await ReadFormAsync(context.Request);
-                    WriteNormalizedConfig(ConfigPath, form.GetValueOrDefault("toml", DefaultClientConfig()));
+                    await _frpFilesLock.WaitAsync();
+                    try { WriteNormalizedConfig(ConfigPath, form.GetValueOrDefault("toml", DefaultClientConfig())); }
+                    finally { _frpFilesLock.Release(); }
                     await RedirectAsync(context, BuildManagementPath("saved=1"));
                     return;
                 }

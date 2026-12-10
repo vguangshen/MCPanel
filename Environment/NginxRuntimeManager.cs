@@ -629,6 +629,8 @@ public static class NginxRuntimeManager
             .OrderByDescending(rule => rule.LocationPath.Length)
             .ThenBy(rule => rule.LocationPath)
             .Select(BuildLocationBlock));
+        if (GlobalWebsiteRoutePlanner.IsManagedRule(first))
+            locations += Environment.NewLine + "            location = " + GlobalWebsiteTlsProbe.HealthPath + " { return 204; }";
 
         if (!first.SslEnabled)
         {
