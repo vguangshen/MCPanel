@@ -155,4 +155,47 @@ public sealed class GlobalWebsiteRoutePlannerTests
         Assert.AreEqual(0, plan.PublishedRoutes.Count);
         Assert.IsNull(plan.FrpProxyToml);
     }
+
+    [TestMethod]
+    public void PersistedProfileSurvivesNormalizationAndJsonRoundTrip()
+    {
+        var settings = Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443);
+        var initial = new NginxRuntimeOptions
+        {
+            Rules = new[] { Existing("A") }.ToList(),
+            GlobalWebsiteBinding = new GlobalWebsiteBindingProfile(settings, new[] { "Hidden" })
+        };
+        var normalized = NginxRuntimeManager.NormalizeOptions(initial);
+        Assert.IsNotNull(normalized.GlobalWebsiteBinding);
+        var restored = System.Text.Json.JsonSerializer.Deserialize<NginxRuntimeOptions>(
+            System.Text.Json.JsonSerializer.Serialize(normalized))!;
+        var planned = GlobalWebsiteRoutePlanner.Reconcile(restored, new[]
+        {
+            Route("A", 9287), Route("New", 8080), Route("Hidden", 8080)
+        });
+        Assert.AreEqual(2, planned.Rules.Count(GlobalWebsiteRoutePlanner.IsManagedRule));
+        Assert.IsFalse(planned.Rules.Any(rule => rule.ManagedWebsiteId == GlobalWebsiteRoutePlanner.ManagedPrefix + "Hidden"));
+        var empty = GlobalWebsiteRoutePlanner.Reconcile(planned, Array.Empty<NginxProductProxyService.ProductRoute>());
+        Assert.IsNotNull(empty.GlobalWebsiteBinding);
+        Assert.IsFalse(empty.Rules.Any(GlobalWebsiteRoutePlanner.IsManagedRule));
+        var reinstalled = GlobalWebsiteRoutePlanner.Reconcile(empty, new[] { Route("New", 8000) });
+        Assert.AreEqual(1, reinstalled.Rules.Count(GlobalWebsiteRoutePlanner.IsManagedRule));
+    }
+
+    [TestMethod]
+    public void LegacyConfigurationWithoutBindingIsNotChanged()
+    {
+        var existing = new NginxRuntimeOptions { Rules = new[] { Existing("A") }.ToList() };
+        Assert.AreSame(existing, GlobalWebsiteRoutePlanner.Reconcile(existing, new[] { Route("New", 8080) }));
+    }
+
+    [TestMethod]
+    public void ChangingBindingChangesRevisionEvenWithNoPublishedProducts()
+    {
+        var options = new NginxRuntimeOptions { Rules = new[] { Existing("A") }.ToList() };
+        var before = NginxConfigurationCoordinator.Revision(options);
+        options.GlobalWebsiteBinding = new GlobalWebsiteBindingProfile(
+            Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443), Array.Empty<string>());
+        Assert.AreNotEqual(before, NginxConfigurationCoordinator.Revision(options));
+    }
 }

@@ -1,0 +1,73 @@
+<local:PanelModalWindow x:Class="MCPanel.GlobalWebsiteDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MCPanel">
+    <local:PanelModalWindow.Resources>
+        <ResourceDictionary><ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="Resources/PanelDialogControls.xaml" />
+        </ResourceDictionary.MergedDictionaries></ResourceDictionary>
+    </local:PanelModalWindow.Resources>
+    <Border Style="{StaticResource PanelModalSurface}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel>
+                <TextBlock Text="全局域名与 HTTPS" Style="{StaticResource PanelModalTitle}" />
+                <TextBlock Text="统一域名访问所有已部署的教学产品，保留已有独立域名及本地访问配置。"
+                           Style="{StaticResource PanelModalSubtitle}" />
+            </StackPanel>
+            <Border Grid.Row="1" Style="{StaticResource PanelModalContentCard}" Margin="0,12,0,12" Padding="16,12">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock Text="全局域名" Foreground="{DynamicResource DialogMutedBrush}" />
+                        <TextBox x:Name="DomainBox" Margin="0,4,0,8" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="125" /><ColumnDefinition Width="125" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,10,0">
+                                <TextBlock Text="接入方式" Foreground="{DynamicResource DialogMutedBrush}" />
+                                <ComboBox x:Name="ModeBox" Margin="0,4,0,0" SelectionChanged="ModeChanged">
+                                    <ComboBoxItem Content="公网服务器直连（Nginx）" />
+                                    <ComboBoxItem Content="FRP 内网穿透（HTTPS）" />
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                                <TextBlock x:Name="HttpPortLabel" Text="HTTP 端口" Foreground="{DynamicResource DialogMutedBrush}" />
+                                <TextBox x:Name="HttpPortBox" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="公网 HTTPS 端口" Foreground="{DynamicResource DialogMutedBrush}" />
+                                <TextBox x:Name="HttpsPortBox" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Text="已有证书文件（PEM / CRT）" Margin="0,10,0,4" Foreground="{DynamicResource DialogMutedBrush}" />
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="浏览" Style="{StaticResource BrowseDialogButton}" Click="BrowseCertificate_Click" />
+                            <TextBox x:Name="CertificateBox" Margin="0,0,8,0" />
+                        </DockPanel>
+                        <TextBlock Text="已有私钥文件（PEM / KEY）" Margin="0,8,0,4" Foreground="{DynamicResource DialogMutedBrush}" />
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="浏览" Style="{StaticResource BrowseDialogButton}" Click="BrowseKey_Click" />
+                            <TextBox x:Name="KeyBox" Margin="0,0,8,0" />
+                        </DockPanel>
+                        <TextBlock Text="排除的产品编号（空格、逗号或换行分隔；留空表示全部兼容产品）" Margin="0,8,0,4" Foreground="{DynamicResource DialogMutedBrush}" TextWrapping="Wrap" />
+                        <TextBox x:Name="ExcludedBox" />
+                        <CheckBox x:Name="RedirectBox" Content="为全局域名启用 HTTP 到 HTTPS 跳转" Margin="0,8,0,0" />
+                        <TextBlock x:Name="StatusText" Margin="0,10,0,4" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource DialogMutedBrush}" Text="开发预览：生成计划不会修改 DNS、证书、Nginx 或 FRP。" />
+                        <TextBox x:Name="PreviewBox" IsReadOnly="True" AcceptsReturn="True" MinHeight="100" Height="130"
+                                 VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="关闭" IsCancel="True" Click="Close_Click" />
+                <Button Content="预览绑定方案" IsDefault="True" Style="{StaticResource PrimaryDialogButton}" Click="Preview_Click" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</local:PanelModalWindow>
