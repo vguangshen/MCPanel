@@ -83,7 +83,7 @@ internal sealed class WebsiteCertificateWindowsService : ServiceBase
         _cancellation?.Cancel();
         RequestAdditionalTime(180000);
         if (_worker is not null && !_worker.Wait(TimeSpan.FromMinutes(3)))
-            throw new TimeoutException("证书服务尚未完成安全停止。");
+            throw new System.TimeoutException("证书服务尚未完成安全停止。");
         _cancellation?.Dispose();
         _cancellation = null;
         _worker = null;
