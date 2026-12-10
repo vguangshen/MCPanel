@@ -251,8 +251,12 @@ internal static class WebsiteCertificateStore
         return path;
     }
 
+    internal static void AssertProtectedStateFile(string path) => AssertProtectedFile(path);
+
     internal static void VerifyProtectedStateFile(string path)
     {
+        if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("证书账户文件缺失或为重解析点。");
         EnsureAdminOwner(path);
         AssertProtectedFile(path);
     }

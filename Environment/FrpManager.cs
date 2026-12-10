@@ -27,6 +27,7 @@ public sealed partial class FrpManager : IDisposable
     private readonly SemaphoreSlim _frpFilesLock = new(1, 1);
     private readonly string _managementToken = CreateManagementToken();
     private bool _disposed;
+    private string ConfigurationLockPath => Path.Combine(_applicationRoot, "StoreData", "RuntimeState", "frpc-config.lock");
 
     public FrpManager()
         : this(ComponentPaths.ApplicationRoot)
@@ -98,6 +99,7 @@ public sealed partial class FrpManager : IDisposable
         await _operationLock.WaitAsync(cancellationToken);
         try
         {
+            using var processLock = await CrossProcessFileLock.AcquireAsync(ConfigurationLockPath, cancellationToken);
             progress?.Invoke(new InstallProgress(5, "正在准备 FRP 安装目录..."));
             await EnsureFrpFilesAsync(progress, cancellationToken);
             NormalizeConfigFileEncoding(ConfigPath);
@@ -181,6 +183,7 @@ public sealed partial class FrpManager : IDisposable
         await _operationLock.WaitAsync();
         try
         {
+            using var processLock = await CrossProcessFileLock.AcquireAsync(ConfigurationLockPath, CancellationToken.None);
             await EnsureManagementServerCoreAsync();
             RequireInstalled();
             NormalizeConfigFileEncoding(ConfigPath);
@@ -211,6 +214,7 @@ public sealed partial class FrpManager : IDisposable
         await _operationLock.WaitAsync();
         try
         {
+            using var processLock = await CrossProcessFileLock.AcquireAsync(ConfigurationLockPath, CancellationToken.None);
             if (FrpWindowsServiceManager.IsRegisteredForRoot(_applicationRoot))
             {
                 FrpWindowsServiceManager.Stop();
@@ -265,6 +269,7 @@ public sealed partial class FrpManager : IDisposable
         await _operationLock.WaitAsync(cancellationToken);
         try
         {
+            using var processLock = await CrossProcessFileLock.AcquireAsync(ConfigurationLockPath, cancellationToken);
             StopManagementServer();
             if (FrpWindowsServiceManager.IsRegisteredForRoot(_applicationRoot))
             {
@@ -353,6 +358,7 @@ public sealed partial class FrpManager : IDisposable
                 if (path.Equals("/save", StringComparison.OrdinalIgnoreCase))
                 {
                     var form = await ReadFormAsync(context.Request);
+                    using var processLock = await CrossProcessFileLock.AcquireAsync(ConfigurationLockPath, CancellationToken.None);
                     await _frpFilesLock.WaitAsync();
                     try { WriteNormalizedConfig(ConfigPath, form.GetValueOrDefault("toml", DefaultClientConfig())); }
                     finally { _frpFilesLock.Release(); }

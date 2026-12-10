@@ -79,7 +79,7 @@ internal static class WebsiteAcmeProfileStore
         var profiles = new List<WebsiteAcmeProfile>();
         foreach (var file in Directory.EnumerateFiles(directory, "acme-*.json"))
         {
-            WebsiteCertificateStore.VerifyProtectedStateFile(file);
+            WebsiteCertificateStore.AssertProtectedStateFile(file);
             var profile = JsonSerializer.Deserialize<WebsiteAcmeProfile>(File.ReadAllText(file, Encoding.UTF8));
             if (profile is null || FileName(profile.Domain, profile.Staging) != Path.GetFileName(file))
                 throw new InvalidOperationException("ACME 账户配置损坏。");

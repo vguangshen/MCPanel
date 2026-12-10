@@ -18,6 +18,7 @@ public sealed partial class FrpManager
         await _operationLock.WaitAsync(token);
         try
         {
+            using var processLock = await CrossProcessFileLock.AcquireAsync(ConfigurationLockPath, token);
             await _frpFilesLock.WaitAsync(token);
             try
             {

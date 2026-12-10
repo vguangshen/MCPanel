@@ -181,7 +181,7 @@ public sealed partial class EnvironmentRuntimeService
                 return $"Tomcat Server 已按标准 start 模式启动，普通 Tomcat CMD 窗口已打开。需要持续查看 Catalina 前台输出时请使用“以 Catalina 方式启动”。日志目录：{Path.Combine(tomcatRoot, "logs")}";
 
             case EnvironmentKind.Nginx:
-                return await StartNginxAsync(cancellationToken);
+                return await NginxConfigurationCoordinator.RunAsync(() => StartNginxAsync(cancellationToken), cancellationToken);
             case EnvironmentKind.MySql:
                 ThrowIfExternalMySql("启动与停止");
                 return await RunMySqlServiceActionAsync("start", cancellationToken);
@@ -236,7 +236,7 @@ public sealed partial class EnvironmentRuntimeService
                 TomcatConsoleWindowManager.CloseExistingConsoleWindows();
                 return "Tomcat Server 已停止，旧 Catalina CMD 控制台已关闭；单应用 Tomcat 实例不受影响。";
             case EnvironmentKind.Nginx:
-                return await StopNginxAsync(cancellationToken);
+                return await NginxConfigurationCoordinator.RunAsync(() => StopNginxAsync(cancellationToken), cancellationToken);
             case EnvironmentKind.MySql:
                 ThrowIfExternalMySql("启动与停止");
                 return await RunMySqlServiceActionAsync("stop", cancellationToken);
@@ -294,7 +294,9 @@ public sealed partial class EnvironmentRuntimeService
         return $"{DisplayName(kind)} 已重启。";
     }
     public Task<string> UninstallAsync(EnvironmentKind kind, CancellationToken cancellationToken = default)
-        => Task.Run(() => UninstallCoreAsync(kind, cancellationToken), cancellationToken);
+        => Task.Run(() => kind == EnvironmentKind.Nginx
+            ? NginxConfigurationCoordinator.RunAsync(() => UninstallCoreAsync(kind, cancellationToken), cancellationToken)
+            : UninstallCoreAsync(kind, cancellationToken), cancellationToken);
 
     private async Task<string> UninstallCoreAsync(EnvironmentKind kind, CancellationToken cancellationToken)
     {

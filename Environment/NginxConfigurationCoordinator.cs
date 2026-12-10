@@ -16,6 +16,8 @@ internal static class NginxConfigurationCoordinator
         await Gate.WaitAsync(token);
         try
         {
+            using var processLock = await CrossProcessFileLock.AcquireAsync(
+                System.IO.Path.Combine(ComponentPaths.RuntimeStateRoot, "nginx-config.lock"), token);
             Held.Value = true;
             return await action();
         }

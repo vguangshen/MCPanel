@@ -13,7 +13,10 @@ namespace MCPanel;
 
 public sealed partial class EnvironmentInstaller
 {
-    private async Task InstallNginxAsync(EnvironmentDownloadSettings downloads, Action<InstallProgress> progress, CancellationToken cancellationToken)
+    private Task InstallNginxAsync(EnvironmentDownloadSettings downloads, Action<InstallProgress> progress, CancellationToken cancellationToken)
+        => NginxConfigurationCoordinator.RunAsync(() => InstallNginxCoreAsync(downloads, progress, cancellationToken), cancellationToken);
+
+    private async Task InstallNginxCoreAsync(EnvironmentDownloadSettings downloads, Action<InstallProgress> progress, CancellationToken cancellationToken)
     {
         var root = ComponentPaths.SelectNginxInstallRoot();
         Directory.CreateDirectory(root);
