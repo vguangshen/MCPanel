@@ -394,7 +394,8 @@ public static class NginxProductProxyService
 
     private static bool AreEquivalent(NginxRuntimeOptions left, NginxRuntimeOptions right)
     {
-        if (NginxConfigurationCoordinator.Revision(left) != NginxConfigurationCoordinator.Revision(right)) return false;
+        if (System.Text.Json.JsonSerializer.Serialize(left.GlobalWebsiteBinding) !=
+            System.Text.Json.JsonSerializer.Serialize(right.GlobalWebsiteBinding)) return false;
         if (left.ListenPort != right.ListenPort ||
             left.ProxyEnabled != right.ProxyEnabled ||
             !string.Equals(left.ProxyTarget, right.ProxyTarget, StringComparison.OrdinalIgnoreCase) ||
