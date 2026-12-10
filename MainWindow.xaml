@@ -1005,11 +1005,13 @@
                     <StackPanel Grid.Row="1" Margin="0">
                         <Border Style="{StaticResource Card}" Padding="12" Margin="0,8,0,0">
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="全局域名绑定" Style="{StaticResource WebsitePrimaryActionButton}"
-                                        Margin="12,0,0,0" Click="GlobalWebsiteBinding_Click" />
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Content="SSL 证书管理" Style="{StaticResource WebsiteActionButton}" Margin="10,0,0,0" Click="WebsiteCertificates_Click" />
+                                    <Button Content="全局域名绑定" Style="{StaticResource WebsitePrimaryActionButton}" Margin="10,0,0,0" Click="GlobalWebsiteBinding_Click" />
+                                </StackPanel>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="全局网站访问" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" />
-                                    <TextBlock Text="统一 HTTPS 域名，按产品子目录访问。当前为部署预览。"
+                                    <TextBlock Text="统一 HTTPS 域名，按产品子目录访问。支持公网及 FRP 接入。"
                                                Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
                                 </StackPanel>
                             </DockPanel>

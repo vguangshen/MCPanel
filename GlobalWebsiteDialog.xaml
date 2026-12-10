@@ -44,7 +44,10 @@
                                 <TextBox x:Name="HttpsPortBox" Margin="0,4,0,0" />
                             </StackPanel>
                         </Grid>
-                        <TextBlock Text="已有证书文件（PEM / CRT）" Margin="0,10,0,4" Foreground="{DynamicResource DialogMutedBrush}" />
+                        <DockPanel Margin="0,10,0,4">
+                            <Button DockPanel.Dock="Right" Content="从 SSL 证书库选择" Style="{StaticResource BrowseDialogButton}" Click="ChooseCertificate_Click" />
+                            <TextBlock Text="已有证书文件（PEM / CRT）" VerticalAlignment="Center" Foreground="{DynamicResource DialogMutedBrush}" />
+                        </DockPanel>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="浏览" Style="{StaticResource BrowseDialogButton}" Click="BrowseCertificate_Click" />
                             <TextBox x:Name="CertificateBox" Margin="0,0,8,0" />
@@ -57,8 +60,9 @@
                         <TextBlock Text="排除的产品编号（空格、逗号或换行分隔；留空表示全部兼容产品）" Margin="0,8,0,4" Foreground="{DynamicResource DialogMutedBrush}" TextWrapping="Wrap" />
                         <TextBox x:Name="ExcludedBox" />
                         <CheckBox x:Name="RedirectBox" Content="为全局域名启用 HTTP 到 HTTPS 跳转" Margin="0,8,0,0" />
+                        <CheckBox x:Name="AdoptBox" Content="允许接管已有同域名的单域名 HTTPS2HTTP 代理" Margin="0,8,0,0" Visibility="Collapsed" />
                         <TextBlock x:Name="StatusText" Margin="0,10,0,4" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource DialogMutedBrush}" Text="开发预览：生成计划不会修改 DNS、证书、Nginx 或 FRP。" />
+                                   Foreground="{DynamicResource DialogMutedBrush}" Text="预览不修改配置；确认应用后统一绑定所有兼容产品。外部证书需要另行续期。" />
                         <TextBox x:Name="PreviewBox" IsReadOnly="True" AcceptsReturn="True" MinHeight="100" Height="130"
                                  VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" />
                     </StackPanel>
@@ -66,7 +70,8 @@
             </Border>
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="关闭" IsCancel="True" Click="Close_Click" />
-                <Button Content="预览绑定方案" IsDefault="True" Style="{StaticResource PrimaryDialogButton}" Click="Preview_Click" />
+                <Button Content="预览绑定方案" Click="Preview_Click" />
+                <Button Content="一键绑定 HTTPS" IsDefault="True" Style="{StaticResource PrimaryDialogButton}" Click="Apply_Click" />
             </StackPanel>
         </Grid>
     </Border>

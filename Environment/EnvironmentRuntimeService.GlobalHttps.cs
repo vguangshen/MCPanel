@@ -70,11 +70,12 @@ public sealed partial class EnvironmentRuntimeService
             {
                 // Save Nginx state before entering FRP's transaction. If FRP
                 // fails, restore both the previous config and persisted state.
-                NginxRuntimeManager.SaveOptions(candidate);
-                var applied = await frpManager.ApplyGlobalHttpsProxyAsync(settings, adoptExisting,
-                    previous?.FrpProxyName, previous?.Settings.Domain, cert.Thumbprint, token);
-                candidate.GlobalWebsiteBinding = candidate.GlobalWebsiteBinding! with { FrpProxyName = applied.ProxyName };
-                NginxRuntimeManager.SaveOptions(candidate);
+                await frpManager.ApplyGlobalHttpsProxyAsync(settings, adoptExisting,
+                    previous?.FrpProxyName, previous?.Settings.Domain, cert.Thumbprint, frpPlan =>
+                    {
+                        candidate.GlobalWebsiteBinding = candidate.GlobalWebsiteBinding! with { FrpProxyName = frpPlan.ProxyName };
+                        NginxRuntimeManager.SaveOptions(candidate);
+                    }, token);
                 return $"已验证 FRP HTTPS 入口，绑定 {plan.PublishedRoutes.Count} 个产品。";
             }
 

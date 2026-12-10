@@ -12,7 +12,7 @@ public sealed partial class FrpManager
     internal async Task<FrpGlobalHttpsConfigPlan> ApplyGlobalHttpsProxyAsync(
         GlobalWebsiteAccessSettings settings, bool adoptExisting,
         string? previousName, string? previousDomain,
-        string expectedThumbprint, CancellationToken token)
+        string expectedThumbprint, Action<FrpGlobalHttpsConfigPlan> prepareCommit, CancellationToken token)
     {
         ThrowIfDisposed();
         await _operationLock.WaitAsync(token);
@@ -57,6 +57,7 @@ public sealed partial class FrpManager
                     await RunHttpsCommandAsync("verify -c \"" + candidate + "\"", token);
                     if (!File.ReadAllBytes(ConfigPath).SequenceEqual(originalBytes))
                         throw new InvalidOperationException("FRP 配置已发生变化，请重新预览。");
+                    prepareCommit(plan);
                     AtomicFile.WriteAllText(ConfigPath, plan.Toml, Utf8NoBom);
                     written = true;
                     await RunHttpsCommandAsync("reload " + configArgument, token);

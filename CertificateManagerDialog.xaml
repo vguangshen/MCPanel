@@ -1,0 +1,47 @@
+<local:PanelModalWindow x:Class="MCPanel.CertificateManagerDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MCPanel">
+    <local:PanelModalWindow.Resources>
+        <ResourceDictionary><ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="Resources/PanelDialogControls.xaml" />
+        </ResourceDictionary.MergedDictionaries></ResourceDictionary>
+    </local:PanelModalWindow.Resources>
+    <Border Style="{StaticResource PanelModalSurface}">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <StackPanel>
+                <TextBlock Text="SSL 证书管理" Style="{StaticResource PanelModalTitle}" />
+                <TextBlock Text="集中导入和查看 PEM 证书，统一供网站 HTTPS 绑定使用。"
+                           Style="{StaticResource PanelModalSubtitle}" />
+            </StackPanel>
+            <Border Grid.Row="1" Style="{StaticResource PanelModalContentCard}" Margin="0,12,0,12" Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Content="导入证书" Style="{StaticResource PrimaryDialogButton}" Click="Import_Click" />
+                        <TextBlock x:Name="SummaryText" Text="正在读取证书…" VerticalAlignment="Center" Foreground="{DynamicResource DialogMutedBrush}" TextWrapping="Wrap" />
+                    </DockPanel>
+                    <ListBox x:Name="CertificateList" Grid.Row="1" SelectionChanged="SelectionChanged"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" BorderThickness="0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="8,7">
+                                    <TextBlock Text="{Binding Domains}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource DialogTextBrush}" />
+                                    <TextBlock Text="{Binding Expiry}" Foreground="{DynamicResource DialogMutedBrush}" Margin="0,3,0,0" />
+                                    <TextBlock Text="{Binding Issuer}" Foreground="{DynamicResource DialogMutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="StatusText" Grid.Row="2" Foreground="{DynamicResource DialogMutedBrush}"
+                               Margin="0,8,0,0" TextWrapping="Wrap" Text="导入证书会检查 SAN、有效期和私钥配对，并复制到专用安全目录。" />
+                </Grid>
+            </Border>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="关闭" IsCancel="True" Click="Close_Click" />
+                <Button x:Name="SelectButton" Content="使用所选证书" Style="{StaticResource PrimaryDialogButton}" IsEnabled="False" Click="Select_Click" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</local:PanelModalWindow>

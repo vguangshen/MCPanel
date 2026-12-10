@@ -92,7 +92,8 @@ internal static class WebsiteCertificateStore
         var key = ReadBounded(keyPath);
         EnsureProtectedRoot();
         var version = Path.Combine(Root, Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(version);
+        var versionSecurity = NewPrivateDirectorySecurity();
+        Directory.CreateDirectory(version, versionSecurity);
         try
         {
             AssertProtectedDirectory(version, requireProtected: false);
@@ -101,6 +102,8 @@ internal static class WebsiteCertificateStore
             AtomicFile.WriteAllText(fullchain, certificate, new UTF8Encoding(false));
             AtomicFile.WriteAllText(privateKey, key, new UTF8Encoding(false));
             var info = Inspect(fullchain, privateKey, requiredDomain);
+            EnsureAdminOwner(fullchain);
+            EnsureAdminOwner(privateKey);
             AssertProtectedFile(fullchain);
             AssertProtectedFile(privateKey);
             return info;
@@ -237,15 +240,31 @@ internal static class WebsiteCertificateStore
         WebDirectorySecurity.RejectReparseAncestors(parent);
         if (!Directory.Exists(Root))
         {
-            var security = new DirectorySecurity();
-            security.SetAccessRuleProtection(true, false);
-            security.SetOwner(Administrators);
-            foreach (var identity in new[] { Administrators, SystemAccount })
-                security.AddAccessRule(new FileSystemAccessRule(identity, FileSystemRights.FullControl,
-                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
-            Directory.CreateDirectory(Root, security);
+            Directory.CreateDirectory(Root, NewPrivateDirectorySecurity());
         }
         AssertProtectedDirectory(Root, requireProtected: true);
+    }
+
+    private static DirectorySecurity NewPrivateDirectorySecurity()
+    {
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(true, false);
+        security.SetOwner(Administrators);
+        foreach (var identity in new[] { Administrators, SystemAccount })
+            security.AddAccessRule(new FileSystemAccessRule(identity, FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        return security;
+    }
+
+    private static void EnsureAdminOwner(string path)
+    {
+        var security = File.GetAccessControl(path, AccessControlSections.Owner);
+        var owner = (SecurityIdentifier)security.GetOwner(typeof(SecurityIdentifier));
+        if (!owner.Equals(Administrators) && !owner.Equals(SystemAccount))
+        {
+            security.SetOwner(Administrators);
+            File.SetAccessControl(path, security);
+        }
     }
 
     private static void AssertProtectedDirectory(string path, bool requireProtected)

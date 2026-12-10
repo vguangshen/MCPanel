@@ -123,7 +123,7 @@ public sealed class InstalledProductItem : ObservableObject
             var domain = new ProductWebsiteService(new EnvironmentRuntimeService()).Load(ProductId);
             DomainDisplayText = domain.Enabled
                 ? $"独立域名：{domain.Domains}{(domain.SslEnabled ? $" · HTTPS :{domain.HttpsPort}" : $" · HTTP :{domain.HttpPort}")}"
-                : "独立域名：未配置";
+                : ResolveGlobalDomainDisplay(ProductId);
         }
         catch
         {
@@ -175,6 +175,19 @@ public sealed class InstalledProductItem : ObservableObject
         PoolDisplayText = $"应用程序池：{info.ApplicationPool}";
         Url = info.Url;
 
+    }
+
+    private static string ResolveGlobalDomainDisplay(string productId)
+    {
+        var options = NginxRuntimeManager.LoadOptions();
+        var profile = options?.GlobalWebsiteBinding;
+        if (profile is null) return "独立域名：未配置";
+        var rule = options!.Rules.FirstOrDefault(candidate => candidate.Enabled &&
+            string.Equals(candidate.ManagedWebsiteId, GlobalWebsiteRoutePlanner.ManagedPrefix + productId, StringComparison.OrdinalIgnoreCase));
+        if (rule is null) return "全局域名：未纳入";
+        var settings = profile.Settings;
+        var authority = settings.Domain + (settings.HttpsPort == 443 ? "" : ":" + settings.HttpsPort.ToString(CultureInfo.InvariantCulture));
+        return "全局域名：https://" + authority + rule.LocationPath;
     }
 
     public string? GetTomcatDeploymentPath() => FindTomcatDeployment()?.Path;

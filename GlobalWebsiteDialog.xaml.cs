@@ -10,11 +10,15 @@ namespace MCPanel;
 public partial class GlobalWebsiteDialog : PanelModalWindow
 {
     private readonly EnvironmentRuntimeService _runtime;
+    private readonly FrpManager _frpManager;
     private bool _ready;
+    private bool _dark;
+    internal bool Applied { get; private set; }
 
-    internal GlobalWebsiteDialog(EnvironmentRuntimeService runtime)
+    internal GlobalWebsiteDialog(EnvironmentRuntimeService runtime, FrpManager frpManager)
     {
         _runtime = runtime;
+        _frpManager = frpManager;
         InitializeComponent();
         var options = runtime.GetNginxOptions();
         var profile = options.GlobalWebsiteBinding;
@@ -31,7 +35,7 @@ public partial class GlobalWebsiteDialog : PanelModalWindow
         UpdateMode(false);
     }
 
-    public void ApplyTheme(bool dark) => PanelThemeService.Apply(dark, Resources);
+    public void ApplyTheme(bool dark) { _dark = dark; PanelThemeService.Apply(dark, Resources); }
 
     private void ModeChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -43,6 +47,7 @@ public partial class GlobalWebsiteDialog : PanelModalWindow
         var frp = ModeBox.SelectedIndex == 1;
         HttpPortLabel.Text = frp ? "本地中转端口" : "HTTP 端口";
         RedirectBox.IsEnabled = !frp;
+        AdoptBox.Visibility = frp ? Visibility.Visible : Visibility.Collapsed;
         if (frp) RedirectBox.IsChecked = false;
         if (resetPort)
             HttpPortBox.Text = (frp ? 17443 : NginxProductProxyService.ResolveDefaultPublicPort(_runtime.GetNginxOptions())).ToString(CultureInfo.InvariantCulture);
@@ -61,41 +66,84 @@ public partial class GlobalWebsiteDialog : PanelModalWindow
         if (picker.ShowDialog(this) == true) box.Text = picker.FileName;
     }
 
-    private void Preview_Click(object sender, RoutedEventArgs e)
+    private void ChooseCertificate_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            var mode = ModeBox.SelectedIndex == 1 ? GlobalWebsiteIngressMode.FrpHttpsToHttp : GlobalWebsiteIngressMode.PublicNginx;
-            var cert = CertificateBox.Text.Trim();
-            var key = KeyBox.Text.Trim();
-            if (!File.Exists(cert) || !File.Exists(key))
-                throw new InvalidOperationException("请选择存在的证书与私钥文件。");
-
-            var settings = new GlobalWebsiteAccessSettings(DomainBox.Text, mode, ParsePort(HttpPortBox.Text),
-                ParsePort(HttpsPortBox.Text), cert, key, RedirectBox.IsChecked == true);
-            var excluded = ExcludedBox.Text.Split(new[] { ' ', ',', '，', ';', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-            var plan = GlobalWebsiteRoutePlanner.Build(settings, _runtime.GetNginxOptions().Rules,
-                NginxProductProxyService.LoadProductRoutes(), excluded);
-            var result = new StringBuilder();
-            result.AppendLine($"计划发布 {plan.PublishedRoutes.Count} 个产品，排除 {plan.SkippedRoutes.Count} 个。");
-            foreach (var route in plan.PublishedRoutes)
-                result.AppendLine(route.Url);
-            foreach (var skipped in plan.SkippedRoutes)
-                result.AppendLine($"未发布：{skipped.ProductId}（{skipped.Reason}）");
-            if (plan.FrpProxyToml is not null)
+            var domain = GlobalWebsiteRoutePlanner.NormalizeDomain(DomainBox.Text);
+            var dialog = new CertificateManagerDialog(domain) { Owner = this };
+            dialog.ApplyTheme(_dark);
+            if (dialog.ShowDialog() == true && dialog.SelectedCertificate is { } info)
             {
-                result.AppendLine();
-                result.AppendLine("FRP HTTPS 代理预览（尚未写入 frpc.toml）：");
-                result.AppendLine(plan.FrpProxyToml);
+                CertificateBox.Text = info.CertificatePath;
+                KeyBox.Text = info.PrivateKeyPath;
             }
-            PreviewBox.Text = result.ToString();
-            StatusText.Text = "规划检查完成。尚未检查证书匹配、真实端口占用、DNS 或公网可达性，也未应用任何配置。";
         }
-        catch (Exception error)
+        catch (Exception error) { StatusText.Text = error.Message; }
+    }
+
+    private (GlobalWebsiteAccessPlan Plan, string[] Excluded, string Revision) Preview()
+    {
+        var mode = ModeBox.SelectedIndex == 1 ? GlobalWebsiteIngressMode.FrpHttpsToHttp : GlobalWebsiteIngressMode.PublicNginx;
+        var cert = CertificateBox.Text.Trim();
+        var key = KeyBox.Text.Trim();
+        if (!File.Exists(cert) || !File.Exists(key))
+            throw new InvalidOperationException("请选择存在的证书与私钥文件。");
+        var settings = new GlobalWebsiteAccessSettings(DomainBox.Text, mode, ParsePort(HttpPortBox.Text),
+            ParsePort(HttpsPortBox.Text), cert, key, RedirectBox.IsChecked == true);
+        var excluded = ExcludedBox.Text.Split(new[] { ' ', ',', '，', ';', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        var current = _runtime.GetNginxOptions();
+        var plan = GlobalWebsiteRoutePlanner.Build(settings, current.Rules, NginxProductProxyService.LoadProductRoutes(), excluded);
+        var result = new StringBuilder();
+        result.AppendLine($"计划发布 {plan.PublishedRoutes.Count} 个产品，排除 {plan.SkippedRoutes.Count} 个。");
+        foreach (var route in plan.PublishedRoutes) result.AppendLine(route.Url);
+        foreach (var skipped in plan.SkippedRoutes) result.AppendLine($"未发布：{skipped.ProductId}（{skipped.Reason}）");
+        if (plan.FrpProxyToml is not null)
         {
-            PreviewBox.Clear();
-            StatusText.Text = error.Message;
+            result.AppendLine();
+            result.AppendLine("FRP HTTPS 代理示意（应用时检查并复用符合条件的已有代理）：");
+            result.AppendLine(plan.FrpProxyToml);
         }
+        PreviewBox.Text = result.ToString();
+        StatusText.Text = "规划完成。正式应用会验证证书、配置及实际 HTTPS 入口；原访问方式保持不变。";
+        return (plan, excluded, NginxConfigurationCoordinator.Revision(current));
+    }
+
+    private void Preview_Click(object sender, RoutedEventArgs e)
+    {
+        try { Preview(); }
+        catch (Exception error) { PreviewBox.Clear(); StatusText.Text = error.Message; }
+    }
+
+    private async void Apply_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var proposal = Preview();
+            if (proposal.Plan.PublishedRoutes.Count == 0)
+                throw new InvalidOperationException("没有可发布的教学产品。");
+            var settings = proposal.Plan.Settings;
+            var confirm = MessageBox.Show(
+                $"确定将 {proposal.Plan.PublishedRoutes.Count} 个教学产品发布到 {settings.Domain} 吗？\n" +
+                "以后新安装的兼容产品将自动继承。已有独立域名和原 IP 访问方式保留；排除项只影响新全局入口。\n" +
+                (settings.Mode == GlobalWebsiteIngressMode.FrpHttpsToHttp
+                    ? "FRPS 需已配置 HTTPS 虚拟主机端口，DNS 应直接指向 FRPS。已有同域名代理只在明确勾选接管时修改。"
+                    : "需要公网 DNS 和防火墙允许 HTTPS。不会自动停止其他监听服务。"),
+                "全局域名绑定", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes) return;
+            var adopt = AdoptBox.IsChecked == true;
+            IsEnabled = false;
+            StatusText.Text = "正在校验证书、应用配置和验证 HTTPS 入口…";
+            var message = await Task.Run(() => _runtime.ApplyGlobalWebsiteAsync(settings, proposal.Excluded, _frpManager,
+                adopt, proposal.Revision));
+            Applied = true;
+            var stored = _runtime.GetNginxOptions().GlobalWebsiteBinding?.Settings;
+            if (stored is not null) { CertificateBox.Text = stored.CertificatePath; KeyBox.Text = stored.PrivateKeyPath; }
+            StatusText.Text = message;
+            MessageBox.Show(message, "全局域名绑定", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception error) { StatusText.Text = error.Message; }
+        finally { IsEnabled = true; }
     }
 
     private static int ParsePort(string value)
