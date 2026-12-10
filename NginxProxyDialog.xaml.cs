@@ -11,6 +11,8 @@ public partial class NginxProxyDialog : PanelModalWindow
     private readonly string _loadedRevision;
     private readonly ObservableCollection<NginxProxyRuleRow> _rules = [];
     private readonly List<NginxProxyRule> _suppressedRules = [];
+    private readonly List<NginxProxyRule> _globalRules = [];
+    private readonly GlobalWebsiteBindingProfile? _globalBinding;
 
     public NginxProxyDialog(EnvironmentRuntimeService runtimeService)
     {
@@ -19,8 +21,14 @@ public partial class NginxProxyDialog : PanelModalWindow
 
         var options = NginxRuntimeManager.NormalizeOptions(runtimeService.GetNginxOptions());
         _loadedRevision = NginxConfigurationCoordinator.Revision(options);
+        _globalBinding = options.GlobalWebsiteBinding;
         foreach (var rule in options.Rules.Select(NginxRuntimeManager.NormalizeRule))
         {
+            if (GlobalWebsiteRoutePlanner.IsManagedRule(rule))
+            {
+                _globalRules.Add(rule);
+                continue;
+            }
             if (NginxProductProxyService.IsSuppressedManagedProductId(rule.ManagedProductId))
             {
                 _suppressedRules.Add(rule);
@@ -139,13 +147,15 @@ public partial class NginxProxyDialog : PanelModalWindow
                                !visibleProductIds.Contains(productId))
                 .Select(NginxRuntimeManager.NormalizeRule));
 
+            rules.AddRange(_globalRules);
             var firstEnabled = rules.FirstOrDefault(rule => rule.Enabled) ?? rules.First();
             var options = new NginxRuntimeOptions
             {
                 ListenPort = firstEnabled.ListenPort,
                 ProxyEnabled = rules.Any(rule => rule.Enabled),
                 ProxyTarget = firstEnabled.ProxyTarget,
-                Rules = rules
+                Rules = rules,
+                GlobalWebsiteBinding = _globalBinding
             };
 
             NginxRuntimeManager.ValidateOptions(options);

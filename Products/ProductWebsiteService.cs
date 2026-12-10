@@ -241,7 +241,8 @@ internal sealed class ProductWebsiteService
             ListenPort = current.ListenPort,
             ProxyEnabled = rules.Any(rule => rule.Enabled),
             ProxyTarget = rules.FirstOrDefault(rule => rule.Enabled)?.ProxyTarget ?? current.ProxyTarget,
-            Rules = rules
+            Rules = rules,
+            GlobalWebsiteBinding = current.GlobalWebsiteBinding
         });
     }
 

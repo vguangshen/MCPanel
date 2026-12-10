@@ -34,7 +34,7 @@ internal static class NginxConfigurationCoordinator
         var normalized = NginxRuntimeManager.NormalizeOptions(options);
         return JsonSerializer.Serialize(new
         {
-            normalized.ListenPort, normalized.ProxyEnabled, normalized.ProxyTarget, normalized.Rules
+            normalized.ListenPort, normalized.ProxyEnabled, normalized.ProxyTarget, normalized.Rules, normalized.GlobalWebsiteBinding
         });
     }
 

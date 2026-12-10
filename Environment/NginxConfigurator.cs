@@ -33,7 +33,7 @@ internal static class NginxConfigurator
     {
         var savedOptions = NginxRuntimeManager.LoadOptions();
         var minimumRules = policy == NginxSavedRulesPolicy.Install ? 2 : 1;
-        if (savedOptions is not null && savedOptions.Rules.Count >= minimumRules)
+        if (savedOptions is not null && (savedOptions.Rules.Count >= minimumRules || savedOptions.GlobalWebsiteBinding is not null))
         {
             return await ApplySavedRulesAsync(nginxRoot, NginxRuntimeManager.NormalizeOptions(savedOptions), testConfiguration, policy, cancellationToken);
         }

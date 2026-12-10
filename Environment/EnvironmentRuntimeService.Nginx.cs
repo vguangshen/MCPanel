@@ -27,6 +27,7 @@ public sealed partial class EnvironmentRuntimeService
     private async Task<string> SaveNginxOptionsCoreAsync(NginxRuntimeOptions options, CancellationToken cancellationToken)
     {
         var normalized = NginxRuntimeManager.NormalizeOptions(options);
+        normalized = GlobalWebsiteRoutePlanner.Reconcile(normalized, NginxProductProxyService.LoadProductRoutes());
         NginxRuntimeManager.ValidateOptions(normalized);
 
         var nginxExe = RequireNginxExe();

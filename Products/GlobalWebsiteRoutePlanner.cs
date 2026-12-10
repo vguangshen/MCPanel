@@ -6,15 +6,20 @@ namespace MCPanel;
 
 // Planning is intentionally side-effect free. Deployment, certificate issuance,
 // and external reachability verification are separate operations.
-internal enum GlobalWebsiteIngressMode
+public enum GlobalWebsiteIngressMode
 {
     PublicNginx,
     FrpHttpsToHttp
 }
 
-internal sealed record GlobalWebsiteAccessSettings(
+public sealed record GlobalWebsiteAccessSettings(
     string Domain, GlobalWebsiteIngressMode Mode, int HttpPort, int HttpsPort,
     string CertificatePath, string PrivateKeyPath, bool RedirectHttpToHttps = false);
+
+// Persist an explicit administrator-enabled binding with the generated Nginx
+// rules, including when every product is temporarily uninstalled.
+public sealed record GlobalWebsiteBindingProfile(
+    GlobalWebsiteAccessSettings Settings, string[] ExcludedProductIds);
 
 internal sealed record GlobalWebsitePublishedRoute(string ProductId, string Path, int BackendPort, string Url);
 internal sealed record GlobalWebsiteSkippedRoute(string ProductId, string Reason);
@@ -38,6 +43,23 @@ internal static class GlobalWebsiteRoutePlanner
 
     internal static bool IsLoopbackRule(NginxProxyRule rule) =>
         IsManagedRule(rule) && !rule.SslEnabled;
+
+    internal static NginxRuntimeOptions Reconcile(NginxRuntimeOptions options,
+        IEnumerable<NginxProductProxyService.ProductRoute> deployedRoutes)
+    {
+        // Legacy configurations are untouched unless a global binding exists.
+        if (options.GlobalWebsiteBinding is null) return options;
+        var profile = options.GlobalWebsiteBinding;
+        var plan = Build(profile.Settings, options.Rules, deployedRoutes, profile.ExcludedProductIds);
+        return NginxRuntimeManager.NormalizeOptions(new NginxRuntimeOptions
+        {
+            ListenPort = options.ListenPort,
+            ProxyEnabled = options.ProxyEnabled,
+            ProxyTarget = options.ProxyTarget,
+            Rules = plan.Rules.ToList(),
+            GlobalWebsiteBinding = profile with { Settings = plan.Settings }
+        });
+    }
 
     internal static GlobalWebsiteAccessPlan Build(
         GlobalWebsiteAccessSettings requested, IEnumerable<NginxProxyRule> currentRules,

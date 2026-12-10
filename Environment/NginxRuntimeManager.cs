@@ -15,6 +15,7 @@ public sealed class NginxRuntimeOptions
     public bool ProxyEnabled { get; set; } = true;
     public string ProxyTarget { get; set; } = "http://127.0.0.1:9287";
     public List<NginxProxyRule> Rules { get; set; } = [];
+    public GlobalWebsiteBindingProfile? GlobalWebsiteBinding { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.Now;
 
     public IEnumerable<NginxProxyRule> EnabledRules => Rules.Where(rule => rule.Enabled);
@@ -202,6 +203,7 @@ public static class NginxRuntimeManager
             ProxyEnabled = rules.Any(rule => rule.Enabled),
             ProxyTarget = firstEnabled.ProxyTarget,
             Rules = rules,
+            GlobalWebsiteBinding = options.GlobalWebsiteBinding,
             UpdatedAt = DateTimeOffset.Now
         };
     }

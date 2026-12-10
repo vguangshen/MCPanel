@@ -75,8 +75,10 @@ public static class NginxProductProxyService
             ProxyEnabled = mergedRules.Any(rule => rule.Enabled),
             ProxyTarget = mergedRules.FirstOrDefault(rule => rule.Enabled)?.ProxyTarget
                 ?? current.ProxyTarget,
-            Rules = mergedRules
+            Rules = mergedRules,
+            GlobalWebsiteBinding = current.GlobalWebsiteBinding
         });
+        merged = GlobalWebsiteRoutePlanner.Reconcile(merged, routes);
 
         if (AreEquivalent(current, merged))
         {
@@ -357,7 +359,7 @@ public static class NginxProductProxyService
         return normalized;
     }
 
-    private static IEnumerable<ProductRoute> LoadProductRoutes()
+    internal static IEnumerable<ProductRoute> LoadProductRoutes()
     {
         var routes = ProductDeploymentService.LoadIisDeploymentInfos()
             .Select(info => CreateRoute(info.ProductId, info.ApplicationPath, info.Port))
@@ -392,6 +394,7 @@ public static class NginxProductProxyService
 
     private static bool AreEquivalent(NginxRuntimeOptions left, NginxRuntimeOptions right)
     {
+        if (NginxConfigurationCoordinator.Revision(left) != NginxConfigurationCoordinator.Revision(right)) return false;
         if (left.ListenPort != right.ListenPort ||
             left.ProxyEnabled != right.ProxyEnabled ||
             !string.Equals(left.ProxyTarget, right.ProxyTarget, StringComparison.OrdinalIgnoreCase) ||
