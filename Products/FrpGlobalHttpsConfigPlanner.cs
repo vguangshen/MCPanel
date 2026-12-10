@@ -16,7 +16,8 @@ internal sealed record FrpGlobalHttpsConfigPlan(string Toml, string ProxyName,
 internal static class FrpGlobalHttpsConfigPlanner
 {
     internal static FrpGlobalHttpsConfigPlan Build(string original, GlobalWebsiteAccessSettings settings,
-        bool allowAdoptExisting = false, string? previouslyOwnedProxy = null, string? previouslyOwnedDomain = null)
+        bool allowAdoptExisting = false, string? previouslyOwnedProxy = null, string? previouslyOwnedDomain = null,
+        GlobalWebsiteAccessSettings? expectedPreviousSettings = null)
     {
         if (settings.Mode != GlobalWebsiteIngressMode.FrpHttpsToHttp)
             throw new InvalidOperationException("只有 FRP 接入模式可以规划 HTTPS 代理。");
@@ -45,7 +46,8 @@ internal static class FrpGlobalHttpsConfigPlanner
             var domains = ReadDomains(proxy);
             if (previouslyOwnedProxy is not null && name == previouslyOwnedProxy)
             {
-                if (oldDomain is null || !IsCompatible(proxy, oldDomain))
+                if (oldDomain is null || !IsCompatible(proxy, oldDomain) ||
+                    (expectedPreviousSettings is not null && !MatchesManagedEndpoint(proxy, expectedPreviousSettings)))
                     throw new InvalidOperationException("原受管 FRP 代理已被修改，不能自动覆盖。");
                 owned = proxy;
             }
@@ -110,10 +112,7 @@ internal static class FrpGlobalHttpsConfigPlanner
         var matches = proxies.Where(p => ReadString(p, "name") == name).ToArray();
         if (matches.Length != 1 || !IsCompatible(matches[0], settings.Domain))
             throw new InvalidOperationException("受管 FRP 代理已被修改或移除，请核对配置后再解除绑定。");
-        var plugin = (TomlTable)matches[0]["plugin"];
-        if (ReadString(plugin, "localAddr") != "127.0.0.1:" + settings.HttpPort.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
-            !SamePath(ReadString(plugin, "crtPath"), settings.CertificatePath) ||
-            !SamePath(ReadString(plugin, "keyPath"), settings.PrivateKeyPath))
+        if (!MatchesManagedEndpoint(matches[0], settings))
             throw new InvalidOperationException("FRP 中转地址或证书文件已被手动修改，不能自动删除该代理。");
         // Removing the final member of a non-empty start allowlist would
         // turn it into an unrestricted allowlist and activate other proxies.
@@ -139,6 +138,33 @@ internal static class FrpGlobalHttpsConfigPlanner
         if (!SameValue(before, SnapshotUnrelated(reparsed, name)) || !SameValue(model, reparsed))
             throw new InvalidOperationException("FRP 解除绑定配置往返校验失败。");
         return output;
+    }
+
+    internal static void EnsureManualEditPreservesBinding(string proposed, GlobalWebsiteBindingProfile? binding)
+    {
+        if (binding?.Settings.Mode != GlobalWebsiteIngressMode.FrpHttpsToHttp) return;
+        if (string.IsNullOrWhiteSpace(binding.FrpProxyName))
+            throw new InvalidOperationException("全局 HTTPS 代理记录不完整，请先在网站管理中处理。");
+        // Reuse the same ownership, collision and endpoint checks as renewal.
+        // This is validation only: the editor keeps the user's actual TOML.
+        var plan = Build(proposed, binding.Settings, previouslyOwnedProxy: binding.FrpProxyName,
+            previouslyOwnedDomain: binding.Settings.Domain, expectedPreviousSettings: binding.Settings);
+        if (plan.RequiresAdminListener)
+            throw new InvalidOperationException("全局 HTTPS 正在使用 FRPC 本地认证管理接口，不能将其关闭或改为外部监听。");
+        var model = Parse(proposed);
+        if (model.TryGetValue("start", out var start) &&
+            (start is not TomlArray list || list.Any(x => x is not string) ||
+             (list.Count > 0 && !list.Any(x => Equals(x, binding.FrpProxyName)))))
+            throw new InvalidOperationException("FRP start 白名单不能排除受管 HTTPS 代理，请在网站管理中解除绑定后再修改。");
+    }
+
+    private static bool MatchesManagedEndpoint(TomlTable proxy, GlobalWebsiteAccessSettings settings)
+    {
+        if (!IsCompatible(proxy, settings.Domain)) return false;
+        var plugin = (TomlTable)proxy["plugin"];
+        return ReadString(plugin, "localAddr") == "127.0.0.1:" + settings.HttpPort.ToString(System.Globalization.CultureInfo.InvariantCulture) &&
+            SamePath(ReadString(plugin, "crtPath"), settings.CertificatePath) &&
+            SamePath(ReadString(plugin, "keyPath"), settings.PrivateKeyPath);
     }
 
     private static bool SamePath(string left, string right)

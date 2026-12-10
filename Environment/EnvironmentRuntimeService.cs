@@ -322,6 +322,8 @@ public sealed partial class EnvironmentRuntimeService
                 TomcatProductStartupManager.RemoveRegistration();
                 return "Tomcat Windows 服务、共享运行环境及实例运行进程已卸载；产品文件保持由产品管理单独处理。";
             case EnvironmentKind.Nginx:
+                if (NginxRuntimeManager.LoadOptions()?.GlobalWebsiteBinding?.Settings.Mode == GlobalWebsiteIngressMode.FrpHttpsToHttp)
+                    throw new InvalidOperationException("Nginx 仍承载全局 FRP HTTPS 入口。请先在“网站”中解除全局绑定，避免远程代理指向已释放的本地端口。");
                 var nginxRoot = Path.GetDirectoryName(RequireNginxExe())!;
                 NginxRuntimeManager.EnsureSafeDeleteRoot(nginxRoot);
                 await RunRuntimeUninstallAsync("nginx", log => BuildNginxUninstallScript(nginxRoot, log), cancellationToken);

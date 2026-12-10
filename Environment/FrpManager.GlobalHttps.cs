@@ -11,7 +11,8 @@ public sealed partial class FrpManager
     internal async Task<FrpGlobalHttpsConfigPlan> ApplyGlobalHttpsProxyAsync(
         GlobalWebsiteAccessSettings settings, bool adoptExisting,
         string? previousName, string? previousDomain,
-        string expectedThumbprint, Action<FrpGlobalHttpsConfigPlan> prepareCommit, CancellationToken token)
+        string expectedThumbprint, Action<FrpGlobalHttpsConfigPlan> prepareCommit, CancellationToken token,
+        GlobalWebsiteAccessSettings? expectedPreviousSettings = null)
     {
         ThrowIfDisposed();
         await _operationLock.WaitAsync(token);
@@ -29,7 +30,8 @@ public sealed partial class FrpManager
 
                 var originalBytes = File.ReadAllBytes(ConfigPath);
                 var original = Encoding.UTF8.GetString(originalBytes).TrimStart('\uFEFF');
-                var plan = FrpGlobalHttpsConfigPlanner.Build(original, settings, adoptExisting, previousName, previousDomain);
+                var plan = FrpGlobalHttpsConfigPlanner.Build(original, settings, adoptExisting, previousName, previousDomain,
+                    expectedPreviousSettings);
                 if (plan.RequiresAdminListener)
                     throw new InvalidOperationException("请先启用 FRPC 的 127.0.0.1 管理接口及用户名密码；此操作不会自动重启 FRP。");
 

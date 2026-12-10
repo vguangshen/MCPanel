@@ -138,4 +138,24 @@ public sealed class FrpGlobalHttpsConfigPlannerTests
         Assert.IsFalse(removed.ContainsKey("proxies"));
         Assert.AreEqual(7000L, removed["serverPort"]);
     }
+
+    [TestMethod]
+    public void ManualEditorRejectsStalePagesAndProtectsOwnedHttpsWithoutBlockingOtherChanges()
+    {
+        var settings = Settings();
+        var plan = FrpGlobalHttpsConfigPlanner.Build(Original, settings);
+        var binding = new GlobalWebsiteBindingProfile(settings, Array.Empty<string>(), plan.ProxyName);
+        var revision = FrpManager.ComputeConfigRevision(plan.Toml);
+        FrpManager.EnsureConfigRevision(revision, plan.Toml);
+        var otherPort = plan.Toml.Replace("8872", "8873");
+        Assert.ThrowsException<InvalidOperationException>(() => FrpManager.EnsureConfigRevision(revision, otherPort));
+        FrpGlobalHttpsConfigPlanner.EnsureManualEditPreservesBinding(otherPort, binding);
+        var changed = plan.Toml.Replace("127.0.0.1:17443", "127.0.0.1:9999");
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            FrpGlobalHttpsConfigPlanner.EnsureManualEditPreservesBinding(changed, binding));
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            FrpGlobalHttpsConfigPlanner.Build(changed, settings, previouslyOwnedProxy: plan.ProxyName,
+                previouslyOwnedDomain: settings.Domain, expectedPreviousSettings: settings));
+        FrpGlobalHttpsConfigPlanner.EnsureManualEditPreservesBinding("arbitrary legacy config", null);
+    }
 }

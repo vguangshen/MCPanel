@@ -360,7 +360,15 @@ public sealed partial class FrpManager : IDisposable
                     var form = await ReadFormAsync(context.Request);
                     using var processLock = await CrossProcessFileLock.AcquireAsync(ConfigurationLockPath, CancellationToken.None);
                     await _frpFilesLock.WaitAsync();
-                    try { WriteNormalizedConfig(ConfigPath, form.GetValueOrDefault("toml", DefaultClientConfig())); }
+                    try
+                    {
+                        var current = File.Exists(ConfigPath) ? File.ReadAllText(ConfigPath, Encoding.UTF8) : DefaultClientConfig();
+                        EnsureConfigRevision(form.GetValueOrDefault("revision", ""), current);
+                        var proposed = form.GetValueOrDefault("toml", DefaultClientConfig());
+                        var binding = NginxRuntimeManager.LoadOptions()?.GlobalWebsiteBinding;
+                        FrpGlobalHttpsConfigPlanner.EnsureManualEditPreservesBinding(proposed, binding);
+                        WriteNormalizedConfig(ConfigPath, proposed);
+                    }
                     finally { _frpFilesLock.Release(); }
                     await RedirectAsync(context, BuildManagementPath("saved=1"));
                     return;
@@ -397,6 +405,7 @@ public sealed partial class FrpManager : IDisposable
         var statusColor = IsRunning ? "#188038" : "#d93025";
         var errorHtml = string.IsNullOrWhiteSpace(error) ? "" : $"""<div class="error">{Html(error)}</div>""";
         var token = Html(Uri.EscapeDataString(_managementToken));
+        var revision = ComputeConfigRevision(toml);
 
         return $$$"""
             <!doctype html>
@@ -457,6 +466,8 @@ public sealed partial class FrpManager : IDisposable
                 <section class="card">
                   <form method="post" action="/save?token={{{token}}}">
                     <label>frpc.toml</label>
+                    <input type="hidden" name="revision" value="{{{revision}}}">
+                    <p class="hint">由网站管理接管的全局 HTTPS 代理请在“网站”栏目修改。配置发生后台更新后，需要重新加载本页再保存。</p>
                     <textarea name="toml" spellcheck="false">{{{Html(toml)}}}</textarea>
                     <div class="row" style="margin-top:16px">
                       <button type="submit">保存配置</button>
@@ -815,6 +826,18 @@ public sealed partial class FrpManager : IDisposable
         }
 
         WriteNormalizedConfig(ConfigPath, updated);
+    }
+
+    internal static string ComputeConfigRevision(string toml)
+    {
+        using var sha = SHA256.Create();
+        return Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(NormalizeTomlForProcess(toml))));
+    }
+
+    internal static void EnsureConfigRevision(string expected, string current)
+    {
+        if (!string.Equals(expected, ComputeConfigRevision(current), StringComparison.Ordinal))
+            throw new InvalidOperationException("FRP 配置已被其他操作或 SSL 自动续期更新，请重新加载页面再保存。");
     }
 
     internal static string NormalizeTomlForProcess(string toml) =>

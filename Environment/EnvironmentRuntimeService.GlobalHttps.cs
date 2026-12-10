@@ -78,7 +78,7 @@ public sealed partial class EnvironmentRuntimeService
                     {
                         candidate.GlobalWebsiteBinding = candidate.GlobalWebsiteBinding! with { FrpProxyName = frpPlan.ProxyName };
                         NginxRuntimeManager.SaveOptions(candidate);
-                    }, token);
+                    }, token, previous?.Settings);
                 return $"已验证 FRP HTTPS 入口，绑定 {plan.PublishedRoutes.Count} 个产品。";
             }
 
