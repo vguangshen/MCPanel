@@ -82,6 +82,11 @@ jobs:
         run: |
           dotnet test MCPanel.Tests/MCPanel.Tests.csproj --configuration Release --framework net462 --no-build
 
+      - name: Verify real FRPC and FRPS HTTPS deployment on loopback
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: .\MCPanel.Tests\Verify-FrpHttpsLoopback.ps1
+
       - name: Verify official SQL Server downloads and 2017 installation media
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
