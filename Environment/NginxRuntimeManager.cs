@@ -339,6 +339,16 @@ public static class NginxRuntimeManager
         }
 
 
+        foreach (var ingress in enabledRules.Where(GlobalWebsiteRoutePlanner.IsLoopbackRule).GroupBy(rule => rule.ListenPort))
+        {
+            if (enabledRules.Any(rule => !GlobalWebsiteRoutePlanner.IsLoopbackRule(rule) &&
+                (rule.ListenPort == ingress.Key || (rule.SslEnabled && rule.HttpsPort == ingress.Key))) ||
+                ingress.Select(rule => rule.ServerName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
+            {
+                throw new InvalidOperationException($"FRP 全局网站中转端口 {ingress.Key} 必须独占。");
+            }
+        }
+
         var conflictingServer = enabledRules
             .GroupBy(rule => $"{rule.ListenPort}|{rule.ServerName.ToLowerInvariant()}")
             .FirstOrDefault(group => group
@@ -620,7 +630,8 @@ public static class NginxRuntimeManager
 
         if (!first.SslEnabled)
         {
-            yield return BuildProxyServerBlock(listenPort, serverName, locations, sslDirectives: string.Empty);
+            yield return BuildProxyServerBlock(listenPort, serverName, locations, sslDirectives: string.Empty,
+                loopbackOnly: GlobalWebsiteRoutePlanner.IsLoopbackRule(first));
             yield break;
         }
 
@@ -656,14 +667,16 @@ public static class NginxRuntimeManager
         string serverName,
         string locations,
         string sslDirectives,
-        bool ssl = false)
+        bool ssl = false, bool loopbackOnly = false)
     {
         var sslSuffix = ssl ? " ssl" : string.Empty;
+        var listenAddress = loopbackOnly ? "127.0.0.1:" : string.Empty;
+        var localDirectives = loopbackOnly ? "            absolute_redirect off;" + Environment.NewLine : string.Empty;
         return $$"""
                 server {
-                    listen       {{listenPort}}{{sslSuffix}};
+                    listen       {{listenAddress}}{{listenPort}}{{sslSuffix}};
                     server_name  {{EscapeNginxToken(serverName)}};
-            {{sslDirectives}}
+            {{localDirectives}}{{sslDirectives}}
 
             {{locations}}
                 }
@@ -684,7 +697,8 @@ public static class NginxRuntimeManager
             ? $"            limit_rate {rule.MaxRateKbps}k;{Environment.NewLine}"
             : string.Empty;
         var cookiePathDirective = string.Empty;
-        if (!string.IsNullOrWhiteSpace(rule.ManagedWebsiteId) &&
+        if (!GlobalWebsiteRoutePlanner.IsManagedRule(rule) &&
+            !string.IsNullOrWhiteSpace(rule.ManagedWebsiteId) &&
             Uri.TryCreate(rule.ProxyTarget, UriKind.Absolute, out var targetUri) &&
             targetUri.AbsolutePath.Length > 1)
         {
@@ -694,14 +708,16 @@ public static class NginxRuntimeManager
             cookiePathDirective = $"            proxy_cookie_path {EscapeNginxLocation(upstreamPath)} /;{Environment.NewLine}";
         }
 
-        return $$"""
+        var forwardedProto = GlobalWebsiteRoutePlanner.IsLoopbackRule(rule) ? "https" : "$scheme";
+        var forwardedHost = GlobalWebsiteRoutePlanner.IsManagedRule(rule) ? "$server_name" : "$host";
+        return $"""
                     location {{EscapeNginxLocation(rule.LocationPath)}} {
                         proxy_pass {{rule.ProxyTarget}};
                         proxy_http_version 1.1;
-                        proxy_set_header Host $host;
+                        proxy_set_header Host {{forwardedHost}};
                         proxy_set_header X-Real-IP $remote_addr;
                         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-                        proxy_set_header X-Forwarded-Proto $scheme;
+                        proxy_set_header X-Forwarded-Proto {{forwardedProto}};
             {{rateDirective}}{{cookiePathDirective}}{{upgradeHeaders}}
                     }
             """;
