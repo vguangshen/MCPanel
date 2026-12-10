@@ -55,7 +55,7 @@ internal static class WebsiteAcmeIssuance
             if (string.IsNullOrEmpty(profile.ProtectedAccountKey))
                 WebsiteAcmeProfileStore.Save(profile = profile with
                     { ProtectedAccountKey = WebsiteAcmeProfileStore.Protect(accountKey.ToPem()) });
-            var acme = new AcmeContext(profile.Staging ? WellKnownServers.LetsEncryptStagingV2 : WellKnownServers.LetsEncryptV2, accountKey);
+            var acme = new AcmeContext(new Uri(profile.Staging ? "https://acme-staging-v02.api.letsencrypt.org/directory" : "https://acme-v02.api.letsencrypt.org/directory"), accountKey);
             // The UI requires the operator to accept Let's Encrypt subscriber
             // terms before creating or updating a profile.
             await acme.NewAccount(email, true);
