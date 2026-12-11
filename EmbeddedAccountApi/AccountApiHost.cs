@@ -136,7 +136,7 @@ namespace MarchCenter.AccountApi
             catch (AccountApiException error)
             {
                 _audit.Write(audit, false, error.Message, error.Code, error);
-                WriteJson(http.Response, error.StatusCode, new { error = error.Message, code = error.Code, requestId });
+                WriteError(http.Response, error.StatusCode, new { error = error.Message, code = error.Code, requestId });
             }
             catch (System.Data.Common.DbException error)
             {
@@ -145,18 +145,18 @@ namespace MarchCenter.AccountApi
                 // with the stage, so the platform can show the real cause.
                 var message = DescribeFailure("数据库操作失败", audit.Stage, error);
                 _audit.Write(audit, false, error.Message, "database_error", error);
-                WriteJson(http.Response, 502, new { error = message, code = "database_error", stage = audit.Stage, requestId });
+                WriteError(http.Response, 502, new { error = message, code = "database_error", stage = audit.Stage, requestId });
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
                 var message = DescribeFailure("账号管理 API 无法写入数据目录（" + AccountApiStorage.RootPath + "），请检查该目录权限", audit.Stage, error);
                 _audit.Write(audit, false, error.Message, "storage_unavailable", error);
-                WriteJson(http.Response, 503, new { error = message, code = "storage_unavailable", stage = audit.Stage, requestId });
+                WriteError(http.Response, 503, new { error = message, code = "storage_unavailable", stage = audit.Stage, requestId });
             }
             catch (Exception error)
             {
                 _audit.Write(audit, false, error.Message, "internal_error", error);
-                WriteJson(http.Response, 500, new { error = "账号管理服务内部错误（" + error.GetType().Name + (string.IsNullOrEmpty(audit.Stage) ? "" : "，阶段 " + audit.Stage) + "，请求编号 " + requestId + "）", code = "internal_error", stage = audit.Stage, requestId });
+                WriteError(http.Response, 500, new { error = "账号管理服务内部错误（" + error.GetType().Name + (string.IsNullOrEmpty(audit.Stage) ? "" : "，阶段 " + audit.Stage) + "，请求编号 " + requestId + "）", code = "internal_error", stage = audit.Stage, requestId });
             }
             finally { try { http.Response.Close(); } catch { } }
         }
@@ -367,6 +367,16 @@ namespace MarchCenter.AccountApi
         private static void ValidatePassword(string value) { if (string.IsNullOrWhiteSpace(value) || value.Length > 128) throw new AccountApiException("密码不能为空且不能超过 128 位"); }
         private static void SetAudit(AuditContext value, string action, string system, string username, string database, string table, string stage) { value.Action=action;value.System=system;value.Username=username;value.Database=database;value.Table=table;value.Stage=stage; }
         private void WriteJson(HttpListenerResponse response, int statusCode, object value) { if (response.OutputStream == null) return; var bytes = Encoding.UTF8.GetBytes(_json.Serialize(value)); response.StatusCode=statusCode;response.ContentType="application/json; charset=utf-8";response.ContentEncoding=Encoding.UTF8;response.ContentLength64=bytes.Length;response.OutputStream.Write(bytes,0,bytes.Length); }
+
+        // An error reply is best effort: when the success reply already failed
+        // part-way (typically the caller timed out and closed the connection),
+        // the headers or Content-Length are committed and a second reply can only
+        // throw. Drop the connection instead of leaking an unobserved exception.
+        private void WriteError(HttpListenerResponse response, int statusCode, object value)
+        {
+            try { WriteJson(response, statusCode, value); }
+            catch (Exception) { try { response.Abort(); } catch { } }
+        }
         private static void ApplyResponseHeaders(HttpListenerResponse response, string requestId) { response.Headers["Cache-Control"]="no-store";response.Headers["X-Content-Type-Options"]="nosniff";response.Headers["X-Frame-Options"]="DENY";response.Headers["X-Request-Id"]=requestId; }
         /// <summary>
         /// A short, single-line description safe to return to the platform:
