@@ -65,7 +65,7 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void AccountAndSettingsReflowAndRecoverAcrossRepeatedResize()
+    public void AccountPageReflowsAndRecoversAcrossRepeatedResize()
     {
         Exception? failure = null;
         using var completed = new ManualResetEventSlim();
@@ -77,22 +77,11 @@ public sealed partial class ReliabilityTests
                 window = CreateUiTestWindow();
                 window.Show();
                 var account = (AccountApiPage)window.FindName("AccountApiPageControl");
-                var settings = (ScrollViewer)window.FindName("SettingsPage");
-                var settingsScrollBarStyle = settings.Resources[typeof(ScrollBar)] as Style;
-                Assert.IsNotNull(settingsScrollBarStyle,
-                    "面板设置外层滚动条必须显式使用软件自带样式。");
-                Assert.IsNotNull(settingsScrollBarStyle!.BasedOn,
-                    "面板设置外层滚动条必须基于软件自带滚动条样式。");
-                var appearance = (Border)window.FindName("AppearanceSettingsCard");
-                double? wideGeneralHeight = null, wideStartupHeight = null;
-                var startup = (Border)window.FindName("StartupSettingsCard");
-                double? wideHeight = null;
                 foreach (var width in new[] { 1440d, 1024d, 1280d, 1024d, 1440d })
                 {
                     window.Width = width;
                     window.Height = 720d;
                     account.Visibility = Visibility.Visible;
-                    settings.Visibility = Visibility.Visible;
                     window.UpdateLayout();
                     window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                     window.UpdateLayout();
@@ -101,7 +90,6 @@ public sealed partial class ReliabilityTests
                     var connection = (Grid)account.FindName("ConnectionGrid");
                     var diagnostics = (Grid)account.FindName("DiagnosticsGrid");
                     var scroll = (ScrollViewer)account.FindName("PageScroll");
-                    var narrow = width == 1024d;
                     Assert.IsTrue(metrics.ColumnDefinitions.Count >= 2 && metrics.ColumnDefinitions.Count <= 4);
                     Assert.IsTrue(connection.ColumnDefinitions.Count >= 1 && connection.ColumnDefinitions.Count <= 2);
                     Assert.IsTrue(diagnostics.ColumnDefinitions.Count >= 1 && diagnostics.ColumnDefinitions.Count <= 2);
@@ -114,31 +102,6 @@ public sealed partial class ReliabilityTests
                         .Transform(new Point(0d, bottomCard.ActualHeight));
                     Assert.IsTrue(bottom.Y <= scroll.ActualHeight + 1d,
                         "日志卡片底部必须可以通过纵向滚动到达。");
-                    var general = (Border)window.FindName("GeneralSettingsCard");
-                    if (narrow)
-                    {
-                        Assert.IsTrue(double.IsNaN(general.Height) && double.IsNaN(startup.Height),
-                            "设置卡片高度由网格决定，不能写死。");
-                    }
-                    if (width == 1440d)
-                    {
-                        if (wideHeight.HasValue)
-                        {
-                            Assert.AreEqual(wideHeight.Value, appearance.ActualHeight, 1d,
-                                "反复缩放后应恢复原来的卡片高度。");
-                            Assert.AreEqual(wideGeneralHeight!.Value, general.ActualHeight, 1d,
-                                "反复缩放后常规设置卡片高度不能累积增长。");
-                            Assert.AreEqual(wideStartupHeight!.Value, startup.ActualHeight, 1d,
-                                "反复缩放后开机自启动卡片高度不能累积增长。");
-                        }
-                        var columns = (Grid)general.Parent;
-                        var appearanceBottom = appearance.TransformToAncestor(columns).Transform(new Point(0d, appearance.ActualHeight)).Y;
-                        var startupBottom = startup.TransformToAncestor(columns).Transform(new Point(0d, startup.ActualHeight)).Y;
-                        Assert.AreEqual(appearanceBottom, startupBottom, 1.01d, "宽窗口设置页左右两列底边应对齐。");
-                        wideHeight = appearance.ActualHeight;
-                        wideGeneralHeight = general.ActualHeight;
-                        wideStartupHeight = startup.ActualHeight;
-                    }
                 }
             }
             catch (Exception ex) { failure = ex; }
@@ -389,7 +352,7 @@ public sealed partial class ReliabilityTests
                 var header = (FrameworkElement)window.FindName("HeaderBar");
                 var rail = (FrameworkElement)window.FindName("NavRail");
                 var brand = (FrameworkElement)window.FindName("HeaderBrand");
-                var windowButtons = (FrameworkElement)window.FindName("HeaderWindowButtons");
+                var windowButtons = (FrameworkElement)window.FindName("HeaderRightArea");
                 double Left(FrameworkElement element) => element.TransformToAncestor(header).Transform(new Point(0d, 0d)).X;
                 var widths = Enumerable.Range(0, 21).Select(step => 600d + step * 50d).ToList();
                 widths.AddRange(Enumerable.Reverse(widths));
@@ -404,7 +367,7 @@ public sealed partial class ReliabilityTests
                     Assert.IsTrue(railLeft >= Left(brand) + brand.ActualWidth - 0.5d,
                         $"{width} 宽度下顶部导航不能压住左侧图标。");
                     Assert.IsTrue(railRight <= Left(windowButtons) + 0.5d,
-                        $"{width} 宽度下顶部导航不能压住窗口按钮。");
+                        $"{width} 宽度下顶部导航不能压住右侧工具区和窗口按钮。");
                     Assert.AreEqual(rail.ActualWidth, navItems.ActualWidth, 0.5d,
                         $"{width} 宽度下导航项不能被裁切。");
                 }
@@ -414,23 +377,9 @@ public sealed partial class ReliabilityTests
                 Assert.IsFalse(IconOnly(), "从紧凑窗口恢复宽窗口后必须恢复导航文字。");
                 Assert.AreEqual(Visibility.Visible, brandText.Visibility);
 
-                var general = (FrameworkElement)window.FindName("GeneralSettingsCard");
-                var startup = (FrameworkElement)window.FindName("StartupSettingsCard");
-                Assert.AreSame(window.FindName("SettingsCardsGrid"), general.Parent);
-                Assert.AreSame(general.Parent, startup.Parent);
-                Assert.AreEqual(1, Grid.GetColumn(general));
-                Assert.AreEqual(2, Grid.GetRowSpan(general), "数据库工具应跨左列系统信息与存储两行。");
-                var systemInfo = (FrameworkElement)window.FindName("SystemInfoSettingsCard");
-                Assert.AreEqual(0, Grid.GetColumn(systemInfo));
-                Assert.AreEqual(0, Grid.GetRow(systemInfo), "系统信息应位于设置页左列顶部。");
-                Assert.AreEqual(1, Grid.GetColumn(startup),
-                    "宽窗口应保持设置页双列布局。");
-
-                applyResponsiveLayout.Invoke(window, new object[] { 660d, 480d });
-                window.UpdateLayout();
-                Assert.AreEqual(0, Grid.GetColumn(startup), "很窄的窗口应把设置卡片排成一列。");
-                Assert.AreEqual(1, Grid.GetRowSpan(general));
-                Assert.AreEqual(4, Grid.GetRow(startup), "单列时开机自启动排在最后。");
+                Assert.IsNull(window.FindName("SettingsPage"), "面板设置已改为顶部齿轮按钮打开的弹窗。");
+                var gear = (FrameworkElement)window.FindName("PanelSettingsButton");
+                Assert.IsTrue(gear.IsVisible && gear.ActualWidth > 0d, "顶部工具区必须显示面板设置按钮。");
             }
             catch (Exception ex)
             {

@@ -10,9 +10,6 @@ public partial class MainWindow
 {
     private const double ResponsiveLayoutEpsilon = 0.5d;
     private const double CompactShellBreakpoint = 1180d;
-    /// <summary>Below this width the settings cards stack in one column.</summary>
-    private const double CompactSettingsBreakpoint = 700d;
-    private const double SettingsCardGap = 12d;
     /// <summary>Below this width the products toolbar hides its status text.</summary>
     private const double ProductsStatusTextBreakpoint = 1000d;
     private const double CompactShellHeightBreakpoint = 760d;
@@ -132,7 +129,6 @@ public partial class MainWindow
             ApplyShellDensity(compactShell);
             ApplyProductsHeaderDensity(responsiveWidth);
             ApplyResponsivePageDensity(responsiveWidth, responsiveHeight);
-            ApplySettingsResponsiveColumns(responsiveWidth < CompactSettingsBreakpoint);
         }
         finally
         {
@@ -229,45 +225,5 @@ public partial class MainWindow
     private void ApplyProductsHeaderDensity(double width)
     {
         ProductStoreStatusText.Visibility = width < ProductsStatusTextBreakpoint ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    /// <summary>
-    /// Settings use two columns, like the other pages. Left: 系统信息, 存储与目录,
-    /// 外观主题; right: 数据库工具 (spanning the first two rows) and 开机自启动.
-    /// The grid keeps both columns' bottoms level. Narrow windows stack the
-    /// five cards in one column.
-    /// </summary>
-    private void ApplySettingsResponsiveColumns(bool singleColumn)
-    {
-        if (SettingsCardsGrid is null || SettingsCardsGrid.ColumnDefinitions.Count < 2)
-        {
-            return;
-        }
-
-        SettingsCardsGrid.ColumnDefinitions[1].Width = singleColumn
-            ? new GridLength(0d)
-            : new GridLength(1d, GridUnitType.Star);
-
-        // (card, two-column row, column, row span, single-column row)
-        var placements = new (FrameworkElement Card, int Row, int Column, int Span, int StackedRow)[]
-        {
-            (SystemInfoSettingsCard, 0, 0, 1, 0),
-            (StorageSettingsCard, 1, 0, 1, 1),
-            (GeneralSettingsCard, 0, 1, 2, 2),
-            (AppearanceSettingsCard, 2, 0, 1, 3),
-            (StartupSettingsCard, 2, 1, 1, 4),
-        };
-
-        foreach (var (card, row, column, span, stackedRow) in placements)
-        {
-            var actualRow = singleColumn ? stackedRow : row;
-            Grid.SetRow(card, actualRow);
-            Grid.SetColumn(card, singleColumn ? 0 : column);
-            Grid.SetRowSpan(card, singleColumn ? 1 : span);
-            var top = actualRow == 0 ? 0d : SettingsCardGap;
-            card.Margin = singleColumn
-                ? new Thickness(0d, top, 0d, 0d)
-                : new Thickness(column == 0 ? 0d : SettingsCardGap / 2d, top, column == 0 ? SettingsCardGap / 2d : 0d, 0d);
-        }
     }
 }

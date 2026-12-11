@@ -475,102 +475,62 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void SettingsPagePlacesThemeAfterDatabaseToolsAndUsesCompactSwitch()
+    public void PanelSettingsOpensFromHeaderGearAsCategorizedDialog()
     {
         Exception? failure = null;
         var completed = new ManualResetEventSlim();
         var thread = new Thread(() =>
         {
             MainWindow? window = null;
+            PanelSettingsDialog? dialog = null;
             try
             {
                 window = CreateUiTestWindow();
-                var navItems = (StackPanel)window.FindName("NavItemsPanel");
-                var settingsNav = navItems.Children
-                    .OfType<RadioButton>()
-                    .Single(button => string.Equals(button.Content as string, "面板设置", StringComparison.Ordinal));
-                settingsNav.IsChecked = true;
-
                 window.Show();
                 window.UpdateLayout();
 
-                var settingsPage = (ScrollViewer)window.FindName("SettingsPage");
-                var databaseHeading = FindVisualChildren<TextBlock>(settingsPage)
-                    .Single(textBlock => textBlock.Text == "数据库工具");
-                var themeHeading = FindVisualChildren<TextBlock>(settingsPage)
-                    .Single(textBlock => textBlock.Text == "外观主题");
-                var databasePoint = databaseHeading.TransformToAncestor(settingsPage).Transform(new Point(0, 0));
-                var themePoint = themeHeading.TransformToAncestor(settingsPage).Transform(new Point(0, 0));
-                // Reading order: 外观主题 follows 数据库工具 — beside it (right
-                // column) on wide windows, below it when the cards stack.
-                Assert.IsTrue(themePoint.X > databasePoint.X + 1d || themePoint.Y > databasePoint.Y,
-                    "外观主题应排列在数据库工具之后。");
-                var systemInfoCard = (Border)window.FindName("SystemInfoSettingsCard");
-                var systemInfoPoint = systemInfoCard.TransformToAncestor(settingsPage).Transform(new Point(0, 0));
-                Assert.IsTrue(systemInfoPoint.Y < databasePoint.Y,
-                    "系统信息应排在数据库工具之前。");
+                // 面板设置 left the page tiles: it is a gear in the header tool
+                // strip, just left of the window buttons.
+                var navItems = (StackPanel)window.FindName("NavItemsPanel");
+                Assert.IsFalse(navItems.Children.OfType<RadioButton>()
+                    .Any(button => string.Equals(button.CommandParameter as string, "Settings", StringComparison.Ordinal)),
+                    "面板设置不应再占用顶部导航页签。");
+                Assert.IsNull(window.FindName("SettingsPage"), "面板设置不再是主窗口中的页面。");
+                var gear = (Button)window.FindName("PanelSettingsButton");
+                var toolStrip = (Panel)window.FindName("HeaderToolButtons");
+                var windowButtons = (FrameworkElement)window.FindName("HeaderWindowButtons");
+                Assert.IsTrue(toolStrip.Children.Contains(gear), "设置按钮应位于顶部工具区。");
+                var header = (FrameworkElement)window.FindName("HeaderBar");
+                var gearRight = gear.TransformToAncestor(header).Transform(new Point(gear.ActualWidth, 0)).X;
+                var buttonsLeft = windowButtons.TransformToAncestor(header).Transform(new Point(0, 0)).X;
+                Assert.IsTrue(gearRight <= buttonsLeft, "设置按钮应位于最小化按钮左侧。");
+                var minimize = ((Panel)windowButtons).Children.OfType<Button>().First();
+                Assert.AreEqual(minimize.ActualWidth, gear.ActualWidth, 0.5d, "设置按钮宽度应与窗口按钮一致。");
+                Assert.AreEqual(minimize.ActualHeight, gear.ActualHeight, 0.5d, "设置按钮高度应与窗口按钮一致。");
+                Assert.AreEqual(minimize.FontSize, gear.FontSize, 0.01d, "设置图标大小应与窗口按钮一致。");
+                Assert.AreEqual(minimize.TransformToAncestor(header).Transform(new Point(0, 0)).Y,
+                    gear.TransformToAncestor(header).Transform(new Point(0, 0)).Y, 0.5d, "设置按钮应与窗口按钮顶边对齐。");
 
-                var appearanceCard = (Border)window.FindName("AppearanceSettingsCard");
-                var startupCard = (Border)window.FindName("StartupSettingsCard");
-                Assert.IsTrue(FindVisualChildren<TextBlock>(settingsPage)
-                    .Any(textBlock => textBlock.Text == "面板运行内存"),
-                    "设置页应显示面板运行内存，而不是产品缓存清理入口。");
-                var clearMemoryButton = FindVisualChildren<Button>(settingsPage)
-                    .Single(button => string.Equals(button.Tag as string, "ClearPanelMemory", StringComparison.Ordinal));
-                Assert.AreEqual("清理内存", clearMemoryButton.Content as string,
-                    "设置页的清理按钮必须执行面板运行内存整理。");
-                Assert.IsFalse(FindVisualChildren<Button>(settingsPage)
-                    .Any(button => string.Equals(button.Tag as string, "ClearProductCache", StringComparison.Ordinal)),
-                    "设置页不能继续暴露会删除产品缓存的按钮。");
-                var appearancePoint = appearanceCard.TransformToAncestor(settingsPage).Transform(new Point(0, 0));
-                var startupPoint = startupCard.TransformToAncestor(settingsPage).Transform(new Point(0, 0));
-                Assert.IsNull(window.FindName("SoftwareUpdateCard"),
-                    "软件更新已移到状态栏，设置页不再显示更新卡片。");
-                Assert.IsTrue(startupPoint.Y >= 0d,
-                    "开机自启动卡片应位于设置页内容中。");
-                Assert.IsTrue(startupCard.ActualHeight > 82d,
-                    "开机自启动卡片应在保留内容空间的基础上适当拉长。");
-                var generalCard = (Border)window.FindName("GeneralSettingsCard");
-                var generalPoint = generalCard.TransformToAncestor(settingsPage).Transform(new Point(0, 0));
-                Assert.AreSame(generalCard.Parent, startupCard.Parent, "设置卡片应位于同一个网格中。");
-                if (Grid.GetColumn(generalCard) == Grid.GetColumn(systemInfoCard))
-                {
-                    Assert.IsTrue(startupPoint.Y > appearancePoint.Y + appearanceCard.ActualHeight,
-                        "窄窗口中的开机自启动卡片应排列在外观主题卡片下方。");
-                    Assert.IsTrue(appearancePoint.Y > generalPoint.Y + generalCard.ActualHeight,
-                        "窄窗口中的外观主题应排列在数据库工具下方。");
-                }
-                else
-                {
-                    Assert.AreEqual(systemInfoPoint.Y, generalPoint.Y, 1.01d,
-                        "宽窗口中左右两列的卡片顶边应对齐。");
-                    var cardBottomDelta = Math.Abs(
-                        (appearancePoint.Y + appearanceCard.ActualHeight) -
-                        (startupPoint.Y + startupCard.ActualHeight));
-                    Assert.IsTrue(cardBottomDelta <= 1.01d,
-                        $"宽窗口中左列外观主题与右列开机自启动的底边应对齐，允许设备像素舍入误差；实际差值：{cardBottomDelta:0.##}。");
+                dialog = new PanelSettingsDialog(window);
+                dialog.Show();
+                dialog.UpdateLayout();
 
-                    // No card may be stretched into an empty block: the last
-                    // child of each card must end close to the card's bottom.
-                    foreach (var card in new[] { systemInfoCard, appearanceCard })
-                    {
-                        var content = (Panel)card.Child;
-                        var last = content.Children.Cast<FrameworkElement>().Last();
-                        var lastBottom = last.TransformToAncestor(card).Transform(new Point(0, last.ActualHeight)).Y;
-                        var slack = card.ActualHeight - card.Padding.Bottom - card.BorderThickness.Bottom - lastBottom;
-                        Assert.IsTrue(slack <= 60d,
-                            $"{card.Name} 不应被拉伸出大块空白；内容下方空白：{slack:0.##}。");
-                    }
-                }
+                var sectionNav = (Panel)dialog.FindName("SectionNav");
+                CollectionAssert.AreEqual(
+                    new[] { "通用设置", "存储与目录", "数据库工具", "系统信息" },
+                    sectionNav.Children.OfType<RadioButton>().Select(button => button.Content as string).ToArray());
+                Assert.AreEqual(PanelSettingsDialog.GeneralSection, dialog.CurrentSection);
 
-                var startupToggle = FindVisualChildren<ToggleButton>(settingsPage)
+                var appearanceCard = (Border)dialog.FindName("AppearanceSettingsCard");
+                var startupCard = (Border)dialog.FindName("StartupSettingsCard");
+                Assert.IsTrue(appearanceCard.IsVisible && startupCard.IsVisible, "通用设置应包含外观主题与开机自启动。");
+                Assert.IsFalse(((FrameworkElement)dialog.FindName("StorageSectionPanel")).IsVisible,
+                    "一次只显示一个设置分类。");
+                var startupToggle = FindVisualChildren<ToggleButton>(startupCard)
                     .Single(toggle => AutomationProperties.GetName(toggle) == "开机自启动");
                 Assert.IsFalse(FindVisualChildren<ToggleButton>(appearanceCard)
                     .Any(toggle => AutomationProperties.GetName(toggle) == "开机自启动"),
-                    "开机自启动不能继续嵌套在外观主题卡片内。");
-                Assert.IsTrue(FindVisualChildren<ToggleButton>(startupCard)
-                    .Contains(startupToggle),
-                    "开机自启动开关必须属于独立设置卡片。");
+                    "开机自启动不能嵌套在外观主题分组内。");
                 startupToggle.ApplyTemplate();
                 var switchRoot = startupToggle.Template.FindName("SwitchRoot", startupToggle) as Border;
                 var switchTrack = startupToggle.Template.FindName("SwitchTrack", startupToggle) as Border;
@@ -580,6 +540,27 @@ public sealed partial class ReliabilityTests
                 Assert.AreEqual(32d, startupToggle.Height, 0.01d);
                 Assert.AreEqual(42d, switchTrack!.Width, 0.01d);
                 Assert.AreEqual(22d, switchTrack.Height, 0.01d);
+
+                dialog.SelectSection(PanelSettingsDialog.StorageSection);
+                dialog.UpdateLayout();
+                var storage = (FrameworkElement)dialog.FindName("StorageSectionPanel");
+                Assert.IsTrue(storage.IsVisible && !appearanceCard.IsVisible);
+                Assert.IsTrue(FindVisualChildren<TextBlock>(storage).Any(textBlock => textBlock.Text == "面板运行内存"),
+                    "存储与目录应显示面板运行内存。");
+                var clearMemoryButton = FindVisualChildren<Button>(storage)
+                    .Single(button => string.Equals(button.Tag as string, "ClearPanelMemory", StringComparison.Ordinal));
+                Assert.AreEqual("清理内存", clearMemoryButton.Content as string);
+                Assert.IsFalse(FindVisualChildren<Button>(dialog)
+                    .Any(button => string.Equals(button.Tag as string, "ClearProductCache", StringComparison.Ordinal)),
+                    "设置不能暴露会删除产品缓存的按钮。");
+
+                dialog.SelectSection(PanelSettingsDialog.DatabaseSection);
+                dialog.UpdateLayout();
+                var databaseTools = (FrameworkElement)dialog.FindName("GeneralSettingsCard");
+                Assert.IsTrue(databaseTools.IsVisible, "数据库工具分类应显示工具卡片。");
+                Assert.AreEqual(2, FindVisualChildren<ContentControl>(databaseTools)
+                    .Count(control => control.ContentTemplate is not null && control.Content is not null && control is not Button));
+                Assert.IsNull(dialog.FindName("SoftwareUpdateCard"), "软件更新在状态栏，设置中不显示更新卡片。");
             }
             catch (Exception ex)
             {
@@ -587,6 +568,7 @@ public sealed partial class ReliabilityTests
             }
             finally
             {
+                dialog?.Close();
                 window?.Close();
                 completed.Set();
             }
@@ -594,10 +576,10 @@ public sealed partial class ReliabilityTests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
 
-        Assert.IsTrue(completed.Wait(TimeSpan.FromSeconds(60)), "设置页布局与开关渲染测试超时。");
+        Assert.IsTrue(completed.Wait(TimeSpan.FromSeconds(60)), "面板设置弹窗渲染测试超时。");
         if (failure is not null)
         {
-            Assert.Fail($"设置页布局或开机自启动开关不符合设计：{failure}");
+            Assert.Fail($"面板设置入口或弹窗布局不符合设计：{failure}");
         }
     }
 
@@ -609,26 +591,26 @@ public sealed partial class ReliabilityTests
         var thread = new Thread(() =>
         {
             MainWindow? window = null;
+            PanelSettingsDialog? dialog = null;
             try
             {
                 window = CreateUiTestWindow();
                 window.Show();
-                var settingsNav = ((StackPanel)window.FindName("NavItemsPanel")).Children.OfType<RadioButton>()
-                    .Single(button => string.Equals(button.CommandParameter as string, "Settings", StringComparison.Ordinal));
-                settingsNav.IsChecked = true;
-                window.UpdateLayout();
+                dialog = new PanelSettingsDialog(window, PanelSettingsDialog.SystemSection);
+                dialog.Show();
+                dialog.UpdateLayout();
 
                 // The home page no longer has a 系统概览 header: CPU, memory,
                 // OS, panel uptime and version are listed in 面板设置 → 系统信息.
                 Assert.IsNull(window.FindName("HomeHardwareCpuText"));
-                var card = (Border)window.FindName("SystemInfoSettingsCard");
+                var card = (Border)dialog.FindName("SystemInfoSettingsCard");
                 var values = new[]
                 {
-                    (TextBlock)window.FindName("SettingsHardwareCpuText"),
-                    (TextBlock)window.FindName("SettingsHardwareMemoryText"),
-                    (TextBlock)window.FindName("SettingsHardwareOsText"),
-                    (TextBlock)window.FindName("SettingsUptimeText"),
-                    (TextBlock)window.FindName("SettingsVersionText")
+                    (TextBlock)dialog.FindName("SettingsHardwareCpuText"),
+                    (TextBlock)dialog.FindName("SettingsHardwareMemoryText"),
+                    (TextBlock)dialog.FindName("SettingsHardwareOsText"),
+                    (TextBlock)dialog.FindName("SettingsUptimeText"),
+                    (TextBlock)dialog.FindName("SettingsVersionText")
                 };
                 var contentBottom = card.ActualHeight - card.BorderThickness.Bottom - card.Padding.Bottom;
                 var previousBottom = double.MinValue;
@@ -654,6 +636,7 @@ public sealed partial class ReliabilityTests
             }
             finally
             {
+                dialog?.Close();
                 window?.Close();
                 completed.Set();
             }

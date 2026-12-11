@@ -96,17 +96,28 @@
                     <RadioButton Style="{StaticResource NavItem}" Content="账号 API" Tag="&#xE8D4;" Checked="Nav_Checked" CommandParameter="AccountApi" />
                     <RadioButton Style="{StaticResource NavItem}" Content="远程协助" Tag="&#xE8AF;" Checked="Nav_Checked" CommandParameter="RustDesk" />
                     <RadioButton Style="{StaticResource NavItem}" Content="日志" Tag="&#xE8D7;" Checked="Nav_Checked" CommandParameter="Logs" />
-                    <RadioButton Style="{StaticResource NavItem}" Content="面板设置" Tag="&#xE713;" Checked="Nav_Checked" CommandParameter="Settings" />
                     </StackPanel>
                 </Grid>
 
-                <StackPanel x:Name="HeaderWindowButtons" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="4,0,0,0">
-                    <Button Style="{StaticResource TitleBarButton}" Width="40" Content="&#xE921;" Click="Minimize_Click"
-                            ToolTip="最小化" AutomationProperties.Name="最小化" />
-                    <Button x:Name="MaximizeButton" Style="{StaticResource TitleBarButton}" Width="40" Content="&#xE922;" Click="Maximize_Click"
-                            ToolTip="最大化" AutomationProperties.Name="最大化" />
-                    <Button Style="{StaticResource TitleBarButton}" Width="40" Content="&#xE8BB;" Click="Close_Click"
-                            ToolTip="关闭到托盘" AutomationProperties.Name="关闭到托盘" />
+                <!-- Right side: header tools, a thin divider, then the window
+                     buttons. Tools use the window-button style and size and sit on
+                     the same top-aligned row. Future header tools go into
+                     HeaderToolButtons, left of the gear; ChooseHeaderLayout
+                     measures the whole HeaderRightArea. -->
+                <StackPanel x:Name="HeaderRightArea" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="4,0,0,0">
+                    <StackPanel x:Name="HeaderToolButtons" Orientation="Horizontal" VerticalAlignment="Top">
+                        <Button x:Name="PanelSettingsButton" Style="{StaticResource TitleBarButton}" Width="40" Content="&#xE713;" Click="PanelSettings_Click"
+                                ToolTip="面板设置" AutomationProperties.Name="面板设置" />
+                    </StackPanel>
+                    <Border x:Name="HeaderToolDivider" Width="1" Height="16" Background="#4DFFFFFF" VerticalAlignment="Top" Margin="2,12,2,0" />
+                    <StackPanel x:Name="HeaderWindowButtons" Orientation="Horizontal" VerticalAlignment="Top">
+                        <Button Style="{StaticResource TitleBarButton}" Width="40" Content="&#xE921;" Click="Minimize_Click"
+                                ToolTip="最小化" AutomationProperties.Name="最小化" />
+                        <Button x:Name="MaximizeButton" Style="{StaticResource TitleBarButton}" Width="40" Content="&#xE922;" Click="Maximize_Click"
+                                ToolTip="最大化" AutomationProperties.Name="最大化" />
+                        <Button Style="{StaticResource TitleBarButton}" Width="40" Content="&#xE8BB;" Click="Close_Click"
+                                ToolTip="关闭到托盘" AutomationProperties.Name="关闭到托盘" />
+                    </StackPanel>
                 </StackPanel>
 
             </Grid>
@@ -138,7 +149,7 @@
                     <!-- Resources: CPU / memory gauges beside one bar per disk.
                          The card grows with the number of disks, so none is
                          ever clipped; narrow windows put the disks under the
-                         gauges. Hardware details live in 面板设置 → 系统信息. -->
+                         gauges. Hardware details live in the header gear → 面板设置 → 系统信息. -->
                     <Border x:Name="HomeResourceCard" Grid.Row="0" Style="{StaticResource Card}"
                             Padding="{local:Density Normal='16,12', Compact='14,10'}"
                             Margin="0">
@@ -707,198 +718,6 @@
                 <local:AccountApiPage x:Name="AccountApiPageControl" Visibility="Collapsed" />
                 <local:RustDeskPage x:Name="RustDeskPageControl" Visibility="Collapsed" />
                 <local:LogViewerPage x:Name="LogViewerPageControl" Visibility="Collapsed" />
-
-                <ScrollViewer x:Name="SettingsPage"
-                              Visibility="Collapsed"
-                              VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled"
-                              Focusable="True"
-                              KeyboardNavigation.TabNavigation="Local"
-                              HorizontalContentAlignment="Stretch">
-                    <ScrollViewer.Resources>
-                        <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernVerticalScrollBar}" />
-                    </ScrollViewer.Resources>
-                    <Grid MinHeight="0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-
-                    <!-- Two columns like the other pages. Left: 系统信息, 存储与目录,
-                         外观主题; right: 数据库工具 (spanning the first two rows)
-                         and 开机自启动 beside 外观主题. The heights pair up closely,
-                         so no card is stretched into an empty block and both
-                         columns end on the same line without any code. Narrow
-                         windows stack all five cards in one column
-                         (ApplySettingsResponsiveColumns). -->
-                    <Grid x:Name="SettingsCardsGrid" Grid.Row="0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <Border x:Name="SystemInfoSettingsCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource Card}" Padding="20,16" Margin="0,0,6,0">
-                            <StackPanel>
-                                <TextBlock Text="系统信息" Style="{StaticResource CardTitle}" />
-                                <Grid Margin="0,10,0,0">
-                                    <Grid.Resources>
-                                        <Style x:Key="InfoLabel" TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                                            <Setter Property="FontSize" Value="12" />
-                                            <Setter Property="Margin" Value="0,0,12,7" />
-                                        </Style>
-                                        <Style x:Key="InfoValue" TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                            <Setter Property="FontSize" Value="12" />
-                                            <Setter Property="Margin" Value="0,0,0,7" />
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                                            <Setter Property="TextWrapping" Value="NoWrap" />
-                                            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                                        </Style>
-                                    </Grid.Resources>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Text="处理器" Style="{StaticResource InfoLabel}" />
-                                    <TextBlock x:Name="SettingsHardwareCpuText" Grid.Row="0" Grid.Column="1" Text="{Binding HardwareCpuText}" Style="{StaticResource InfoValue}" />
-                                    <TextBlock Grid.Row="1" Text="内存" Style="{StaticResource InfoLabel}" />
-                                    <TextBlock x:Name="SettingsHardwareMemoryText" Grid.Row="1" Grid.Column="1" Text="{Binding HardwareMemoryText}" Style="{StaticResource InfoValue}" />
-                                    <TextBlock Grid.Row="2" Text="操作系统" Style="{StaticResource InfoLabel}" />
-                                    <TextBlock x:Name="SettingsHardwareOsText" Grid.Row="2" Grid.Column="1" Text="{Binding HardwareOsText}" Style="{StaticResource InfoValue}" />
-                                    <TextBlock Grid.Row="3" Text="面板运行" Style="{StaticResource InfoLabel}" />
-                                    <TextBlock x:Name="SettingsUptimeText" Grid.Row="3" Grid.Column="1" Text="{Binding UptimeText}" Style="{StaticResource InfoValue}" />
-                                    <TextBlock Grid.Row="4" Text="面板版本" Style="{StaticResource InfoLabel}" Margin="0,0,12,0" />
-                                    <TextBlock x:Name="SettingsVersionText" Grid.Row="4" Grid.Column="1" Text="{Binding VersionText}" Style="{StaticResource InfoValue}"
-                                               Foreground="{DynamicResource TonalTextBrush}" FontWeight="SemiBold" Margin="0" />
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-
-                        <Border x:Name="StorageSettingsCard" Grid.Row="1" Grid.Column="0" Style="{StaticResource Card}" Padding="20,16" Margin="0,12,6,0">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="*" />
-                                </Grid.RowDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="存储与目录" Style="{StaticResource CardTitle}" />
-                                    <TextBlock Text="统一管理运行环境、产品、缓存和诊断文件的位置。" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,4,0,0" />
-                                </StackPanel>
-                                <Border Grid.Row="1" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource CardLineBrush}"
-                                         BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,8,0,0">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <local:PanelIcon Text="&#xE8B7;" FontSize="14" Foreground="{DynamicResource TonalTextBrush}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{Binding StoreDataRoot}" Foreground="{DynamicResource TextBrush}" FontSize="11"
-                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding StoreDataRoot}" />
-                                    </Grid>
-                                </Border>
-                                <TextBlock Grid.Row="2" Text="所有路径均位于当前软件目录下，迁移时可以和程序及相关数据一并转移。"
-                                            Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0" />
-                                <UniformGrid Grid.Row="3" Columns="4" Margin="0,8,0,0">
-                                    <Button Content="数据目录" MinWidth="0" Height="34" FontSize="12" Padding="8,0" Style="{StaticResource RoundedRectButton}" Margin="0,0,7,0" Click="SettingsAction_Click" Tag="OpenStoreData" />
-                                    <Button Content="运行环境" MinWidth="0" Height="34" FontSize="12" Padding="8,0" Style="{StaticResource RoundedRectTonalButton}" Margin="0,0,7,0" Click="SettingsAction_Click" Tag="OpenRuntime" />
-                                    <Button Content="产品目录" MinWidth="0" Height="34" FontSize="12" Padding="8,0" Style="{StaticResource RoundedRectTonalButton}" Margin="0,0,7,0" Click="SettingsAction_Click" Tag="OpenProducts" />
-                                    <Button Content="诊断日志" MinWidth="0" Height="34" FontSize="12" Padding="8,0" Style="{StaticResource RoundedRectTonalButton}" Margin="0" Click="SettingsAction_Click" Tag="OpenLogs" />
-                                </UniformGrid>
-                                <Grid Grid.Row="4" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,12,0,0">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                                        <TextBlock Text="面板运行内存" Foreground="{DynamicResource TextBrush}" FontSize="12" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding PanelMemoryUsageText}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="8,1,0,0" />
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Content="清理内存" Width="78" Height="30" FontSize="11" Style="{StaticResource RoundedRectTonalButton}"
-                                            ToolTip="回收可释放的托管内存并整理面板工作集，不会删除产品文件。"
-                                            Click="SettingsAction_Click" Tag="ClearPanelMemory" />
-                                </Grid>
-                            </Grid>
-                        </Border>
-
-                        <Border x:Name="GeneralSettingsCard" Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Style="{StaticResource Card}" Padding="20,16" Margin="6,0,0,0">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="数据库工具" Style="{StaticResource CardTitle}" />
-                                    <TextBlock Text="仅检查手动配置路径、软件目录、Windows 默认安装位置和桌面快捷方式；不会扫描整块磁盘。"
-                                               Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
-                                </StackPanel>
-                                <StackPanel Grid.Row="1" Margin="0,12,0,0">
-                                    <ContentControl Content="{Binding NavicatTool}"
-                                                    ContentTemplate="{StaticResource DatabaseToolCardTemplate}" />
-
-                                    <ContentControl Content="{Binding SqlServerTool}"
-                                                    ContentTemplate="{StaticResource DatabaseToolCardTemplate}"
-                                                    Margin="0,8,0,0" />
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-
-                        <Border x:Name="AppearanceSettingsCard" Grid.Row="2" Grid.Column="0" Style="{StaticResource Card}" Padding="20,16" Margin="0,12,6,0">
-                            <StackPanel>
-                                <TextBlock Text="外观主题" Style="{StaticResource CardTitle}" />
-                                <TextBlock Text="选择面板的显示主题，支持跟随系统、浅色与夜间模式。"
-                                           Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,4,0,0"
-                                           TextWrapping="Wrap" />
-                                <UniformGrid Columns="3" Margin="0,12,0,0">
-                                    <RadioButton Content="跟随系统" Tag="System" GroupName="ThemeMode" Style="{StaticResource ThemeSegmentButton}" Margin="0,0,8,0" IsChecked="{Binding IsThemeSystemSelected, Mode=OneWay}" Click="ThemeMode_Click" />
-                                    <RadioButton Content="浅色" Tag="Light" GroupName="ThemeMode" Style="{StaticResource ThemeSegmentButton}" Margin="0,0,8,0" IsChecked="{Binding IsThemeLightSelected, Mode=OneWay}" Click="ThemeMode_Click" />
-                                    <RadioButton Content="夜间" Tag="Dark" GroupName="ThemeMode" Style="{StaticResource ThemeSegmentButton}" IsChecked="{Binding IsThemeDarkSelected, Mode=OneWay}" Click="ThemeMode_Click" />
-                                </UniformGrid>
-
-                            </StackPanel>
-                        </Border>
-
-                        <Border x:Name="StartupSettingsCard" Grid.Row="2" Grid.Column="1" Style="{StaticResource Card}" MinHeight="84" Padding="20,16" Margin="6,12,0,0">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="开机自启动" Style="{StaticResource CardTitle}" />
-                                    <TextBlock Text="登录 Windows 后仅驻留托盘，单击托盘图标再打开面板"
-                                               Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0"
-                                               TextWrapping="Wrap" />
-                                </StackPanel>
-                                <ToggleButton Grid.Column="1"
-                                              Style="{StaticResource PanelToggleSwitch}"
-                                              IsChecked="{Binding IsStartupEnabled, Mode=TwoWay}"
-                                              Click="StartupToggle_Click"
-                                              ToolTip="登录 Windows 后自动启动 MCGoPanel 并驻留托盘"
-                                              AutomationProperties.Name="开机自启动"
-                                              Margin="18,0,0,0" />
-                            </Grid>
-                        </Border>
-                    </Grid>
-                    <!-- Status line for settings actions (open folder, tool installs, startup). -->
-                    <DockPanel Grid.Row="1" Margin="2,12,2,0">
-                        <local:PanelIcon Text="&#xE946;" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <TextBlock Text="{Binding SettingsStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="12"
-                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding SettingsStatus}" />
-                    </DockPanel>
-                    </Grid>
-                </ScrollViewer>
 
                 <Grid x:Name="SitesPage" Visibility="Collapsed"
                       Focusable="True"

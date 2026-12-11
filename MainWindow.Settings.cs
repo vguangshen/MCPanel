@@ -23,7 +23,46 @@ namespace MCPanel;
 
 public partial class MainWindow
 {
-private void StartupToggle_Click(object sender, RoutedEventArgs e)
+    private PanelSettingsDialog? _settingsDialog;
+
+    /// <summary>Owner for pickers raised from 面板设置: the settings dialog while it is open.</summary>
+    private Window SettingsDialogOwner => _settingsDialog is { IsVisible: true } dialog ? dialog : this;
+
+    private void PanelSettings_Click(object sender, RoutedEventArgs e) => OpenPanelSettings();
+
+    /// <summary>
+    /// Opens the 面板设置 dialog (the header gear). Calling it while the dialog
+    /// is already open just switches to <paramref name="section"/>.
+    /// </summary>
+    internal void OpenPanelSettings(string? section = null)
+    {
+        if (_settingsDialog is { IsVisible: true } open)
+        {
+            if (section is not null) open.SelectSection(section);
+            open.Activate();
+            return;
+        }
+
+        RefreshDatabaseToolState();
+        RefreshPanelMemoryUsage();
+        var dialog = new PanelSettingsDialog(this, section);
+        _settingsDialog = dialog;
+        try
+        {
+            dialog.ShowDialog();
+        }
+        finally
+        {
+            _settingsDialog = null;
+            FocusActiveNavigationItem();
+        }
+    }
+
+    internal void RefreshPanelMemoryUsageFromSettings() => RefreshPanelMemoryUsage();
+
+    internal void RefreshDatabaseToolStateFromSettings() => RefreshDatabaseToolState();
+
+    internal void StartupToggle_Click(object sender, RoutedEventArgs e)
     {
         try
         {
@@ -40,7 +79,7 @@ private void StartupToggle_Click(object sender, RoutedEventArgs e)
         }
     }
 
-    private async void SettingsAction_Click(object sender, RoutedEventArgs e)
+    internal async void SettingsAction_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button || button.Tag is not string action)
         {
@@ -303,7 +342,7 @@ private void StartupToggle_Click(object sender, RoutedEventArgs e)
             dialog.FileName = Path.GetFileName(current.ExecutablePath);
         }
 
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(SettingsDialogOwner) != true)
         {
             return;
         }

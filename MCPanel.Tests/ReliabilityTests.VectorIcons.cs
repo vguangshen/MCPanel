@@ -157,12 +157,13 @@ public sealed partial class ReliabilityTests
                     PanelThemeService.Apply(dark, window.Resources);
                     window.UpdateLayout();
                     window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                    Assert.AreEqual(8, FindVisualChildren<RadioButton>(window)
+                    Assert.AreEqual(7, FindVisualChildren<RadioButton>(window)
                         .Count(button => button.Tag is string glyph && PanelIconCatalog.Find(glyph) is not null &&
                                          FindVisualChildren<PanelIcon>(button).Any(icon => icon.Text == glyph)));
                     Assert.IsTrue(FindVisualChildren<PanelIcon>(window).Any(icon => icon.Text == "\uE921"));
                     Assert.IsTrue(FindVisualChildren<PanelIcon>(window).Any(icon => icon.Text == "\uE922"));
                     Assert.IsTrue(FindVisualChildren<PanelIcon>(window).Any(icon => icon.Text == "\uE8BB"));
+                    Assert.IsTrue(FindVisualChildren<PanelIcon>(window).Any(icon => icon.Text == "\uE713"), "顶部工具区的设置齿轮必须渲染为矢量图标。");
                     Assert.IsFalse(FindVisualChildren<TextBlock>(window).Any(text => text.Text.Any(IsPrivateIconCharacter)));
                     SaveVectorIconPreview(window, 1280, 820, dark ? "main-dark" : "main-light");
                 }

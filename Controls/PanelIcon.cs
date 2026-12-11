@@ -76,6 +76,10 @@ internal static class PanelIconCatalog
             ["\uE8B0"] = "M12,20 V4 M5,11 L12,4 19,11", // Update ready (arrow up inside the badge)
             ["\uE99A"] = "M5,7 H19 V20 H5 Z M9,11 H9.1 M15,11 H15.1 M9,16 H15 M12,3 V7 M10,3 H14 M2,11 V16 M22,11 V16", // AI
             ["\uE713"] = "M9,3 H15 L16,6 19,6 21,10 19,12 21,15 19,19 16,18 15,21 H9 L8,18 5,19 3,15 5,12 3,10 5,6 8,6 Z M16,12 A4,4 0 1 1 8,12 A4,4 0 1 1 16,12", // Settings
+            ["\uE1D3"] = "M4,6 A8,3 0 1 1 20,6 A8,3 0 1 1 4,6 M4,6 V18 A8,3 0 0 0 20,18 V6 M4,12 A8,3 0 0 0 20,12", // Database
+            ["\uE790"] = "M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M12,3 V21 M12,7 H19 M12,11 H21 M12,15 H20 M12,19 H17", // Appearance (half-filled circle)
+            ["\uE7E8"] = "M12,3 V11 M7,6.3 A8,8 0 1 0 17,6.3", // Power / startup
+            ["\uE7F7"] = "M3,4 H21 V16 H3 Z M8,20 H16 M12,16 V20 M7,8 H12 M7,12 H15", // System information (monitor)
             ["\uE721"] = "M17,10 A7,7 0 1 1 3,10 A7,7 0 1 1 17,10 M15,15 L21,21", // Search
             ["\uE896"] = "M12,3 V15 M7,10 L12,15 17,10 M4,16 V21 H20 V16", // Download
             ["\uE895"] = "M12,15 V3 M7,8 L12,3 17,8 M4,16 V21 H20 V16", // Upload

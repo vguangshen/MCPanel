@@ -287,7 +287,7 @@ public partial class MainWindow : Window
         PanelThemeService.Apply(dark, Resources);
     }
 
-    private void ThemeMode_Click(object sender, RoutedEventArgs e)
+    internal void ThemeMode_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not RadioButton button || button.Tag is not string value ||
             !Enum.TryParse<PanelThemeMode>(value, ignoreCase: true, out var mode))
@@ -508,7 +508,6 @@ public partial class MainWindow : Window
             "AccountApi" => AccountApiPageControl,
             "RustDesk" => RustDeskPageControl,
             "Logs" => LogViewerPageControl,
-            "Settings" => SettingsPage,
             _ => HomePage
         };
 
@@ -519,7 +518,6 @@ public partial class MainWindow : Window
         SetPageVisibility(AccountApiPageControl, activePage == AccountApiPageControl);
         SetPageVisibility(RustDeskPageControl, activePage == RustDeskPageControl);
         SetPageVisibility(LogViewerPageControl, activePage == LogViewerPageControl);
-        SetPageVisibility(SettingsPage, activePage == SettingsPage);
         SearchBox.Focusable = page == "Products";
         SearchBox.IsTabStop = page == "Products";
         SearchBox.IsEnabled = page == "Products";
@@ -570,11 +568,6 @@ public partial class MainWindow : Window
             _model.RefreshInstalledProducts();
             _model.RefreshCustomWebsites(_customWebsiteService.LoadAll());
             _nextProductRouteSyncUtc = DateTime.MinValue;
-        }
-        else if (page == "Settings")
-        {
-            RefreshDatabaseToolState();
-            RefreshPanelMemoryUsage();
         }
 
     }
