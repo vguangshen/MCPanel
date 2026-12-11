@@ -142,6 +142,8 @@ try {
     $rollback = Join-Path $install 'StoreData\Updates\Rollback\Current'
     [IO.Directory]::CreateDirectory($rollback) | Out-Null
     [IO.File]::Copy($config, (Join-Path $rollback 'MCPanel.exe.config'))
+    # Release the service image before deliberately damaging this test installation.
+    Stop-Service $hostName
     [IO.File]::Delete($executable)
     [IO.File]::WriteAllText($config, '<configuration />')
     $null = Invoke-Setup $install
@@ -159,6 +161,8 @@ try {
 
     $executableHash = (Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash
     $configBytes = [IO.File]::ReadAllBytes($config)
+    # Release the service image before deliberately damaging this test installation.
+    Stop-Service $hostName
     [IO.File]::WriteAllText($library, 'different locked library')
     $handle = [IO.File]::Open($library, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
     try { $null = Invoke-Setup $install -ExpectedExitCode 1 } finally { $handle.Dispose() }
@@ -254,6 +258,6 @@ class Fixture : ServiceBase {
     if (Test-Path -LiteralPath $root) {
         Get-ChildItem -LiteralPath $root -Directory -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | ForEach-Object { [IO.Directory]::Delete($_.FullName, $false) }
         Get-ChildItem -LiteralPath $root -File -Recurse -Force | ForEach-Object { $_.IsReadOnly = $false }
-        Remove-Item -LiteralPath $root -Recurse -Force
+        Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Continue
     }
 }
