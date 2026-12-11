@@ -82,9 +82,15 @@ internal sealed class WebsiteCertificateWindowsService : ServiceBase
     {
         _cancellation?.Cancel();
         RequestAdditionalTime(180000);
-        if (_worker is not null && !_worker.Wait(TimeSpan.FromMinutes(3)))
-            throw new System.TimeoutException("证书服务尚未完成安全停止。");
-        _cancellation?.Dispose();
+        // Never throw here: ServiceBase would report the service as Running
+        // again while its renewal loop is already cancelled, leaving a
+        // "running" service that never renews and an upgrade that cannot
+        // stop it. Deployment rollbacks are bounded, so after the grace
+        // period the stop completes and the process exits.
+        if (!WaitForWorker(TimeSpan.FromMinutes(3)))
+            PanelLog.Write(Path.Combine(ComponentPaths.LogsRoot, "certificate-service.log"),
+                "Certificate service stop grace period elapsed; the pending check will be retried on next start.");
+        else _cancellation?.Dispose();
         _cancellation = null;
         _worker = null;
     }
@@ -92,6 +98,15 @@ internal sealed class WebsiteCertificateWindowsService : ServiceBase
     protected override void OnShutdown()
     {
         _cancellation?.Cancel();
+        // Give an in-flight Nginx/FRP rollback a short, bounded chance to
+        // restore the previous configuration before Windows ends the process.
+        WaitForWorker(TimeSpan.FromSeconds(15));
         base.OnShutdown();
+    }
+
+    private bool WaitForWorker(TimeSpan timeout)
+    {
+        try { return _worker is null || _worker.Wait(timeout); }
+        catch (AggregateException) { return true; }
     }
 }

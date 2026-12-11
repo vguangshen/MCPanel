@@ -30,7 +30,7 @@ public sealed partial class EnvironmentRuntimeService
         // from a user's editable certificate file or DPAPI-specific directory.
         var cert = WebsiteCertificateStore.Import(preview.Settings.CertificatePath,
             preview.Settings.PrivateKeyPath, preview.Settings.Domain);
-        WebsiteCertificateStore.VerifyPublicTrust(cert);
+        var trustWarning = WebsiteCertificateStore.VerifyPublicTrust(cert);
         var settings = preview.Settings with
         {
             CertificatePath = cert.CertificatePath,
@@ -79,12 +79,12 @@ public sealed partial class EnvironmentRuntimeService
                         candidate.GlobalWebsiteBinding = candidate.GlobalWebsiteBinding! with { FrpProxyName = frpPlan.ProxyName };
                         NginxRuntimeManager.SaveOptions(candidate);
                     }, token, previous?.Settings);
-                return $"已验证 FRP HTTPS 入口，绑定 {plan.PublishedRoutes.Count} 个产品。";
+                return $"已验证 FRP HTTPS 入口，绑定 {plan.PublishedRoutes.Count} 个产品。{trustWarning}";
             }
 
             await GlobalWebsiteTlsProbe.VerifyAsync("127.0.0.1", settings.HttpsPort, settings.Domain, cert.Thumbprint, token);
             NginxRuntimeManager.SaveOptions(candidate);
-            return $"已验证本机 HTTPS 入口，绑定 {plan.PublishedRoutes.Count} 个产品。公网 DNS、路由器和防火墙仍需从外网确认。";
+            return $"已验证本机 HTTPS 入口，绑定 {plan.PublishedRoutes.Count} 个产品。公网 DNS、路由器和防火墙仍需从外网确认。{trustWarning}";
         }
         catch (Exception error)
         {

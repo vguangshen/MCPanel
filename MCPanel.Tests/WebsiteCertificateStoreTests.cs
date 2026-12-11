@@ -55,6 +55,46 @@ public sealed class WebsiteCertificateStoreTests
         finally { Directory.Delete(folder, true); }
     }
 
+    [TestMethod]
+    public void RequiresEveryIntermediateInsideThePemChain()
+    {
+        var rootKeys = GenerateKeys();
+        var intermediateKeys = GenerateKeys();
+        var leafKeys = GenerateKeys();
+        var root = Issue("CN=MCPanel Test Root", rootKeys.Public, "CN=MCPanel Test Root", rootKeys.Private, ca: true);
+        var intermediate = Issue("CN=MCPanel Test Intermediate", intermediateKeys.Public, "CN=MCPanel Test Root", rootKeys.Private, ca: true);
+        var leaf = Issue("CN=itmc.example.com", leafKeys.Public, "CN=MCPanel Test Intermediate", intermediateKeys.Private, ca: false);
+        using var rootCert = new System.Security.Cryptography.X509Certificates.X509Certificate2(root.GetEncoded());
+        using var intermediateCert = new System.Security.Cryptography.X509Certificates.X509Certificate2(intermediate.GetEncoded());
+        using var leafCert = new System.Security.Cryptography.X509Certificates.X509Certificate2(leaf.GetEncoded());
+        using var chain = new System.Security.Cryptography.X509Certificates.X509Chain();
+        chain.ChainPolicy.RevocationMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck;
+        chain.ChainPolicy.ExtraStore.Add(intermediateCert);
+        chain.ChainPolicy.ExtraStore.Add(rootCert);
+        chain.Build(leafCert); // Untrusted test root: elements are still resolved.
+        Assert.AreEqual(3, chain.ChainElements.Count);
+
+        // Leaf-only PEM: Windows could complete the chain, other clients cannot.
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            WebsiteCertificateStore.EnsureChainIncluded(chain, Array.Empty<string>()));
+        WebsiteCertificateStore.EnsureChainIncluded(chain, new[] { intermediateCert.Thumbprint.ToLowerInvariant() });
+    }
+
+    private static X509Certificate Issue(string subject, AsymmetricKeyParameter publicKey, string issuer,
+        AsymmetricKeyParameter issuerKey, bool ca)
+    {
+        var generator = new X509V3CertificateGenerator();
+        generator.SetSerialNumber(BigInteger.ValueOf(DateTime.UtcNow.Ticks));
+        generator.SetIssuerDN(new X509Name(issuer));
+        generator.SetSubjectDN(new X509Name(subject));
+        generator.SetNotBefore(DateTime.UtcNow.AddDays(-1));
+        generator.SetNotAfter(DateTime.UtcNow.AddDays(30));
+        generator.SetPublicKey(publicKey);
+        generator.AddExtension(X509Extensions.BasicConstraints, true, ca ? new BasicConstraints(0) : new BasicConstraints(false));
+        if (ca) generator.AddExtension(X509Extensions.KeyUsage, true, new KeyUsage(KeyUsage.KeyCertSign | KeyUsage.CrlSign));
+        return generator.Generate(new Asn1SignatureFactory("SHA256WITHRSA", issuerKey));
+    }
+
     private static AsymmetricCipherKeyPair GenerateKeys()
     {
         var generator = new RsaKeyPairGenerator();

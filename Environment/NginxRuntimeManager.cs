@@ -593,9 +593,15 @@ public static class NginxRuntimeManager
     internal static string BuildManagedConfig(NginxRuntimeOptions options)
     {
         var enabledRules = options.EnabledRules.Select(NormalizeRule).ToArray();
+        // Nginx uses the first server of a listen port as its default server.
+        // Generated global-domain servers are emitted after every existing
+        // server, so requests by IP or another Host keep reaching the legacy
+        // site on shared ports (both the HTTP and the HTTPS listener). Without
+        // a global binding the order is exactly the historical one.
         var servers = enabledRules
             .GroupBy(rule => new { rule.ListenPort, ServerName = rule.ServerName.ToLowerInvariant() })
-            .OrderBy(group => group.Key.ListenPort)
+            .OrderBy(group => group.Any(GlobalWebsiteRoutePlanner.IsManagedRule) ? 1 : 0)
+            .ThenBy(group => group.Key.ListenPort)
             .ThenBy(group => group.Key.ServerName)
             .SelectMany(group => BuildServerBlocks(group.Key.ListenPort, group.First().ServerName, group))
             .ToArray();
@@ -603,6 +609,8 @@ public static class NginxRuntimeManager
         var serverBlocks = servers.Length > 0
             ? string.Join(Environment.NewLine + Environment.NewLine, servers)
             : BuildFallbackServerBlock(options.ListenPort);
+        if (enabledRules.Any(rule => GlobalWebsiteRoutePlanner.IsManagedRule(rule) && rule.SslEnabled))
+            serverBlocks = GlobalPublicPortMap + Environment.NewLine + Environment.NewLine + serverBlocks;
 
         return $$"""
             worker_processes  1;
@@ -671,8 +679,28 @@ public static class NginxRuntimeManager
                     ssl_protocols        TLSv1.2;
                     ssl_session_cache    shared:MCPanelSSL:10m;
         """;
+        if (GlobalWebsiteRoutePlanner.IsManagedRule(first))
+            sslDirectives += Environment.NewLine + UpgradeInsecureRequestsDirective;
         yield return BuildProxyServerBlock(first.HttpsPort, serverName, locations, sslDirectives, ssl: true);
     }
+
+    // Shared-domain products are usually unaware of the HTTPS front end and
+    // build absolute URLs from the backend scheme (for example the common JSP
+    // basePath = scheme://serverName:serverPort/...). Browsers then block
+    // those http:// assets as mixed content. Ask the browser to upgrade them;
+    // the Host/X-Forwarded-* headers below carry the correct public port.
+    private const string UpgradeInsecureRequestsDirective =
+        "            add_header Content-Security-Policy \"upgrade-insecure-requests\" always;";
+
+    // Public authority suffix for the public Nginx mode: omit default ports so
+    // Origin/Referer checks in products keep matching "https://domain".
+    private const string GlobalPublicPortMap = """
+                map $scheme:$server_port $mcpanel_global_port {
+                    default      ":$server_port";
+                    "http:80"    "";
+                    "https:443"  "";
+                }
+            """;
 
     private static string BuildProxyServerBlock(
         int listenPort,
@@ -683,7 +711,9 @@ public static class NginxRuntimeManager
     {
         var sslSuffix = ssl ? " ssl" : string.Empty;
         var listenAddress = loopbackOnly ? "127.0.0.1:" : string.Empty;
-        var localDirectives = loopbackOnly ? "            absolute_redirect off;" + Environment.NewLine : string.Empty;
+        var localDirectives = loopbackOnly
+            ? "            absolute_redirect off;" + Environment.NewLine + UpgradeInsecureRequestsDirective + Environment.NewLine
+            : string.Empty;
         return $$"""
                 server {
                     listen       {{listenAddress}}{{listenPort}}{{sslSuffix}};
@@ -729,7 +759,12 @@ public static class NginxRuntimeManager
         }
 
         var forwardedProto = GlobalWebsiteRoutePlanner.IsLoopbackRule(rule) ? "https" : "$scheme";
-        var forwardedHost = GlobalWebsiteRoutePlanner.IsManagedRule(rule) ? "$server_name" : "$host";
+        var forwardedHost = "$host";
+        var globalDirectives = string.Empty;
+        if (GlobalWebsiteRoutePlanner.IsManagedRule(rule))
+        {
+            (forwardedHost, globalDirectives) = BuildGlobalForwarding(rule);
+        }
         return $$"""
                     location {{EscapeNginxLocation(rule.LocationPath)}} {
                         proxy_pass {{rule.ProxyTarget}};
@@ -738,9 +773,45 @@ public static class NginxRuntimeManager
                         proxy_set_header X-Real-IP $remote_addr;
                         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
                         proxy_set_header X-Forwarded-Proto {{forwardedProto}};
-            {{rateDirective}}{{cookiePathDirective}}{{upgradeHeaders}}
+            {{globalDirectives}}{{rateDirective}}{{cookiePathDirective}}{{upgradeHeaders}}
                     }
             """;
+    }
+
+    /// <summary>
+    /// The backend must see the public authority (domain plus non-default
+    /// port) so generated absolute URLs and redirects stay on the shared HTTPS
+    /// entrance. Backend http:// redirects to that authority become https://.
+    /// </summary>
+    internal static (string Host, string Directives) BuildGlobalForwarding(NginxProxyRule rule)
+    {
+        string host, port, scheme, redirects;
+        var domain = EscapeNginxToken(rule.ServerName);
+        if (GlobalWebsiteRoutePlanner.IsLoopbackRule(rule))
+        {
+            // FRP: the loopback listener port is private; the public entrance
+            // is the FRPS HTTPS vhost port recorded in the rule.
+            var publicPort = rule.HttpsPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            host = rule.HttpsPort == 443 ? domain : domain + ":" + publicPort;
+            port = publicPort;
+            scheme = "https";
+            redirects = $"            proxy_redirect http://{domain}/ https://{host}/;{Environment.NewLine}" +
+                (host == domain ? string.Empty : $"            proxy_redirect http://{host}/ https://{host}/;{Environment.NewLine}");
+        }
+        else
+        {
+            host = "$host$mcpanel_global_port";
+            port = "$server_port";
+            scheme = "$scheme";
+            redirects = $"            proxy_redirect http://$host$mcpanel_global_port/ {scheme}://{host}/;{Environment.NewLine}" +
+                $"            proxy_redirect http://$host/ {scheme}://{host}/;{Environment.NewLine}";
+        }
+
+        var directives =
+            $"            proxy_set_header X-Forwarded-Host {host};{Environment.NewLine}" +
+            $"            proxy_set_header X-Forwarded-Port {port};{Environment.NewLine}" +
+            $"            proxy_redirect default;{Environment.NewLine}" + redirects;
+        return (host, directives);
     }
 
     private static string BuildFallbackServerBlock(int listenPort)

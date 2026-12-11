@@ -38,6 +38,61 @@ public sealed class GlobalWebsiteRoutePlannerTests
     }
 
     [TestMethod]
+    public void PublicModeKeepsLegacyServerAsDefaultOnSharedPorts()
+    {
+        // "itmc" sorts before "localhost": the global server must still be
+        // emitted after the legacy server so IP/other-Host requests keep
+        // reaching the original site (Nginx picks the first server per port).
+        var plan = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.PublicNginx) with { RedirectHttpToHttps = true },
+            new[] { Existing("YX030105") }, new[] { Route("YX030105", 9287) });
+        var config = NginxRuntimeManager.BuildManagedConfig(new NginxRuntimeOptions { Rules = plan.Rules.ToList() });
+        var legacy = config.IndexOf("server_name  localhost;", StringComparison.Ordinal);
+        var global = config.IndexOf("server_name  itmc.example.com;", StringComparison.Ordinal);
+        Assert.IsTrue(legacy >= 0 && global > legacy, "global server must follow the legacy default server");
+        Assert.IsFalse(config.Contains("$server_name;"));
+        StringAssert.Contains(config, "map $scheme:$server_port $mcpanel_global_port");
+        StringAssert.Contains(config, "proxy_set_header Host $host$mcpanel_global_port;");
+        StringAssert.Contains(config, "proxy_set_header X-Forwarded-Port $server_port;");
+        StringAssert.Contains(config, "proxy_redirect http://$host/ $scheme://$host$mcpanel_global_port/;");
+        StringAssert.Contains(config, "add_header Content-Security-Policy \"upgrade-insecure-requests\" always;");
+        // The legacy route keeps its historical headers.
+        StringAssert.Contains(config, "proxy_set_header Host $host;");
+    }
+
+    [TestMethod]
+    public void LegacyConfigurationGetsNoGlobalDirectives()
+    {
+        var config = NginxRuntimeManager.BuildManagedConfig(new NginxRuntimeOptions { Rules = { Existing("YX030105") } });
+        Assert.IsFalse(config.Contains("mcpanel_global_port"));
+        Assert.IsFalse(config.Contains("upgrade-insecure-requests"));
+        Assert.IsFalse(config.Contains("X-Forwarded-Host"));
+        Assert.IsFalse(config.Contains("proxy_redirect"));
+    }
+
+    [TestMethod]
+    public void FrpForwardsThePublicAuthorityIncludingNonDefaultPort()
+    {
+        var plan = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443, 8443),
+            Array.Empty<NginxProxyRule>(), new[] { Route("YT00127", 8080) });
+        var config = NginxRuntimeManager.BuildManagedConfig(new NginxRuntimeOptions { Rules = plan.Rules.ToList() });
+        StringAssert.Contains(config, "proxy_set_header Host itmc.example.com:8443;");
+        StringAssert.Contains(config, "proxy_set_header X-Forwarded-Host itmc.example.com:8443;");
+        StringAssert.Contains(config, "proxy_set_header X-Forwarded-Port 8443;");
+        StringAssert.Contains(config, "proxy_set_header X-Forwarded-Proto https;");
+        StringAssert.Contains(config, "proxy_redirect default;");
+        StringAssert.Contains(config, "proxy_redirect http://itmc.example.com/ https://itmc.example.com:8443/;");
+        StringAssert.Contains(config, "proxy_redirect http://itmc.example.com:8443/ https://itmc.example.com:8443/;");
+        StringAssert.Contains(config, "upgrade-insecure-requests");
+        Assert.IsFalse(config.Contains("mcpanel_global_port"), "FRP mode uses literal authority only");
+
+        var standard = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443),
+            Array.Empty<NginxProxyRule>(), new[] { Route("YT00127", 8080) });
+        var standardConfig = NginxRuntimeManager.BuildManagedConfig(new NginxRuntimeOptions { Rules = standard.Rules.ToList() });
+        StringAssert.Contains(standardConfig, "proxy_set_header Host itmc.example.com;");
+        StringAssert.Contains(standardConfig, "proxy_redirect http://itmc.example.com/ https://itmc.example.com/;");
+    }
+
+    [TestMethod]
     public void FrpUsesOneProxyWithLoopbackIngressAndCorrectForwardedScheme()
     {
         var plan = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443),

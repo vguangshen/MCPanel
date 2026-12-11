@@ -127,6 +127,7 @@ public partial class GlobalWebsiteDialog : PanelModalWindow
             var confirm = MessageBox.Show(
                 $"确定将 {proposal.Plan.PublishedRoutes.Count} 个教学产品发布到 {settings.Domain} 吗？\n" +
                 "以后新安装的兼容产品将自动继承。已有独立域名和原 IP 访问方式保留；排除项只影响新全局入口。\n" +
+                "注意：共享域名下各产品属于同一浏览器安全源，任一产品的脚本漏洞都可能影响其他产品的登录会话；互不信任的系统请排除并使用独立域名。\n" +
                 (settings.Mode == GlobalWebsiteIngressMode.FrpHttpsToHttp
                     ? "FRPS 需已配置 HTTPS 虚拟主机端口，DNS 应直接指向 FRPS。已有同域名代理只在明确勾选接管时修改。"
                     : "需要公网 DNS 和防火墙允许 HTTPS。不会自动停止其他监听服务。"),

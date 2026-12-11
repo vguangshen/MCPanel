@@ -144,7 +144,20 @@ internal static class WebsiteCertificateStore
         return results.OrderByDescending(info => info.NotAfterUtc).ToArray();
     }
 
-    internal static void VerifyPublicTrust(WebsiteCertificateInfo info)
+    // Revocation information that merely cannot be fetched (restricted
+    // outbound networks, CRL/OCSP outages) must not block a trusted,
+    // unrevoked certificate. A certificate known to be revoked still fails.
+    private const X509ChainStatusFlags RevocationUnavailable =
+        X509ChainStatusFlags.RevocationStatusUnknown | X509ChainStatusFlags.OfflineRevocation;
+
+    /// <summary>
+    /// Verifies trust and that the PEM itself carries every intermediate.
+    /// Windows silently downloads missing intermediates (AIA), so a leaf-only
+    /// file would pass here and in the TLS probe while Android, Java and curl
+    /// clients reject the site. Returns a warning when revocation could not
+    /// be checked online.
+    /// </summary>
+    internal static string VerifyPublicTrust(WebsiteCertificateInfo info)
     {
         var certificates = ParseCertificates(ReadBounded(info.CertificatePath));
         using var leaf = new X509Certificate2(certificates[0].GetEncoded());
@@ -163,10 +176,32 @@ internal static class WebsiteCertificateStore
             chain.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
             chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
             chain.ChainPolicy.UrlRetrievalTimeout = TimeSpan.FromSeconds(10);
+            var warning = "";
             if (!chain.Build(leaf))
-                throw new InvalidOperationException("证书链未通过本机可信根及吊销检查；请检查完整证书链和网络连接。");
+            {
+                var failures = chain.ChainStatus.Aggregate(X509ChainStatusFlags.NoError, (all, s) => all | s.Status);
+                if (failures == X509ChainStatusFlags.NoError || (failures & ~RevocationUnavailable) != 0)
+                    throw new InvalidOperationException("证书链未通过本机可信根或吊销检查；请检查完整证书链、系统根证书及证书是否已被吊销。");
+                warning = "证书吊销状态暂时无法在线确认（CRL/OCSP 不可达），已按可信证书链继续。";
+            }
+            EnsureChainIncluded(chain, intermediates.Select(cert => cert.Thumbprint));
+            return warning;
         }
         finally { foreach (var cert in intermediates) cert.Dispose(); }
+    }
+
+    internal static void EnsureChainIncluded(X509Chain chain, IEnumerable<string> providedThumbprints)
+    {
+        var provided = new HashSet<string>(providedThumbprints, StringComparer.OrdinalIgnoreCase);
+        // Elements: [0] leaf, [1..n-2] intermediates, [n-1] trust anchor.
+        for (var index = 1; index < chain.ChainElements.Count - 1; index++)
+        {
+            var element = chain.ChainElements[index].Certificate;
+            if (!provided.Contains(element.Thumbprint))
+                throw new InvalidOperationException(
+                    "证书链不完整：PEM 文件缺少中间证书“" + element.GetNameInfo(X509NameType.SimpleName, false) +
+                    "”。请导入包含完整证书链的 fullchain 文件，否则部分手机和 Java 客户端会拒绝连接。");
+        }
     }
 
     private static string ReadBounded(string path)

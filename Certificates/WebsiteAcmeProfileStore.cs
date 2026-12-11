@@ -10,7 +10,8 @@ internal sealed record WebsiteAcmeProfile(
     string Domain, string Zone, string Email, string ProtectedToken, bool AutoRenew,
     bool Staging, string ProtectedAccountKey = "", string CertificatePath = "", string PrivateKeyPath = "",
     DateTime? LastAttemptUtc = null, string LastStatus = "尚未签发",
-    string? PendingZoneId = null, string? PendingRecordId = null);
+    string? PendingZoneId = null, string? PendingRecordId = null,
+    int DeployFailures = 0, DateTime? LastDeployAttemptUtc = null);
 
 internal static class WebsiteAcmeProfileStore
 {

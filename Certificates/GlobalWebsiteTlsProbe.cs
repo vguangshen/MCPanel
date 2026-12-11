@@ -15,12 +15,16 @@ namespace MCPanel;
 internal static class GlobalWebsiteTlsProbe
 {
     internal const string HealthPath = "/.__mcpanel_https_probe";
+    internal static readonly TimeSpan TotalBudget = TimeSpan.FromSeconds(60);
 
     internal static async Task VerifyAsync(string connectHost, int port, string domain,
         string expectedThumbprint, CancellationToken cancellationToken)
     {
         Exception? lastError = null;
-        for (int attempt = 0; attempt < 5; attempt++)
+        // Bounded total budget: deployments hold the shared Nginx/FRP
+        // configuration locks while probing.
+        var budget = System.Diagnostics.Stopwatch.StartNew();
+        for (int attempt = 0; attempt < 5 && (attempt == 0 || budget.Elapsed < TotalBudget); attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try

@@ -18,8 +18,6 @@ internal static class WebsiteCertificateRenewal
         using var operation = await LockAsync(token);
         var previous = WebsiteAcmeProfileStore.Load(domain, staging);
         var secret = apiToken.Trim();
-        if (previous?.PendingRecordId is not null && (secret.Length > 0 || zone != previous.Zone))
-            throw new InvalidOperationException("原 DNS 验证记录尚待清理，请保留原 Token 和区域再次运行检查。");
         if (secret.Length == 0 && previous is null)
             throw new InvalidOperationException("请输入 Cloudflare API Token。");
         var profile = new WebsiteAcmeProfile(domain, zone, email,
@@ -27,6 +25,17 @@ internal static class WebsiteCertificateRenewal
             automatic, staging, previous?.ProtectedAccountKey ?? "", previous?.CertificatePath ?? "",
             previous?.PrivateKeyPath ?? "", previous?.LastAttemptUtc, previous?.LastStatus ?? "尚未签发",
             previous?.PendingZoneId, previous?.PendingRecordId);
+        var cleanupWarning = "";
+        if (profile.PendingZoneId is not null && profile.PendingRecordId is not null &&
+            (secret.Length > 0 || zone != previous!.Zone))
+        {
+            // The old token may have been revoked, which would otherwise make
+            // the outstanding lease impossible to clear. An operator-supplied
+            // credential or zone change gets one exact cleanup attempt; if it
+            // fails, the lease is released with a precise manual-cleanup note
+            // instead of blocking every future renewal.
+            (profile, cleanupWarning) = await ReleasePendingLeaseAsync(profile, token);
+        }
         // Enrolling a working global certificate does not require immediately
         // replacing it with a newly issued certificate.
         if (!staging && WebsiteAcmeIssuance.CurrentCertificate(profile) is null)
@@ -38,8 +47,28 @@ internal static class WebsiteCertificateRenewal
         }
         WebsiteAcmeProfileStore.Save(profile);
         if (automatic) WebsiteCertificateWindowsServiceManager.EnsureStarted();
-        if (!issueNow) return automatic ? "已保存续期计划，Windows 服务已启动。" : "已保存账户配置，自动续期已关闭。";
-        return await ProcessAsync(profile, manual: true, token);
+        if (!issueNow)
+            return (automatic ? "已保存续期计划，Windows 服务已启动。" : "已保存账户配置，自动续期已关闭。") + cleanupWarning;
+        return await ProcessAsync(profile, manual: true, token) + cleanupWarning;
+    }
+
+    private static async Task<(WebsiteAcmeProfile Profile, string Warning)> ReleasePendingLeaseAsync(
+        WebsiteAcmeProfile profile, CancellationToken token)
+    {
+        var lease = new CloudflareChallengeLease(profile.PendingZoneId!, profile.PendingRecordId!);
+        try
+        {
+            using var cloudflare = new CloudflareDnsChallengeClient(WebsiteAcmeProfileStore.Unprotect(profile.ProtectedToken));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(40));
+            await cloudflare.DeleteAsync(lease, timeout.Token);
+            return (profile with { PendingZoneId = null, PendingRecordId = null }, "");
+        }
+        catch (Exception) when (!token.IsCancellationRequested)
+        {
+            return (profile with { PendingZoneId = null, PendingRecordId = null },
+                $" 注意：上次遗留的 DNS 验证记录无法用当前凭据删除，请在 Cloudflare 手动删除 _acme-challenge.{profile.Domain} 的 TXT 记录（记录 ID {lease.RecordId}）。");
+        }
     }
 
     internal static async Task CheckAllAsync(CancellationToken token)
@@ -76,21 +105,19 @@ internal static class WebsiteCertificateRenewal
             }
             catch (Exception e) when (!(e is OperationCanceledException))
             {
-                WebsiteAcmeProfileStore.Save(profile with { LastStatus = "上次 DNS 验证记录清理待重试，保留现有证书" });
+                WebsiteAcmeProfileStore.Save(profile with
+                    { LastStatus = "上次 DNS 验证记录清理待重试，保留现有证书；如 Token 已失效，请在 SSL 证书管理中重新输入 Token" });
                 throw new InvalidOperationException("上次 DNS 验证记录尚未清理，已暂停新证书申请。");
             }
         }
         var current = WebsiteAcmeIssuance.CurrentCertificate(profile);
         var active = profile.Staging ? null : GetActiveCertificate(profile.Domain);
-        // A manually installed newer certificate is authoritative; avoid
-        // rolling a newer working website back to a stale ACME certificate.
-        if (active is not null && active.IsValidAt(DateTime.UtcNow) &&
-            (current is null || (active.NotAfterUtc >= current.NotAfterUtc &&
-                !SameCertificate(active, current))))
+        var selected = SelectCurrent(active, current, DateTime.UtcNow);
+        if (selected is not null && (current is null || !SameCertificate(selected, current)))
         {
-            current = active;
+            current = selected;
             WebsiteAcmeProfileStore.Save(profile = profile with
-            { CertificatePath = active.CertificatePath, PrivateKeyPath = active.PrivateKeyPath });
+            { CertificatePath = selected.CertificatePath, PrivateKeyPath = selected.PrivateKeyPath });
         }
         if (current is null || WebsiteAcmeIssuance.IsDue(current, DateTime.UtcNow))
         {
@@ -105,6 +132,7 @@ internal static class WebsiteCertificateRenewal
         if (profile.Staging) return profile.LastStatus;
         if (profile.AutoRenew)
         {
+            var deploying = false;
             try
             {
                 var runtime = new EnvironmentRuntimeService();
@@ -127,21 +155,38 @@ internal static class WebsiteCertificateRenewal
                         });
                         return "保留当前有效 HTTPS 证书，到期：" + latest.NotAfterUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
                     }
+                    // A failing entrance (FRPS/DNS outage) must not trigger a
+                    // full Nginx/FRP reload and rollback every hour while
+                    // holding the shared configuration locks.
+                    if (!manual && !DeployRetryAllowed(profile, latest, DateTime.UtcNow))
+                        return "HTTPS 绑定更新处于失败退避间隔，保留当前证书。";
                     // Use immutable, validated certificate versions and the
                     // existing transactional Nginx/FRP reload. Unrelated FRP
                     // proxies are preserved and checked after reload.
+                    deploying = true;
                     using var frp = new FrpManager();
                     var settings = binding.Settings with
                     { CertificatePath = current.CertificatePath, PrivateKeyPath = current.PrivateKeyPath };
                     await runtime.ApplyGlobalWebsiteAsync(settings, binding.ExcludedProductIds, frp,
                         false, NginxConfigurationCoordinator.Revision(options), token, renewal: true);
-                    WebsiteAcmeProfileStore.Save(profile with { LastStatus = "续期证书已验证并应用到全局 HTTPS 入口" });
+                    WebsiteAcmeProfileStore.Save(profile with
+                    {
+                        LastStatus = "续期证书已验证并应用到全局 HTTPS 入口",
+                        DeployFailures = 0, LastDeployAttemptUtc = DateTime.UtcNow
+                    });
                     return "续期证书已验证并应用到全局 HTTPS 入口。";
                 }
             }
             catch (Exception e)
             {
-                WebsiteAcmeProfileStore.Save(profile with { LastStatus = "新证书已保存，绑定更新失败；保留原配置并等待重试" });
+                // A service stop (cancellation) is not a deployment failure.
+                WebsiteAcmeProfileStore.Save(deploying && !(e is OperationCanceledException)
+                    ? profile with
+                    {
+                        LastStatus = "新证书已保存，绑定更新失败；保留原配置并等待重试",
+                        DeployFailures = Math.Min(profile.DeployFailures + 1, 16), LastDeployAttemptUtc = DateTime.UtcNow
+                    }
+                    : profile with { LastStatus = "新证书已保存，绑定更新失败；保留原配置并等待重试" });
                 if (e is OperationCanceledException) throw;
                 throw new InvalidOperationException("新证书已保存，HTTPS 绑定更新失败，原配置已尝试恢复。");
             }
@@ -166,13 +211,46 @@ internal static class WebsiteCertificateRenewal
     private static bool SameCertificate(WebsiteCertificateInfo a, WebsiteCertificateInfo b) =>
         string.Equals(a.Thumbprint, b.Thumbprint, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Chooses the certificate the renewal cycle is responsible for. The
+    /// certificate actually bound to the global entrance is the operator's
+    /// choice while it is valid and outside its renewal window, even when the
+    /// ACME profile holds a certificate that expires later. A newer profile
+    /// certificate is kept only when the bound one needs renewal (for example
+    /// a previous deployment failed), so a retry redeploys instead of
+    /// ordering yet another certificate.
+    /// </summary>
+    internal static WebsiteCertificateInfo? SelectCurrent(WebsiteCertificateInfo? active,
+        WebsiteCertificateInfo? profileCertificate, DateTime now)
+    {
+        if (active is null || !active.IsValidAt(now)) return profileCertificate;
+        if (profileCertificate is null || SameCertificate(active, profileCertificate)) return active;
+        if (!WebsiteAcmeIssuance.IsDue(active, now)) return active;
+        return profileCertificate.IsValidAt(now) && !WebsiteAcmeIssuance.IsDue(profileCertificate, now) &&
+            profileCertificate.NotAfterUtc > active.NotAfterUtc ? profileCertificate : active;
+    }
+
+    /// <summary>
+    /// Exponential back-off for automatic deployment retries: 1, 2, 4 … 12
+    /// hours. Close to expiry the bound certificate is retried hourly.
+    /// </summary>
+    internal static bool DeployRetryAllowed(WebsiteAcmeProfile profile, WebsiteCertificateInfo? bound, DateTime now)
+    {
+        if (profile.DeployFailures <= 0 || profile.LastDeployAttemptUtc is null) return true;
+        var hours = Math.Min(12, 1 << Math.Min(profile.DeployFailures - 1, 4));
+        if (bound is null || !bound.IsValidAt(now) || bound.NotAfterUtc - now <= TimeSpan.FromDays(3))
+            hours = 1;
+        return now - profile.LastDeployAttemptUtc.Value >= TimeSpan.FromHours(hours);
+    }
+
     internal static bool ShouldRetainActive(WebsiteCertificateInfo? before, WebsiteCertificateInfo latest,
         WebsiteCertificateInfo issued, DateTime now)
     {
         if (!latest.IsValidAt(now)) return false;
         // Respect an operator's certificate change even if its lifetime is
-        // shorter. The next cycle can renew that chosen certificate normally.
+        // shorter: a changed binding, or any bound certificate that is not yet
+        // inside its renewal window, is never replaced automatically.
         return SameCertificate(latest, issued) || latest.NotAfterUtc >= issued.NotAfterUtc ||
-            before is null || !SameCertificate(before, latest);
+            before is null || !SameCertificate(before, latest) || !WebsiteAcmeIssuance.IsDue(latest, now);
     }
 }

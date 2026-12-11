@@ -172,7 +172,10 @@ public sealed partial class FrpManager
     private static async Task WaitForRunningAsync(FrpLocalStatusClient client,
         IEnumerable<FrpProxyRuntimeStatus> preserve, string? target, CancellationToken token, string? absent = null)
     {
-        for (int attempt = 0; attempt < 30; attempt++)
+        // Bounded total budget (each status query may itself take up to 6 s):
+        // callers hold the cross-process configuration locks meanwhile.
+        var budget = Stopwatch.StartNew();
+        for (int attempt = 0; attempt < 30 && (attempt == 0 || budget.Elapsed < TimeSpan.FromSeconds(60)); attempt++)
         {
             token.ThrowIfCancellationRequested();
             var status = await client.QueryAsync(token);

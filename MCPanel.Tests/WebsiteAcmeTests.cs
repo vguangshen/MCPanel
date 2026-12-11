@@ -113,6 +113,46 @@ public sealed class WebsiteAcmeTests
             { NotAfterUtc = now.AddDays(-1) }, issued, now));
     }
 
+    [TestMethod]
+    public void RenewalNeverReplacesABoundCertificateOutsideItsRenewalWindow()
+    {
+        var now = new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
+        var acme = new WebsiteCertificateInfo(new[] { "itmc.example.com" },
+            now.AddDays(-1), now.AddDays(89), "acme", "test", "", "");
+        // Operator binds a valid certificate that expires sooner than the ACME one.
+        var manual = acme with { Thumbprint = "manual", NotBeforeUtc = now.AddDays(-100), NotAfterUtc = now.AddDays(80) };
+        Assert.AreSame(manual, WebsiteCertificateRenewal.SelectCurrent(manual, acme, now));
+        Assert.IsTrue(WebsiteCertificateRenewal.ShouldRetainActive(manual, manual, acme, now));
+
+        // A due bound certificate with a newer, undeployed ACME certificate:
+        // redeploy the existing one instead of ordering another certificate.
+        var due = manual with { NotAfterUtc = now.AddDays(5) };
+        Assert.AreSame(acme, WebsiteCertificateRenewal.SelectCurrent(due, acme, now));
+        Assert.IsFalse(WebsiteCertificateRenewal.ShouldRetainActive(due, due, acme, now));
+
+        // Expired or missing binding falls back to the profile certificate.
+        Assert.AreSame(acme, WebsiteCertificateRenewal.SelectCurrent(due with { NotAfterUtc = now.AddDays(-1) }, acme, now));
+        Assert.AreSame(acme, WebsiteCertificateRenewal.SelectCurrent(null, acme, now));
+        Assert.AreSame(manual, WebsiteCertificateRenewal.SelectCurrent(manual, null, now));
+    }
+
+    [TestMethod]
+    public void FailedDeploymentsBackOffButRetryHourlyNearExpiry()
+    {
+        var now = new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
+        var profile = new WebsiteAcmeProfile("itmc.example.com", "example.com", "ops@example.com", "", true, false);
+        var bound = new WebsiteCertificateInfo(new[] { "itmc.example.com" }, now.AddDays(-80), now.AddDays(10), "b", "t", "", "");
+        Assert.IsTrue(WebsiteCertificateRenewal.DeployRetryAllowed(profile, bound, now));
+        var failedThrice = profile with { DeployFailures = 3, LastDeployAttemptUtc = now.AddHours(-3) };
+        Assert.IsFalse(WebsiteCertificateRenewal.DeployRetryAllowed(failedThrice, bound, now));
+        Assert.IsTrue(WebsiteCertificateRenewal.DeployRetryAllowed(failedThrice, bound, now.AddHours(1)));
+        var many = profile with { DeployFailures = 16, LastDeployAttemptUtc = now.AddHours(-11) };
+        Assert.IsFalse(WebsiteCertificateRenewal.DeployRetryAllowed(many, bound, now));
+        Assert.IsTrue(WebsiteCertificateRenewal.DeployRetryAllowed(many, bound, now.AddHours(1)));
+        var nearExpiry = bound with { NotAfterUtc = now.AddDays(2) };
+        Assert.IsTrue(WebsiteCertificateRenewal.DeployRetryAllowed(many with { LastDeployAttemptUtc = now.AddHours(-1) }, nearExpiry, now));
+    }
+
     private sealed class StubHandler : HttpMessageHandler
     {
         private readonly Func<HttpRequestMessage, Task<HttpResponseMessage>> _send;
