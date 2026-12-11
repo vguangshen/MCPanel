@@ -501,7 +501,7 @@ public sealed partial class ReliabilityTests
                 "<configuration><appSettings><add key=\"UpdateManifestUrl\" value=\"\" /><add key=\"GitHubUpdateRepository\" value=\"vguangshen/MCPanel\" /><add key=\"Environment.Frp.PackageUrl\" value=\"https://github.com/fatedier/frp/releases/download/v0.71.0/frp_0.71.0_windows_amd64.zip\" /><add key=\"Environment.Iis.UrlRewriteUrl\" value=\"GLM\" /><add key=\"Environment.MySql.PackageUrl\" value=\"https://open.bigmodel.cn/api/paas/v4/chat/completions\" /><add key=\"Environment.Tomcat.PackageUrl\" value=\"glm-5.2\" /><add key=\"Environment.Nginx.PackageUrl\" value=\"new-nginx-url\" /></appSettings></configuration>");
             File.WriteAllText(Path.Combine(payload, "current.dll"), "current");
 
-            foreach (var name in new[] { "StoreData", "AccountApi", "Runtime", "Downloads", "Tools", "web", "Cache", "Frp", "Nginx", "MySQL", "MSSQL", "Tomcat", "SSMS", "Navicat Premium Lite" })
+            foreach (var name in new[] { "StoreData", "AccountApi", "Runtime", "Downloads", "Tools", "web", "Cache", "Frp", "Nginx", "MySQL", "MSSQL", "Tomcat", "SSMS", "Navicat Premium Lite", "IIS Express" })
             {
                 var directory = Path.Combine(install, name);
                 Directory.CreateDirectory(directory);
@@ -541,7 +541,7 @@ public sealed partial class ReliabilityTests
             StringAssert.Contains(
                 File.ReadAllText(Path.Combine(install, "MCPanel.exe.config")),
                 "old-nginx-url");
-            foreach (var name in new[] { "StoreData", "AccountApi", "Runtime", "Downloads", "Tools", "web", "Cache", "Frp", "Nginx", "MySQL", "MSSQL", "Tomcat", "SSMS", "Navicat Premium Lite" })
+            foreach (var name in new[] { "StoreData", "AccountApi", "Runtime", "Downloads", "Tools", "web", "Cache", "Frp", "Nginx", "MySQL", "MSSQL", "Tomcat", "SSMS", "Navicat Premium Lite", "IIS Express" })
             {
                 Assert.AreEqual(name, File.ReadAllText(Path.Combine(install, name, "preserved.txt")));
             }

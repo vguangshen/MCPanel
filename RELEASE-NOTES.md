@@ -1,3 +1,8 @@
+# MCGoPanel 1.4.25
+
+- 将安装根目录下的 `IIS Express` 加入部署保留名单及更新器内置默认名单，防止在线升级、本地发布及恢复过程中误移动或清理已部署的 IIS Express 运行环境。
+- 补充保留目录、旧版清单兼容性及在线更新事务回归测试。旧版升级前请先备份 IIS Express 并在现有 deployment-layout.json 的 preservedTopLevelNames 中加入 IIS Express。
+
 # MCGoPanel 1.4.24
 
 - 修复 Nginx 产品自动路由同步重复记录“管理员规则已占用”的问题：同一冲突持续存在时只记录一次，解除后重新发生才再次记录。日志同时显示监听端口及域名。

@@ -74,7 +74,7 @@ try {
     }
     $layout = Get-Content -LiteralPath (Join-Path $payload 'deployment-layout.json') -Raw | ConvertFrom-Json
     $preserved = @('StoreData', 'Maintenance', 'AccountApi', 'Runtime', 'Downloads', 'Diagnostics', 'Tools', 'web', 'Cache', 'Frp',
-        'Nginx', 'MySQL', 'MSSQL', 'Tomcat', 'SSMS', 'Navicat Premium Lite', 'config.ini', 'config.ini.previous',
+        'Nginx', 'IIS Express', 'MySQL', 'MSSQL', 'Tomcat', 'SSMS', 'Navicat Premium Lite', 'config.ini', 'config.ini.previous',
         'device.identity', 'database.config', 'database.config.previous', 'logs') + @($layout.preservedTopLevelNames)
 
     if (!$WhatIfPreference) {

@@ -114,6 +114,8 @@ public sealed partial class ReliabilityTests
                 "{\"preservedTopLevelNames\":[\"StoreData\",\"CustomData\"]}");
             var names = DeploymentLayoutManifest.LoadPreservedTopLevelNames(root);
             Assert.IsTrue(names.Contains("Diagnostics"));
+            Assert.IsTrue(names.Contains("IIS Express"));
+            Assert.IsTrue(names.Contains("iis express"));
             Assert.IsTrue(names.Contains("web"));
             Assert.IsTrue(names.Contains("CustomData"));
         }
