@@ -27,6 +27,8 @@
 
 基线提交 12c82dc 的 Windows CI 全部通过：600 项常规测试及 2 项独立真实环境测试（FRPC/FRPS 0.72.0 和 Windows SCM 启停、升级恢复）。后续耦合性修复需要以最新分支完整 CI 为准，不能沿用基线通过结论。
 
+`Verify-NginxTomcatSubdirectory.ps1`（CI 同步运行）使用真实 nginx 1.30.9、Tomcat 9.0.125 和 Temurin 17，在回环地址验证公网与 FRP 两种模式：`nginx -t`、共享端口下 IP 访问仍进入原站点、HTTP→HTTPS 跳转、经典 JSP basePath 端口、X-Forwarded-*、绝对和相对重定向、Cookie 路径收窄、Session 保持及 WebSocket。撤销默认 server 修复后该测试会失败。
+
 正式发布前仍需完成：
 - 最新代码构建及回归、真实 FRP 解除绑定和失败恢复验证。
 - 真实 CA / Cloudflare DNS-01 签发和自动续期到入口的端到端验证；必须使用隔离测试区域与最小权限凭据，不使用生产域名或聊天中出现的密钥。

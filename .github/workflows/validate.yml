@@ -92,6 +92,11 @@ jobs:
         shell: pwsh
         run: .\MCPanel.Tests\Verify-FrpHttpsLoopback.ps1
 
+      - name: Verify real nginx and Tomcat shared-domain subdirectory routing
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: .\MCPanel.Tests\Verify-NginxTomcatSubdirectory.ps1
+
       - name: Verify official SQL Server downloads and 2017 installation media
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
