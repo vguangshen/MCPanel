@@ -65,6 +65,39 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
+    public void PanelLogThrottlesOnlyIdenticalPeriodicDiagnostics()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var log = Path.Combine(root, "periodic.log");
+            var otherLog = Path.Combine(root, "other.log");
+            var now = DateTime.UtcNow;
+            var first = new InvalidOperationException("first failure");
+            var second = new InvalidOperationException("different failure");
+
+            PanelLog.WriteThrottledAt(log, "sync failure", first, now);
+            PanelLog.WriteThrottledAt(log, "sync failure", first, now.AddMinutes(1));
+            PanelLog.WriteThrottledAt(log, "sync failure", second, now.AddMinutes(1));
+            PanelLog.WriteThrottledAt(otherLog, "sync failure", first, now.AddMinutes(1));
+            PanelLog.WriteThrottledAt(log, "sync failure", first, now.AddMinutes(5));
+            PanelLog.Write(log, "ordinary event");
+            PanelLog.Write(log, "ordinary event");
+
+            var lines = File.ReadAllLines(log);
+            Assert.AreEqual(3, lines.Count(line => line.EndsWith("] sync failure")));
+            Assert.AreEqual(2, lines.Count(line => line.Contains("InvalidOperationException: first failure")));
+            Assert.AreEqual(1, lines.Count(line => line.Contains("InvalidOperationException: different failure")));
+            Assert.AreEqual(2, lines.Count(line => line.EndsWith("] ordinary event")));
+            Assert.AreEqual(1, File.ReadAllLines(otherLog).Count(line => line.EndsWith("] sync failure")));
+        }
+        finally
+        {
+            DeleteTemporaryTree(root);
+        }
+    }
+
+    [TestMethod]
     public void PanelLogWritesOneTimestampedFormatAndNeverThrows()
     {
         var root = CreateTemporaryDirectory();

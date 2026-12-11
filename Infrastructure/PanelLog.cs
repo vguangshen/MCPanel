@@ -16,13 +16,15 @@ internal static class PanelLog
     // Only opt-in periodic diagnostics are throttled; ordinary logs are unchanged.
     // Retain the first occurrence and a reminder every five minutes.
     public static void WriteThrottled(string path, string message, Exception? error = null)
+        => WriteThrottledAt(path, message, error, DateTime.UtcNow);
+
+    internal static void WriteThrottledAt(string path, string message, Exception? error, DateTime now)
     {
         try
         {
             var key = (path, message, error?.ToString() ?? string.Empty);
             lock (ThrottleGate)
             {
-                var now = DateTime.UtcNow;
                 foreach (var expired in RecentDiagnostics.Where(item => now - item.Value >= DiagnosticInterval).Select(item => item.Key).ToArray())
                     RecentDiagnostics.Remove(expired);
                 if (RecentDiagnostics.ContainsKey(key))
