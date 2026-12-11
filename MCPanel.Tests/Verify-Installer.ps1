@@ -68,6 +68,47 @@ try {
     Write-Host 'Passed: MCPanel-Setup installs the real application into a Unicode path with spaces, with shortcuts and uninstaller, without starting the UI.'
     & (Join-Path $PSScriptRoot 'Verify-InstallerUI.ps1') -InstallerFile $InstallerFile -InstallDirectory (Join-Path $root 'preview')
 
+    # Exercise the installed services through SCM, with no interactive panel process.
+    $hostName = 'MCGoPanelHost'
+    $apiName = 'MCGoPanelAccountApi'
+    $panelHost = Get-CimInstance Win32_Service -Filter "Name='$hostName'"
+    $apiService = Get-CimInstance Win32_Service -Filter "Name='$apiName'"
+    if ($panelHost.StartMode -ne 'Auto' -or $panelHost.State -ne 'Running' -or
+        (Get-Process -Id $panelHost.ProcessId).SessionId -ne 0) { throw 'The panel was not installed as a session-0 automatic service.' }
+    if ($apiService.StartMode -ne 'Manual' -or $apiService.State -ne 'Stopped') { throw 'A fresh disabled API should remain offline.' }
+    $fixture = Join-Path $install 'Tomcat\apache-tomcat-boot-test'
+    if (Test-Path -LiteralPath $fixture) { throw 'Unexpected pre-existing Tomcat fixture.' }
+    foreach ($directory in 'bin','conf') { [IO.Directory]::CreateDirectory((Join-Path $fixture $directory)) | Out-Null }
+    [IO.File]::WriteAllText((Join-Path $fixture 'conf\server.xml'), '<Server/>')
+    [IO.File]::WriteAllText((Join-Path $fixture 'bin\startup.bat'), '@echo service-started>"%CATALINA_BASE%\logs\boot-test.txt"', [Text.Encoding]::ASCII)
+    $apiSettings = Join-Path $install 'AccountApi\account-api-settings.json'
+    [IO.File]::WriteAllText($apiSettings, '{"Enabled":true}')
+    $null = Invoke-Setup $install
+    Restart-Service $hostName
+    if (!(Test-Path -LiteralPath (Join-Path $fixture 'logs\boot-test.txt'))) { throw 'Tomcat startup script was not invoked in session 0.' }
+    $apiService = Get-CimInstance Win32_Service -Filter "Name='$apiName'"
+    if ($apiService.StartMode -ne 'Auto' -or $apiService.State -ne 'Running' -or
+        (Get-Process -Id $apiService.ProcessId).SessionId -ne 0) { throw 'Enabled API is not an automatic session-0 service.' }
+    Restart-Service $apiName
+    $ini = [IO.File]::ReadAllText((Join-Path $install 'AccountApi\config.ini'))
+    $secret = [regex]::Match($ini, '(?im)^SigningSecret=(.+)$').Groups[1].Value.Trim()
+    $port = [regex]::Match($ini, '(?im)^Port=(\d+)').Groups[1].Value
+    $timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $nonce = [Guid]::NewGuid().ToString('N')
+    $payload = "$timestamp`n$nonce`nGET`n/health/live`n"
+    $hmac = [Security.Cryptography.HMACSHA256]::new([Text.Encoding]::UTF8.GetBytes($secret))
+    try { $signature = [Convert]::ToBase64String($hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes($payload))).TrimEnd('=').Replace('+','-').Replace('/','_') }
+    finally { $hmac.Dispose() }
+    $headers = @{'X-MarchCenter-Timestamp'="$timestamp"; 'X-MarchCenter-Nonce'=$nonce; 'X-MarchCenter-Signature'=$signature}
+    $live = Invoke-RestMethod "http://127.0.0.1:$port/health/live" -Headers $headers -TimeoutSec 10
+    if (!$live.deviceId) { throw 'Session-0 Account API did not return the signed live response.' }
+    [IO.File]::WriteAllText($apiSettings, '{"Enabled":false}')
+    Stop-Service $apiName
+    $fixturePath = [IO.Path]::GetFullPath($fixture)
+    if ($fixturePath -ne [IO.Path]::Combine($install,'Tomcat','apache-tomcat-boot-test')) { throw 'Unexpected fixture path.' }
+    Remove-Item -Recurse -Force -LiteralPath $fixturePath
+    Write-Host 'Passed: SCM auto-start settings, session-0 Tomcat launch and authenticated Account API response.'
+
     [xml]$document = Get-Content -LiteralPath $config -Raw -Encoding UTF8
     $urlMigrations = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Installer\download-url-migrations.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     foreach ($setting in $document.configuration.appSettings.add) {

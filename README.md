@@ -56,10 +56,10 @@ and `/RESTARTEXITCODE=3010`. Uninstall from Windows Settings, or run
 - Home dashboard with CPU and memory gauges, per-disk usage bars, and suite service status; hardware details, uptime, and version are on the Settings page.
 - Product management with local legacy product fallback, online catalog refresh, product search, download status, and progress.
 - Product installation checks IIS/Tomcat and database prerequisites before downloading, then re-applies the original Store version/database configuration after every SVN update.
-- Java/Tomcat products are restored in the background after Windows logon without opening the main panel window.
-- Closing the main window hides it to the system tray while the lightweight queue supervision and durable install recovery remain active; use the tray icon to restore the window or the tray menu to exit MCPanel completely.
-- When panel auto-start is enabled, Windows starts `MCPanel.exe --tray`, so sign-in does not construct or display the main window. Existing Nginx, Tomcat, database, and FRP processes continue independently while the panel UI is closed.
-- Account API has a dedicated top-navigation page for the embedded HTTP service, HMAC key lifecycle, health checks, redacted logs, start-stop, and optional logon auto-start. Its original routes and database methods are compiled into MCPanel; no standalone Account API executable is required.
+- Windows starts the MCGoPanel background service at boot. It starts the installed shared Tomcat using its existing configuration, including per-product pause settings.
+- Closing the main window hides it to the system tray while the lightweight queue supervision and durable install recovery remain active; use the tray icon to restore the window or the tray menu to exit the interactive panel.
+- When the sign-in tray option is enabled, Windows starts `MCPanel.exe --tray`, so sign-in does not construct or display the main window. Existing Nginx, Tomcat, database, and FRP processes continue independently while the panel UI is closed.
+- Account API has a dedicated top-navigation page for the embedded HTTP service, HMAC key lifecycle, health checks, redacted logs, start-stop, and automatic startup at boot when enabled. Its original routes and database methods are compiled into MCPanel; no standalone Account API executable is required.
 - Product websites support Nginx-managed domains, PEM certificates, HTTPS redirect, WebSocket forwarding, and per-connection bandwidth limits.
 - The Sites page can create and manage independent IIS websites, application pools, host bindings, PFX certificates, HTTPS redirect, MIME mappings, and site bandwidth limits.
 - Product cache is stored beside the application under `Cache/products-cache.json`.
@@ -113,7 +113,7 @@ configuration.
 
 ## RustDesk remote assistance
 
-The 远程协助 page installs MCPanelRD on the machine as the `MCPanelRD` Windows
+The 远程协助 page installs MCPanelRD on the machine as the automatic `MCPanelRD` Windows
 service. MCPanelRD is a controlled-side build of RustDesk 1.5.3 made for MCPanel
 (source: <https://github.com/vguangshen/rustdesk/tree/mcpanel>, AGPL-3.0; the
 changes are listed in its `MCPANEL.md`). Compared with the official client it

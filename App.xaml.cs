@@ -58,6 +58,19 @@ public partial class App : Application
     {
         try
         {
+            if (PanelBootServices.IsRequest(e.Args))
+            {
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                Shutdown(PanelBootServices.Run(e.Args));
+                return;
+            }
+            if (e.Args.Contains(PanelBootServices.RegisterArgument, StringComparer.OrdinalIgnoreCase))
+            {
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                PanelBootServices.Register();
+                Shutdown(0);
+                return;
+            }
             if (e.Args.Contains(InstallerRegistration.RegisterArgument, StringComparer.OrdinalIgnoreCase))
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -204,6 +217,12 @@ public partial class App : Application
             InitializeActivationListener();
             try { await InstallerRegistration.EnsureCurrentAsync(); }
             catch (Exception error) { WriteLifecycleError("更新完整卸载入口失败", error); }
+            try { await PanelBootServices.EnsureInstalledAsync(); }
+            catch (Exception error)
+            {
+                WriteLifecycleError("注册开机服务失败", error);
+                MessageBox.Show(error.Message, "MCGoPanel 开机服务", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
             TryNormalizeStartupRegistration();
             try
             {
@@ -240,21 +259,6 @@ public partial class App : Application
             {
                 _ = ScheduleUiMemoryRelease(Volatile.Read(ref _uiGeneration));
             }
-
-            // Match normal manual Tomcat startup at Windows logon: when MCPanel
-            // is launched through the --tray Run entry, immediately restore the
-            // shared server with the same visible standard-start launcher. The
-            // explicit Catalina run path remains a manual diagnostic action.
-            if (startInTray)
-            {
-                _ = TomcatLogonStartup.TryRestoreSharedTomcatAsync();
-            }
-
-            // The embedded API follows the MCPanel process. The Windows
-            // startup toggle only decides whether MCPanel itself is launched;
-            // the Account API page's enable switch decides whether the API is
-            // started inside that process.
-            _ = EnsureAccountApiAtStartup();
 
             // Every primary launch (normal or --tray) silently checks for a
             // newer release and downloads it in the background; the status
@@ -307,7 +311,6 @@ public partial class App : Application
             _uiMutex = null;
         }
 
-        AccountApiManagerService.StopEmbeddedRuntime();
         _updates?.Dispose();
 
         base.OnExit(e);
@@ -520,24 +523,6 @@ public partial class App : Application
         catch (Exception ex)
         {
             WriteLifecycleError("更新开机自启动参数失败", ex);
-        }
-    }
-
-    private static async Task EnsureAccountApiAtStartup()
-    {
-        try
-        {
-            using var manager = new AccountApiManagerService();
-            if (!manager.IsEnabled)
-            {
-                return;
-            }
-
-            await manager.StartAsync();
-        }
-        catch (Exception ex)
-        {
-            WriteLifecycleError("开机启动 Account API 失败", ex);
         }
     }
 

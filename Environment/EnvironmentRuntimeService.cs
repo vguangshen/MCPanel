@@ -379,7 +379,7 @@ public sealed partial class EnvironmentRuntimeService
             detectedSqlServerDisplayName);
     private static EnvironmentRuntimeState NotInstalled() => new(false, false, "等待安装", RuntimeStatusKind.NotInstalled);
 
-    private static string? GetServiceExecutablePath(string serviceName)
+    internal static string? GetServiceExecutablePath(string serviceName)
     {
         try
         {

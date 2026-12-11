@@ -31,6 +31,8 @@ public sealed partial class EnvironmentInstaller
             progress(InstallingProgress(70, "已找到现有 Tomcat，正在检查并修复配置...", 0));
         }
         ConfigureTomcat(tomcatRoot);
+        if (PanelServiceUpgradeScope.Owns(ComponentPaths.ApplicationRoot, PanelBootServices.Host))
+            PanelBootServices.PrepareTomcat(tomcatRoot);
 
         var startup = Path.Combine(tomcatRoot, "bin", "startup.bat");
         if (!File.Exists(startup))
@@ -51,7 +53,7 @@ public sealed partial class EnvironmentInstaller
         progress(InstallingProgress(92, "正在以标准 start 模式打开 Tomcat Server CMD 控制台...", 78));
         EnvironmentRuntimeService.LaunchTomcatStartConsole(tomcatRoot);
 
-        progress(InstallingProgress(100, $"Tomcat 已安装到 {tomcatRoot}，并已按标准 start 模式在可见 CMD 控制台中启动；后续启动与重启不再通过 Windows Service 隐藏运行。"));
+        progress(InstallingProgress(100, $"Tomcat 已安装到 {tomcatRoot}，并已按标准 start 模式在可见 CMD 控制台中启动；下次 Windows 开机时将由面板后台服务启动。"));
     }
     private static void ConfigureTomcat(string tomcatRoot)
     {

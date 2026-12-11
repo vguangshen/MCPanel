@@ -14,9 +14,9 @@ using MarchCenter.AccountApi;
 namespace MCPanel;
 
 /// <summary>
-/// Controls the Account API listener embedded in the MCPanel process.
+/// Controls the Account API listener hosted by the MCGoPanel Windows service.
 /// The original HTTP routes, HMAC protocol and database methods are compiled
-/// into MCPanel; no helper executable or Windows service is required.
+/// into the same executable as the desktop panel.
 /// </summary>
 public sealed class AccountApiManagerService : IDisposable
 {
@@ -59,7 +59,7 @@ public sealed class AccountApiManagerService : IDisposable
             // Persist the migrated enable flag and runtime location beside
             // the new AccountApi directory.  The old StoreData settings file
             // is removed only after the new file has been written.
-            if (File.Exists(_settingsPath) || File.Exists(AccountApiStorage.LegacySettingsPath))
+            if (!File.Exists(_settingsPath) && File.Exists(AccountApiStorage.LegacySettingsPath))
             {
                 SaveSettings();
                 TryDeleteLegacySettings();
@@ -89,7 +89,7 @@ public sealed class AccountApiManagerService : IDisposable
             throw new InvalidOperationException("账号 API 正在切换运行状态，请稍后重试导入。");
         try
         {
-            if (LoadSettings().Enabled || EmbeddedAccountApiRuntime.IsRunning)
+            if (LoadSettings().Enabled || PanelBootServices.ApiRunning || EmbeddedAccountApiRuntime.IsRunning)
                 throw new InvalidOperationException("请先关闭顶部账号 API 开关，再导入桥接设置。");
             ImportStoppedConfiguration(directory);
             _lastDatabaseProbe = null;
@@ -154,7 +154,7 @@ public sealed class AccountApiManagerService : IDisposable
         var healthTask = IsEnabled
             ? ProbeAsync(configuration, operationToken, "/health/live")
             : Task.FromResult(AccountApiHealthProbe.Disabled());
-        var runningTask = Task.Run(() => EmbeddedAccountApiRuntime.IsRunning, operationToken);
+        var runningTask = Task.Run(() => PanelBootServices.ApiRunning, operationToken);
         await Task.WhenAll(healthTask, runningTask);
 
         var health = healthTask.Result;
@@ -194,8 +194,8 @@ public sealed class AccountApiManagerService : IDisposable
             EffectiveBindAddress = health.EffectiveBindAddress,
             DeviceId = health.DeviceId,
             Providers = health.Providers,
-            ServiceInstalled = false,
-            WindowsServiceStatus = "MCGoPanel 内置",
+            ServiceInstalled = PanelBootServices.OwnsApi,
+            WindowsServiceStatus = runningTask.Result ? "Windows 服务运行中" : "Windows 服务已停止",
             WindowsServiceError = string.Empty,
             LocalProcessRunning = runningTask.Result,
             LogsText = logs,
@@ -206,13 +206,27 @@ public sealed class AccountApiManagerService : IDisposable
         };
     }
 
+    private static void StartConfiguredService(AccountApiConfiguration configuration)
+    {
+        PanelBootServices.EnsureListenerReservation(configuration.BindAddress, configuration.Port);
+        PanelBootServices.StartApi();
+    }
+
+    internal void StartServiceListener()
+    {
+        if (!IsEnabled) throw new InvalidOperationException("账号 API 已关闭。");
+        var configuration = LoadConfiguration();
+        if (!configuration.HasSigningSecret) GenerateSigningSecret(configuration);
+        EmbeddedAccountApiRuntime.Start(RequireRunnableConfiguration().ConfigPath);
+    }
+
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
         await LifecycleGate.WaitAsync(cancellationToken);
         try
         {
-            // Multiple AccountApiManagerService instances can exist (tray startup
+            // Multiple AccountApiManagerService instances can exist (service startup
             // and the management page). Re-read the persisted switch while holding
             // the process-wide lifecycle gate so a stale manager cannot restart a
             // listener after another manager has just disabled it.
@@ -222,41 +236,16 @@ public sealed class AccountApiManagerService : IDisposable
                 throw new InvalidOperationException("账号 API 当前未启用，请先打开“启用账号 API”开关。");
             }
 
-            var initialConfiguration = LoadConfiguration();
-            if (!initialConfiguration.ConfigExists)
+            if (PanelBootServices.ApiRunning) return;
+            var configuration = LoadConfiguration();
+            try { StartConfiguredService(configuration); }
+            catch (Exception error)
             {
-                EnsureDefaultConfiguration();
-                initialConfiguration = LoadConfiguration();
+                throw new InvalidOperationException("账号 API 服务启动失败：" + error.Message +
+                    Environment.NewLine + ReadLatestAccountApiError(configuration), error);
             }
 
-            if (!initialConfiguration.HasSigningSecret)
-            {
-                GenerateSigningSecret(initialConfiguration);
-            }
-
-            var configuration = RequireRunnableConfiguration();
-            if (EmbeddedAccountApiRuntime.IsRunning)
-            {
-                return;
-            }
-
-            try
-            {
-                // Do not probe /health before binding. A just-stopped MCPanel
-                // listener or an unrelated HTTP service can still answer briefly
-                // and must not be misreported as a third-party port conflict.
-                // HttpListener.Start is the authoritative bind check.
-                EmbeddedAccountApiRuntime.Start(configuration.ConfigPath);
-            }
-            catch (HttpListenerException error)
-            {
-                throw new InvalidOperationException(
-                    "内置 Account API 无法监听 " + configuration.Endpoint +
-                    "。端口或 HTTP.sys 监听地址可能正在被其他程序使用，或者当前用户没有 HTTP 监听权限。",
-                    error);
-            }
-
-            if (!EmbeddedAccountApiRuntime.IsRunning)
+            if (!PanelBootServices.ApiRunning)
             {
                 throw new InvalidOperationException(
                     "内置 Account API 启动后未进入监听状态。请查看 Account API 日志后重试。" +
@@ -275,10 +264,8 @@ public sealed class AccountApiManagerService : IDisposable
         await LifecycleGate.WaitAsync(cancellationToken);
         try
         {
-            // EmbeddedAccountApiRuntime.Stop does not return until HttpListener
-            // has been stopped/closed and the accept loop has been given a chance
-            // to exit. No arbitrary delay is required before a later restart.
-            EmbeddedAccountApiRuntime.Stop();
+            // Wait for SCM to finish stopping the listener before a subsequent restart.
+            PanelBootServices.StopApi();
         }
         finally
         {
@@ -303,17 +290,21 @@ public sealed class AccountApiManagerService : IDisposable
             {
                 _enabled = enabled;
                 SaveSettings();
+                if (!PanelBootServices.OwnsApi) throw new InvalidOperationException("账号 API 服务尚未注册。");
+                ManagedWindowsServiceController.SetAutomatic(PanelBootServices.Api, enabled, elevated: true);
                 if (!enabled)
                 {
                     // Hold the same process-wide lifecycle gate used by StartAsync.
                     // When this method returns, the old listener is fully stopped,
                     // so an immediate enable/start cannot race its own shutdown.
-                    EmbeddedAccountApiRuntime.Stop();
+                    PanelBootServices.StopApi();
                 }
             }
             catch
             {
                 _enabled = previous;
+                SaveSettings();
+                if (PanelBootServices.OwnsApi) ManagedWindowsServiceController.SetAutomatic(PanelBootServices.Api, previous, elevated: true);
                 throw;
             }
         }
@@ -349,10 +340,10 @@ public sealed class AccountApiManagerService : IDisposable
                 await GrantRemoteAccessAsync(port, cancellationToken);
             }
 
-            var wasRunning = EmbeddedAccountApiRuntime.IsRunning;
+            var wasRunning = PanelBootServices.ApiRunning;
             if (wasRunning)
             {
-                EmbeddedAccountApiRuntime.Stop();
+                PanelBootServices.StopApi();
             }
 
             try
@@ -371,9 +362,8 @@ public sealed class AccountApiManagerService : IDisposable
                         GenerateSigningSecret(updatedConfiguration);
                     }
 
-                    updatedConfiguration = RequireRunnableConfiguration();
-                    EmbeddedAccountApiRuntime.Start(updatedConfiguration.ConfigPath);
-                    if (!EmbeddedAccountApiRuntime.IsRunning)
+                    StartConfiguredService(updatedConfiguration);
+                    if (!PanelBootServices.ApiRunning)
                     {
                         throw new InvalidOperationException(
                             $"内置 Account API 修改到端口 {port} 后未进入监听状态。");
@@ -382,7 +372,7 @@ public sealed class AccountApiManagerService : IDisposable
             }
             catch (Exception applyError)
             {
-                EmbeddedAccountApiRuntime.Stop();
+                PanelBootServices.StopApi();
                 Exception? restoreError = null;
                 try
                 {
@@ -393,7 +383,7 @@ public sealed class AccountApiManagerService : IDisposable
                         previousPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
                     if (wasRunning)
                     {
-                        EmbeddedAccountApiRuntime.Start(configuration.ConfigPath);
+                        StartConfiguredService(configuration);
                     }
                 }
                 catch (Exception error)
@@ -432,7 +422,7 @@ public sealed class AccountApiManagerService : IDisposable
     /// <summary>
     /// Lets the cloud reach the API directly (all addresses) or keeps it on
     /// this machine (127.0.0.1, the default). Allowing remote access first
-    /// reserves the HTTP.sys address for this user and opens the Windows
+    /// reserves the HTTP.sys address for the API service and opens the Windows
     /// Firewall port in one elevated step; without the reservation a normal
     /// user's listener silently falls back to 127.0.0.1.
     /// </summary>
@@ -449,7 +439,7 @@ public sealed class AccountApiManagerService : IDisposable
                 await GrantRemoteAccessAsync(configuration.Port, cancellationToken);
             }
 
-            EmbeddedAccountApiRuntime.Stop();
+            PanelBootServices.StopApi();
             SetIniValue(configuration.ConfigPath, "AccountApi:Server", "BindAddress", allow ? RemoteBindAddress : LocalBindAddress);
             ServiceLog.Write("信息", "remote_access", allow
                 ? "已允许远程访问端口 " + configuration.Port + "（HTTP.sys 授权与防火墙规则已配置）"
@@ -458,7 +448,7 @@ public sealed class AccountApiManagerService : IDisposable
             {
                 var updated = LoadConfiguration();
                 if (!updated.HasSigningSecret) GenerateSigningSecret(updated);
-                EmbeddedAccountApiRuntime.Start(RequireRunnableConfiguration().ConfigPath);
+                StartConfiguredService(updated);
             }
         }
         finally
@@ -491,11 +481,7 @@ public sealed class AccountApiManagerService : IDisposable
 
     private static async Task GrantRemoteAccessAsync(int port, CancellationToken cancellationToken)
     {
-        string userSid;
-        using (var identity = System.Security.Principal.WindowsIdentity.GetCurrent())
-        {
-            userSid = identity.User?.Value ?? throw new InvalidOperationException("无法识别当前 Windows 账户。");
-        }
+        var userSid = PanelBootServices.ServiceSid(PanelBootServices.Api).Value;
 
         Directory.CreateDirectory(ComponentPaths.WorkRoot);
         var script = Path.Combine(ComponentPaths.WorkRoot, "account-api-remote-access.ps1");
@@ -526,7 +512,7 @@ public sealed class AccountApiManagerService : IDisposable
     public bool IsLocalProcessRunning()
     {
         ThrowIfDisposed();
-        return EmbeddedAccountApiRuntime.IsRunning;
+        return PanelBootServices.ApiRunning;
     }
 
     public void OpenRuntimeDirectory()
@@ -558,7 +544,6 @@ public sealed class AccountApiManagerService : IDisposable
     /// its manager while the app remains in the tray, but the listener must
     /// stop when MCPanel itself exits.
     /// </summary>
-    public static void StopEmbeddedRuntime() => EmbeddedAccountApiRuntime.Stop();
 
     private AccountApiConfiguration RequireConfiguration()
     {

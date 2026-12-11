@@ -198,15 +198,15 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="开机自启动" Style="{StaticResource SettingsGroupTitle}" />
-                                        <TextBlock Text="登录 Windows 后仅驻留托盘，单击托盘图标再打开面板。" Style="{StaticResource SettingsGroupHint}" />
+                                        <TextBlock Text="登录时显示托盘" Style="{StaticResource SettingsGroupTitle}" />
+                                        <TextBlock Text="后台服务随电脑开机运行。登录 Windows 后可自动显示托盘图标。" Style="{StaticResource SettingsGroupHint}" />
                                     </StackPanel>
                                     <ToggleButton Grid.Column="1"
                                                   Style="{StaticResource PanelToggleSwitch}"
                                                   IsChecked="{Binding IsStartupEnabled, Mode=TwoWay}"
                                                   Click="StartupToggle_Click"
                                                   ToolTip="登录 Windows 后自动启动 MCGoPanel 并驻留托盘"
-                                                  AutomationProperties.Name="开机自启动"
+                                                  AutomationProperties.Name="登录时显示托盘"
                                                   Margin="18,0,0,0" />
                                 </Grid>
                             </Border>

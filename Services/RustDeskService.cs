@@ -584,6 +584,7 @@ internal sealed class RustDeskService : IDisposable
             while ((Get-Date) -lt $deadline) {
                 $service = Get-Service -Name '{{ServiceName}}' -ErrorAction SilentlyContinue
                 if ($service) {
+                    Set-Service -Name '{{ServiceName}}' -StartupType Automatic -ErrorAction Stop
                     if ($service.Status -eq 'Running') { return $true }
                     try { Start-Service -Name '{{ServiceName}}' -ErrorAction Stop } catch { }
                 }

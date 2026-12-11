@@ -168,6 +168,8 @@ public sealed partial class EnvironmentInstaller
         sb.AppendLine("  }");
         sb.AppendLine(@"  $net = Join-Path $env:windir 'System32\net.exe'");
         sb.AppendLine("  if (!(Test-Path -LiteralPath $net)) { throw '未找到 Windows 服务管理工具 net.exe。' }");
+        sb.AppendLine("  Set-Service WAS -StartupType Automatic -ErrorAction Stop");
+        sb.AppendLine("  Set-Service W3SVC -StartupType Automatic -ErrorAction Stop");
         sb.AppendLine("  if ((Get-Service -Name W3SVC -ErrorAction Stop).Status -ne 'Running') { & $net start W3SVC; if ($LASTEXITCODE -ne 0) { throw ('IIS 启动失败，退出码：' + $LASTEXITCODE) } }");
         sb.AppendLine("  foreach($serviceName in @('WAS','W3SVC')) { $service=Get-Service -Name $serviceName -ErrorAction Stop; if ($service.Status -ne 'Running') { Start-Service -Name $serviceName -ErrorAction Stop }; $service=Get-Service -Name $serviceName -ErrorAction Stop; $service.WaitForStatus('Running',[TimeSpan]::FromSeconds(30)); if ($service.Status -ne 'Running') { throw ($serviceName + ' 未进入 Running 状态。') } }");
         sb.AppendLine("  Remove-Item -LiteralPath $restartMarker -Force -ErrorAction SilentlyContinue");

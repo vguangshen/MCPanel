@@ -326,7 +326,7 @@
                     <StackPanel Grid.Row="5" Margin="0,6,0,0" VerticalAlignment="Top">
                         <TextBlock Text="生成新密钥会使网页后台旧密钥失效。" FontSize="10" Foreground="{DynamicResource WarningTextBrush}" TextTrimming="CharacterEllipsis" />
                         <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6" Padding="8,5" Margin="0,5,0,0">
-                            <TextBlock Text="开机自启动跟随面板设置：面板开机启动时，内置 API 会随 MCGoPanel 自动运行。" Style="{StaticResource AccountCaption}" FontSize="10" TextWrapping="Wrap" />
+                            <TextBlock Text="启用后，账号 API 随 Windows 开机运行，退出托盘后仍可访问。" Style="{StaticResource AccountCaption}" FontSize="10" TextWrapping="Wrap" />
                         </Border>
                     </StackPanel>
                 </Grid>

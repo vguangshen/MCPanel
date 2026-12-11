@@ -232,5 +232,7 @@ public static class SqlServerCredentialStore
         return "it" + new string(buffer) + "8";
     }
 
+    internal static bool HasSavedCredentials => File.Exists(CredentialFile);
+
     private static string CredentialFile => Path.Combine(ComponentPaths.RuntimeStateRoot, "sqlserver-default.json");
 }

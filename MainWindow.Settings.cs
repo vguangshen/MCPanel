@@ -68,13 +68,13 @@ public partial class MainWindow
         {
             _settingsService.SetStartupEnabled(_model.IsStartupEnabled);
             _model.SettingsStatus = _model.IsStartupEnabled
-                ? "已开启开机自启动；下次登录 Windows 后将仅驻留托盘。"
-                : "已关闭开机自启动。";
+                ? "已开启登录时显示托盘。"
+                : "已关闭登录时显示托盘。";
         }
         catch (Exception ex)
         {
             _model.IsStartupEnabled = _settingsService.IsStartupEnabled();
-            _model.SettingsStatus = $"开机自启动设置失败：{ex.Message}";
+            _model.SettingsStatus = $"托盘设置失败：{ex.Message}";
             MessageBox.Show(_model.SettingsStatus, "面板设置", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

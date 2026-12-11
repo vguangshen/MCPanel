@@ -538,19 +538,19 @@ public sealed partial class ReliabilityTests
 
                 var appearanceCard = (Border)dialog.FindName("AppearanceSettingsCard");
                 var startupCard = (Border)dialog.FindName("StartupSettingsCard");
-                Assert.IsTrue(appearanceCard.IsVisible && startupCard.IsVisible, "通用设置应包含外观主题与开机自启动。");
+                Assert.IsTrue(appearanceCard.IsVisible && startupCard.IsVisible, "通用设置应包含外观主题与登录时显示托盘。");
                 Assert.IsFalse(((FrameworkElement)dialog.FindName("StorageSectionPanel")).IsVisible,
                     "一次只显示一个设置分类。");
                 var startupToggle = FindVisualChildren<ToggleButton>(startupCard)
-                    .Single(toggle => AutomationProperties.GetName(toggle) == "开机自启动");
+                    .Single(toggle => AutomationProperties.GetName(toggle) == "登录时显示托盘");
                 Assert.IsFalse(FindVisualChildren<ToggleButton>(appearanceCard)
-                    .Any(toggle => AutomationProperties.GetName(toggle) == "开机自启动"),
-                    "开机自启动不能嵌套在外观主题分组内。");
+                    .Any(toggle => AutomationProperties.GetName(toggle) == "登录时显示托盘"),
+                    "登录时显示托盘不能嵌套在外观主题分组内。");
                 startupToggle.ApplyTemplate();
                 var switchRoot = startupToggle.Template.FindName("SwitchRoot", startupToggle) as Border;
                 var switchTrack = startupToggle.Template.FindName("SwitchTrack", startupToggle) as Border;
-                Assert.IsNotNull(switchRoot, "开机自启动必须使用紧凑滑动开关模板。");
-                Assert.IsNotNull(switchTrack, "开机自启动开关必须包含独立滑轨。");
+                Assert.IsNotNull(switchRoot, "登录时显示托盘必须使用紧凑滑动开关模板。");
+                Assert.IsNotNull(switchTrack, "登录时显示托盘开关必须包含独立滑轨。");
                 Assert.AreEqual(52d, startupToggle.Width, 0.01d);
                 Assert.AreEqual(32d, startupToggle.Height, 0.01d);
                 Assert.AreEqual(42d, switchTrack!.Width, 0.01d);

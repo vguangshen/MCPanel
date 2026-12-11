@@ -129,6 +129,18 @@ function Assert-Deletable([string]$Path) {
     }
     foreach ($child in $children) { Assert-Deletable $child.FullName }
 }
+function Remove-AccountApiReservations {
+    $sid = (New-Object Security.Principal.NTAccount('NT SERVICE', 'MCGoPanelAccountApi')).Translate([Security.Principal.SecurityIdentifier]).Value
+    $url = $null
+    foreach ($line in @(& netsh.exe http show urlacl)) {
+        if ($line -match '(?i)\b(https?://\S+)\s*$') { $url = $Matches[1]; continue }
+        if ($url -and $line.TrimEnd().EndsWith("D:(A;;GX;;;$sid)")) {
+            & netsh.exe http delete urlacl "url=$url" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "无法移除账号 API 监听授权 $url" }
+            $url = $null
+        }
+    }
+}
 function Get-OwnedServices {
     $services = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Services')
     try {
@@ -286,6 +298,7 @@ function Invoke-CompleteUninstall {
         foreach ($name in @(Get-OwnedServices)) {
             Set-Status ('正在停止并移除服务：' + $name)
             Stop-ComponentService $name | Out-Null
+            if ($name -eq 'MCGoPanelAccountApi') { Remove-AccountApiReservations }
             Remove-ComponentService $name | Out-Null
         }
         if (@(Get-OwnedServices).Count -gt 0) { throw '仍有服务引用安装目录，已停止清理。' }

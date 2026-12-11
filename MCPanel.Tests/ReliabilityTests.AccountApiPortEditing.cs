@@ -20,8 +20,8 @@ public sealed partial class ReliabilityTests
         StringAssert.Contains(service, "port is < 1 or > 65535");
         StringAssert.Contains(service, "\"AccountApi:Server\"");
         StringAssert.Contains(service, "var previousPort = configuration.Port;");
-        StringAssert.Contains(service, "var wasRunning = EmbeddedAccountApiRuntime.IsRunning;");
-        StringAssert.Contains(service, "EmbeddedAccountApiRuntime.Start(updatedConfiguration.ConfigPath);");
+        StringAssert.Contains(service, "var wasRunning = PanelBootServices.ApiRunning;");
+        StringAssert.Contains(service, "StartConfiguredService(updatedConfiguration);");
         StringAssert.Contains(service, "previousPort.ToString(System.Globalization.CultureInfo.InvariantCulture)");
         StringAssert.Contains(service, "已恢复原端口");
 

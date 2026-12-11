@@ -849,7 +849,7 @@ internal void LaunchUpdater(
     {
         ApplicationUpdatePlan? plan = null;
         var planValidated = false;
-        CertificateServiceUpgradeScope? certificateService = null;
+        PanelServiceUpgradeScope? backgroundServices = null;
         try
         {
             var validatedPlanFile = ValidatePlanFileLocation(planFile);
@@ -888,21 +888,21 @@ internal void LaunchUpdater(
                 TryDeleteDirectory(previousStagingRoot);
             }
 
-            UpdaterProgress.Report(plan.InstallDirectory, "正在安全暂停 SSL 证书续期服务");
-            certificateService = CertificateServiceUpgradeScope.Suspend(plan.InstallDirectory);
+            UpdaterProgress.Report(plan.InstallDirectory, "正在安全暂停后台服务");
+            backgroundServices = PanelServiceUpgradeScope.Suspend(plan.InstallDirectory);
             UpdaterProgress.Report(plan.InstallDirectory, "正在等待原 MCGoPanel 退出");
             await WaitForParentAndStopInstalledProcessesAsync(plan);
             UpdaterProgress.Report(plan.InstallDirectory, "正在替换程序文件");
             ApplyTransaction(plan);
-            var certificateWarning = certificateService.Resume();
-            if (certificateWarning.Length > 0) UpdaterProgress.Log(plan.InstallDirectory, certificateWarning);
+            var serviceWarning = backgroundServices.Resume();
+            if (serviceWarning.Length > 0) UpdaterProgress.Log(plan.InstallDirectory, serviceWarning);
             UpdaterProgress.Log(plan.InstallDirectory, $"程序文件已更新到 {plan.TargetVersion}，正在重启 MCGoPanel");
             WriteResult(
                 plan.InstallDirectory,
                 true,
                 $"已更新到版本 {plan.TargetVersion}，正在重启。" +
                 (hardeningWarning is null ? string.Empty : Environment.NewLine + hardeningWarning) +
-                (certificateWarning.Length == 0 ? string.Empty : Environment.NewLine + certificateWarning),
+                (serviceWarning.Length == 0 ? string.Empty : Environment.NewLine + serviceWarning),
                 plan.TargetVersion);
             TryDeleteDirectory(plan.StagingRoot);
             if (plan.DeletePackageFileAfterApply)
@@ -948,9 +948,9 @@ internal void LaunchUpdater(
         }
         finally
         {
-            if (certificateService is not null)
+            if (backgroundServices is not null)
             {
-                var warning = certificateService.Resume();
+                var warning = backgroundServices.Resume();
                 if (warning.Length > 0) UpdaterProgress.Log(plan?.InstallDirectory ?? expectedInstallDirectory, warning);
             }
             UpdaterProgress.Finish(plan?.InstallDirectory ?? expectedInstallDirectory);

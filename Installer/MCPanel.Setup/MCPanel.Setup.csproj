@@ -41,7 +41,7 @@
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Runtime.Serialization" />
     <Reference Include="System.ServiceProcess" />
-    <Compile Include="..\..\Infrastructure\CertificateServiceUpgradeScope.cs" Link="CertificateServiceUpgradeScope.cs" />
+    <Compile Include="..\..\Infrastructure\PanelServiceUpgradeScope.cs" Link="PanelServiceUpgradeScope.cs" />
   </ItemGroup>
 
   <ItemGroup>

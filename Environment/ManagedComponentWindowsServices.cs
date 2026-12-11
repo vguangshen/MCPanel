@@ -142,7 +142,9 @@ internal static class ManagedWindowsServiceController
         string componentRoot,
         bool configureRecovery = true,
         bool elevated = true,
-        bool ownershipRequiresServiceArgument = true)
+        bool ownershipRequiresServiceArgument = true,
+        bool automatic = true,
+        bool virtualAccount = false)
     {
         // An existing service counts as ours when its image path points into the root;
         // older registrations (for example an nginx wrapper) may lack the host argument.
@@ -162,9 +164,9 @@ internal static class ManagedWindowsServiceController
                 "binPath=",
                 imagePath,
                 "start=",
-                "auto",
+                automatic ? "auto" : "demand",
                 "DisplayName=",
-                displayName),
+                displayName) + (virtualAccount ? " obj= " + Compat.QuoteCommandLineArgument(@"NT SERVICE\" + serviceName) : string.Empty),
             $"{(operation == "create" ? "注册" : "更新")} {displayName} Windows 服务",
             elevated);
 
@@ -350,7 +352,7 @@ internal static class ManagedWindowsServiceController
     private static ScResult RunSc(string arguments, bool elevated)
     {
         var result = ProcessRunner.RunSynchronously(
-            "sc.exe",
+            Path.Combine(Environment.SystemDirectory, "sc.exe"),
             arguments,
             ComponentPaths.ApplicationRoot,
             elevated: elevated,
@@ -358,6 +360,9 @@ internal static class ManagedWindowsServiceController
             timeout: TimeSpan.FromMinutes(2));
         return new ScResult(result.ExitCode, result.StandardOutput, result.StandardError);
     }
+
+    internal static void SetAutomatic(string name, bool automatic = true, bool elevated = false) =>
+        RunScOrThrow(BuildScArguments("config", name, "start=", automatic ? "auto" : "demand"), $"设置 {name} 开机启动", elevated);
 
     private static void RunScOrThrow(string arguments, string action, bool elevated)
     {

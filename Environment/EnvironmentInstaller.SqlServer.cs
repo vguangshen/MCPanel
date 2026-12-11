@@ -316,7 +316,7 @@ public sealed partial class EnvironmentInstaller
                 $adminAccounts = Get-SqlAdminAccounts
                 $adminArgument = Format-SqlSysadminAccountsArgument $adminAccounts
                 Write-Output ('SQL Server 管理员账户：' + ($adminAccounts -join ', '))
-                $args='/QS /ACTION=Install /FEATURES={{features}} /INSTANCENAME=MSSQLSERVER /SECURITYMODE=SQL /SAPWD="' + $saPassword + '" /SQLSVCACCOUNT="NT AUTHORITY\NETWORK SERVICE" /SQLSYSADMINACCOUNTS=' + $adminArgument + ' /TCPENABLED=1 /INSTALLSQLDATADIR="' + $dataRoot + '" /IACCEPTSQLSERVERLICENSETERMS'
+                $args='/QS /ACTION=Install /FEATURES={{features}} /INSTANCENAME=MSSQLSERVER /SECURITYMODE=SQL /SAPWD="' + $saPassword + '" /SQLSVCSTARTUPTYPE=Automatic /SQLSVCACCOUNT="NT AUTHORITY\NETWORK SERVICE" /SQLSYSADMINACCOUNTS=' + $adminArgument + ' /TCPENABLED=1 /INSTALLSQLDATADIR="' + $dataRoot + '" /IACCEPTSQLSERVERLICENSETERMS'
                 $install = Start-Process -FilePath $installer -ArgumentList $args -Wait -PassThru -WindowStyle Hidden
                 if ($install.ExitCode -ne 0 -and $install.ExitCode -ne 3010) { Fail ('官方安装包退出码：' + $install.ExitCode) }
 

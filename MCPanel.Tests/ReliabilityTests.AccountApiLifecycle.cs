@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -9,6 +10,33 @@ namespace MCPanel.Tests;
 
 public sealed partial class ReliabilityTests
 {
+    [TestMethod]
+    [DoNotParallelize]
+    public void ServiceListenerHonorsSavedSwitchAndOutlivesManagementPage()
+    {
+        Directory.CreateDirectory(AccountApiStorage.RootPath);
+        var config = AccountApiStorage.ConfigPath;
+        var settings = AccountApiStorage.SettingsPath;
+        var originalConfig = File.Exists(config) ? File.ReadAllBytes(config) : null;
+        var originalSettings = File.Exists(settings) ? File.ReadAllBytes(settings) : null;
+        try
+        {
+            File.WriteAllText(config, BuildAccountApiTestConfig(ReserveFreeTcpPort()));
+            File.WriteAllText(settings, "{\"Enabled\":false}");
+            using (var disabled = new AccountApiManagerService())
+                Assert.ThrowsException<InvalidOperationException>(disabled.StartServiceListener);
+            File.WriteAllText(settings, "{\"Enabled\":true}");
+            using (var enabled = new AccountApiManagerService()) enabled.StartServiceListener();
+            Assert.IsTrue(EmbeddedAccountApiRuntime.IsRunning);
+        }
+        finally
+        {
+            EmbeddedAccountApiRuntime.Stop();
+            if (originalConfig == null) File.Delete(config); else File.WriteAllBytes(config, originalConfig);
+            if (originalSettings == null) File.Delete(settings); else File.WriteAllBytes(settings, originalSettings);
+        }
+    }
+
     [TestMethod]
     public void AccountApiHostReportsRealListenerLifecycle()
     {

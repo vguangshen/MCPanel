@@ -224,7 +224,7 @@ namespace MCPanel.Setup
             var work = Path.Combine(Path.GetTempPath(), "MCPanel-Setup-" + Guid.NewGuid().ToString("N"));
             FileStream updateLock = null;
             string transactionRoot = null;
-            MCPanel.CertificateServiceUpgradeScope certificateService = null;
+            MCPanel.PanelServiceUpgradeScope backgroundServices = null;
             try
             {
                 Begin(InstallStage.Verify, "检查系统组件", 0.02, "确认 Windows、PowerShell 与管理员权限");
@@ -276,8 +276,8 @@ namespace MCPanel.Setup
                 updateLock = AcquireUpdateLock(root);
                 MergeOriginalConfiguration(root, Path.Combine(payload, "MCPanel.exe.config"));
 
-                Begin(InstallStage.Prepare, "检查程序文件占用", 0.54, "安全暂停证书续期服务并检查需要替换的程序文件");
-                certificateService = MCPanel.CertificateServiceUpgradeScope.Suspend(root);
+                Begin(InstallStage.Prepare, "检查程序文件占用", 0.54, "安全暂停后台服务并检查需要替换的程序文件");
+                backgroundServices = MCPanel.PanelServiceUpgradeScope.Suspend(root);
                 CheckChangedProgramFiles(root, payload);
                 cancellation.ThrowIfCancellationRequested();
 
@@ -306,7 +306,13 @@ namespace MCPanel.Setup
                 var hardening = SecureInstallDirectory(root);
                 if (hardening != null)
                 {
-                    result.Warnings.Add(hardening);
+                    throw new InvalidOperationException(hardening);
+                }
+                else if (!IsTestBuild)
+                {
+                    Begin(InstallStage.Register, "注册开机服务", 0.98, "配置登录前运行的后台组件");
+                    if (RunInstalledCommand(root, "--register-boot-services") != 0)
+                        throw new InvalidOperationException("MCGoPanel 开机服务注册失败，请查看面板生命周期日志。");
                 }
 
                 TryDeleteDirectory(transactionRoot);
@@ -326,9 +332,9 @@ namespace MCPanel.Setup
             }
             finally
             {
-                if (certificateService != null)
+                if (backgroundServices != null)
                 {
-                    var warning = certificateService.Resume();
+                    var warning = backgroundServices.Resume();
                     if (warning.Length > 0)
                     {
                         result.Warnings.Add(warning);
@@ -990,13 +996,26 @@ namespace MCPanel.Setup
 
         private string SecureInstallDirectory(string root)
         {
+            var code = RunInstalledCommand(root, "--secure-install-directory");
+            if (code == 0)
+            {
+                _log.Write("Install directory permissions hardened: " + root);
+                return null;
+            }
+
+            _log.Write("Install directory permission hardening failed with code " + code);
+            return "MCGoPanel 已安装，但未能收紧安装目录权限（代码 " + code + "）。其他本地用户可能可以修改此目录中的程序。请重新运行安装程序修复。";
+        }
+
+        private int RunInstalledCommand(string root, string argument)
+        {
             int code;
             try
             {
                 using (var process = Process.Start(new ProcessStartInfo
                 {
                     FileName = Path.Combine(root, "MCPanel.exe"),
-                    Arguments = "--secure-install-directory",
+                    Arguments = argument,
                     WorkingDirectory = root,
                     UseShellExecute = false,
                     CreateNoWindow = true
@@ -1015,18 +1034,11 @@ namespace MCPanel.Setup
             }
             catch (Exception error)
             {
-                _log.Write("Install directory permission hardening could not start: " + error.Message);
+                _log.Write("Installed command could not start: " + error.Message);
                 code = -1;
             }
 
-            if (code == 0)
-            {
-                _log.Write("Install directory permissions hardened: " + root);
-                return null;
-            }
-
-            _log.Write("Install directory permission hardening failed with code " + code);
-            return "MCGoPanel 已安装，但未能收紧安装目录权限（代码 " + code + "）。其他本地用户可能可以修改此目录中的程序。请重新运行安装程序修复。";
+            return code;
         }
 
         internal static void TryDeleteDirectory(string path)

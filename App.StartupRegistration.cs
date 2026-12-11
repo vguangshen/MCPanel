@@ -24,7 +24,9 @@ public partial class App
 
     internal static bool IsNonInteractiveLaunch(string[] arguments)
     {
-        if (NginxWindowsServiceHost.IsServiceRequest(arguments) ||
+        if (PanelBootServices.IsRequest(arguments) ||
+            arguments.Contains(PanelBootServices.RegisterArgument, StringComparer.OrdinalIgnoreCase) ||
+            NginxWindowsServiceHost.IsServiceRequest(arguments) ||
             TomcatWindowsServiceHost.IsServiceRequest(arguments) ||
             FrpWindowsServiceHost.IsServiceRequest(arguments) ||
             WebsiteCertificateWindowsServiceHost.IsServiceRequest(arguments) ||

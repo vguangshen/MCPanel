@@ -288,7 +288,7 @@ public partial class AccountApiPage : UserControl, INotifyPropertyChanged, IDisp
                     : "未响应";
         ServiceModeText = !snapshot.Enabled
             ? "手动启用"
-            : snapshot.Configuration.RuntimeExists ? "MCGoPanel 内置" : "未配置";
+            : snapshot.ServiceInstalled ? "Windows 开机服务" : "未配置";
         DeviceIdText = string.IsNullOrWhiteSpace(snapshot.DeviceId)
             ? "未读取"
             : snapshot.DeviceId;
