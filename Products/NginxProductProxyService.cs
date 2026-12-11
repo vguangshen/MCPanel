@@ -15,6 +15,29 @@ public static class NginxProductProxyService
     private const string SuppressedPrefix = "__mcpanel_suppressed__:";
     private const string ManagedWebsitePrefix = "product-domain:";
 
+    private static readonly SyncDiagnosticTracker SkipDiagnostics = new(message => WriteSyncLog(message, null));
+
+    // Keep only the diagnostics observed during the latest complete scan.
+    // A conflict that disappears and later returns is reported again.
+    internal sealed class SyncDiagnosticTracker
+    {
+        private readonly Action<string> _write;
+        private HashSet<string> _active = new(StringComparer.OrdinalIgnoreCase);
+
+        internal SyncDiagnosticTracker(Action<string> write) => _write = write;
+
+        internal void Report(IEnumerable<string> diagnostics)
+        {
+            var current = new HashSet<string>(diagnostics, StringComparer.OrdinalIgnoreCase);
+            foreach (var diagnostic in current)
+            {
+                if (!_active.Contains(diagnostic))
+                    _write(diagnostic);
+            }
+            _active = current;
+        }
+    }
+
     internal enum ManagedProductRuleKind
     {
         Automatic,
@@ -50,16 +73,18 @@ public static class NginxProductProxyService
     {
         if (new ComponentLocator().FindNginxExecutable() is null)
         {
+            SkipDiagnostics.Report(Array.Empty<string>());
             return;
         }
 
         var runtimeService = new EnvironmentRuntimeService();
         var current = NginxRuntimeManager.NormalizeOptions(runtimeService.GetNginxOptions());
-        var routes = LoadProductRoutes().ToArray();
+        var diagnostics = new List<string>();
+        var routes = LoadProductRoutes(diagnostics.Add).ToArray();
         var synchronizedRules = RebindManagedWebsiteTargets(current.Rules, routes);
         var defaultPublicPort = ResolveDefaultPublicPort(current);
         var generatedRules = BuildProductRules(defaultPublicPort, synchronizedRules, routes);
-        var mergedRules = MergeProductRules(synchronizedRules, generatedRules);
+        var mergedRules = MergeProductRules(synchronizedRules, generatedRules, diagnostics.Add);
 
         if (mergedRules.Count == 0)
         {
@@ -79,6 +104,8 @@ public static class NginxProductProxyService
             GlobalWebsiteBinding = current.GlobalWebsiteBinding
         });
         merged = GlobalWebsiteRoutePlanner.Reconcile(merged, routes);
+        // The coordinator serializes syncs; report even when no config write is needed.
+        SkipDiagnostics.Report(diagnostics);
 
         if (AreEquivalent(current, merged))
         {
@@ -244,7 +271,8 @@ public static class NginxProductProxyService
 
     internal static List<NginxProxyRule> MergeProductRules(
         IReadOnlyCollection<NginxProxyRule> currentRules,
-        IReadOnlyCollection<NginxProxyRule> generatedRules)
+        IReadOnlyCollection<NginxProxyRule> generatedRules,
+        Action<string>? reportDiagnostic = null)
     {
         var normalizedCurrent = currentRules.Select(NginxRuntimeManager.NormalizeRule).ToArray();
         var normalizedGenerated = generatedRules.Select(NginxRuntimeManager.NormalizeRule).ToArray();
@@ -300,7 +328,7 @@ public static class NginxProductProxyService
             var key = GetRuleKey(generated);
             if (manualKeys.Contains(key))
             {
-                WriteSyncLog($"跳过产品 {productId} 的自动规则：管理员规则已占用 {generated.LocationPath}。", null);
+                reportDiagnostic?.Invoke($"跳过产品 {productId} 的自动规则：管理员规则已占用 {generated.LocationPath}（监听端口 {generated.ListenPort}，域名 {generated.ServerName}）。");
                 continue;
             }
 
@@ -368,12 +396,12 @@ public static class NginxProductProxyService
         return normalized;
     }
 
-    internal static IEnumerable<ProductRoute> LoadProductRoutes()
+    internal static IEnumerable<ProductRoute> LoadProductRoutes(Action<string>? reportDiagnostic = null)
     {
         var routes = ProductDeploymentService.LoadIisDeploymentInfos()
-            .Select(info => CreateRoute(info.ProductId, info.ApplicationPath, info.Port))
+            .Select(info => CreateRoute(info.ProductId, info.ApplicationPath, info.Port, reportDiagnostic))
             .Concat(ProductDeploymentService.LoadTomcatDeploymentInfos()
-                .Select(info => CreateRoute(info.ProductId, info.ContextPath, info.Port)))
+                .Select(info => CreateRoute(info.ProductId, info.ContextPath, info.Port, reportDiagnostic)))
             .Where(route => route is not null)
             .Cast<ProductRoute>()
             .GroupBy(route => route.ProductId, StringComparer.OrdinalIgnoreCase)
@@ -384,7 +412,7 @@ public static class NginxProductProxyService
         return routes;
     }
 
-    private static ProductRoute? CreateRoute(string productId, string locationPath, int port)
+    private static ProductRoute? CreateRoute(string productId, string locationPath, int port, Action<string>? reportDiagnostic)
     {
         if (string.IsNullOrWhiteSpace(productId) || !IsValidPort(port))
         {
@@ -394,7 +422,11 @@ public static class NginxProductProxyService
         var normalizedPath = NormalizeLocationPath(locationPath);
         if (normalizedPath.Length <= 1)
         {
-            WriteSyncLog($"跳过产品 {productId} 的自动规则：部署路径无效。", null);
+            var message = $"跳过产品 {productId} 的自动规则：部署路径无效。";
+            if (reportDiagnostic is not null)
+                reportDiagnostic(message);
+            else
+                PanelLog.WriteThrottled(PanelLog.WorkLog("nginx-product-sync.log"), message);
             return null;
         }
 
@@ -475,6 +507,9 @@ public static class NginxProductProxyService
     private static void WriteSyncLog(string message, Exception? exception)
     {
         // A proxy-sync diagnostic must never interrupt product installation; PanelLog never throws.
-        PanelLog.Write(PanelLog.WorkLog("nginx-product-sync.log"), message, exception);
+        if (exception is not null)
+            PanelLog.WriteThrottled(PanelLog.WorkLog("nginx-product-sync.log"), message, exception);
+        else
+            PanelLog.Write(PanelLog.WorkLog("nginx-product-sync.log"), message);
     }
 }

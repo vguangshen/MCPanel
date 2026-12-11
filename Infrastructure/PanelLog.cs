@@ -9,6 +9,37 @@ namespace MCPanel;
 /// </summary>
 internal static class PanelLog
 {
+    private static readonly object ThrottleGate = new();
+    private static readonly Dictionary<(string Path, string Message, string Error), DateTime> RecentDiagnostics = new();
+    private static readonly TimeSpan DiagnosticInterval = TimeSpan.FromMinutes(5);
+
+    // Only opt-in periodic diagnostics are throttled; ordinary logs are unchanged.
+    // Retain the first occurrence and a reminder every five minutes.
+    public static void WriteThrottled(string path, string message, Exception? error = null)
+    {
+        try
+        {
+            var key = (path, message, error?.ToString() ?? string.Empty);
+            lock (ThrottleGate)
+            {
+                var now = DateTime.UtcNow;
+                foreach (var expired in RecentDiagnostics.Where(item => now - item.Value >= DiagnosticInterval).Select(item => item.Key).ToArray())
+                    RecentDiagnostics.Remove(expired);
+                if (RecentDiagnostics.ContainsKey(key))
+                    return;
+                // Bound memory even if a failing external component returns unique errors.
+                if (RecentDiagnostics.Count >= 2048)
+                    RecentDiagnostics.Remove(RecentDiagnostics.OrderBy(item => item.Value).First().Key);
+                RecentDiagnostics[key] = now;
+            }
+            Write(path, message, error);
+        }
+        catch
+        {
+            // Diagnostic throttling must never interrupt panel work.
+        }
+    }
+
     /// <summary>A log file in StoreData\Work.</summary>
     public static string WorkLog(string fileName) => Path.Combine(ComponentPaths.WorkRoot, fileName);
 

@@ -242,7 +242,7 @@ public partial class MainWindow : Window
 
     private static void WriteRuntimeRefreshError(Exception exception)
     {
-        PanelLog.Write(PanelLog.WorkLog("runtime-refresh-error.log"), "运行状态刷新失败", exception);
+        PanelLog.WriteThrottled(PanelLog.WorkLog("runtime-refresh-error.log"), "运行状态刷新失败", exception);
     }
 
     private void SystemEvents_UserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)

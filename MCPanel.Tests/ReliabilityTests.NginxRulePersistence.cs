@@ -187,6 +187,58 @@ public sealed partial class ReliabilityTests
         Assert.AreEqual(72, FindManaged(merged, "DS0109").ListenPort);
     }
 
+    [TestMethod]
+    public void NginxManualRuleConflictLogsOnceUntilResolvedAndPreservesManualRule()
+    {
+        var messages = new System.Collections.Generic.List<string>();
+        var tracker = new NginxProductProxyService.SyncDiagnosticTracker(messages.Add);
+        var generated = Generated("YX030105", 8088);
+        var manual = Generated("YX030105", 9090);
+        manual.ManagedProductId = string.Empty;
+        var other = Generated("YX030106", 8088);
+        var otherManual = Generated("YX030106", 9091);
+        otherManual.ManagedProductId = string.Empty;
+        var generatedRules = new[] { generated, other };
+
+        System.Collections.Generic.List<NginxProxyRule> Sync(params NginxProxyRule[] current)
+        {
+            var diagnostics = new System.Collections.Generic.List<string>();
+            var merged = NginxProductProxyService.MergeProductRules(current, generatedRules, diagnostics.Add);
+            tracker.Report(diagnostics);
+            return merged;
+        }
+
+        var first = Sync(manual, otherManual);
+        Assert.AreEqual(2, messages.Count);
+        Assert.AreEqual(manual.ProxyTarget, first.Single(rule => rule.LocationPath == manual.LocationPath).ProxyTarget);
+        Assert.IsTrue(string.IsNullOrEmpty(first.Single(rule => rule.LocationPath == manual.LocationPath).ManagedProductId));
+        Sync(manual, otherManual);
+        Assert.AreEqual(2, messages.Count);
+
+        var resolved = Sync(otherManual);
+        Assert.AreEqual("YX030105", FindManaged(resolved, "YX030105").ManagedProductId);
+        Assert.AreEqual(2, messages.Count);
+        Sync(manual, otherManual);
+        Assert.AreEqual(3, messages.Count);
+        StringAssert.Contains(messages.Last(), "YX030105");
+    }
+
+    [TestMethod]
+    public void NginxSyncDiagnosticsDeduplicateAndForgetResolvedWarnings()
+    {
+        var messages = new System.Collections.Generic.List<string>();
+        var tracker = new NginxProductProxyService.SyncDiagnosticTracker(messages.Add);
+        tracker.Report(new[] { "invalid path A", "INVALID PATH A", "conflict B" });
+        tracker.Report(new[] { "invalid path A", "conflict B" });
+        Assert.AreEqual(2, messages.Count);
+        tracker.Report(new[] { "conflict B" });
+        tracker.Report(new[] { "invalid path A", "conflict B" });
+        Assert.AreEqual(3, messages.Count);
+        tracker.Report(Array.Empty<string>());
+        tracker.Report(new[] { "conflict B" });
+        Assert.AreEqual(4, messages.Count);
+    }
+
     private static NginxProxyRule Generated(string productId, int backendPort)
     {
         return NginxRuntimeManager.NormalizeRule(new NginxProxyRule

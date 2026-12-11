@@ -180,6 +180,9 @@ public sealed partial class ProductDeploymentService
     private static void WriteRuntimeBindingSyncLog(string message, Exception? exception)
     {
         // Passive reconciliation must never interrupt normal panel work; PanelLog never throws.
-        PanelLog.Write(PanelLog.WorkLog("runtime-binding-sync.log"), message, exception);
+        if (exception is not null)
+            PanelLog.WriteThrottled(PanelLog.WorkLog("runtime-binding-sync.log"), message, exception);
+        else
+            PanelLog.Write(PanelLog.WorkLog("runtime-binding-sync.log"), message);
     }
 }
