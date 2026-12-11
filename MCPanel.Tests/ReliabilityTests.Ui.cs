@@ -515,6 +515,21 @@ public sealed partial class ReliabilityTests
                 dialog.Show();
                 dialog.UpdateLayout();
 
+                // A compact settings window, about the size of a common desktop
+                // app's settings dialog: every category fits without scrolling.
+                var dialogCard = (Border)dialog.FindName("DialogCard");
+                Assert.IsTrue(dialogCard.ActualWidth <= 680d && dialogCard.ActualHeight <= 460d,
+                    $"面板设置弹窗应保持紧凑，实际 {dialogCard.ActualWidth}x{dialogCard.ActualHeight}。");
+                var sectionScroller = (ScrollViewer)dialog.FindName("SectionScroller");
+                foreach (var section in new[] { PanelSettingsDialog.StorageSection, PanelSettingsDialog.DatabaseSection,
+                             PanelSettingsDialog.SystemSection, PanelSettingsDialog.GeneralSection })
+                {
+                    dialog.SelectSection(section);
+                    dialog.UpdateLayout();
+                    Assert.IsTrue(sectionScroller.ExtentHeight <= sectionScroller.ViewportHeight + 0.5d,
+                        $"{section} 分类内容应在紧凑弹窗内完整显示，无需滚动。");
+                }
+
                 var sectionNav = (Panel)dialog.FindName("SectionNav");
                 CollectionAssert.AreEqual(
                     new[] { "通用设置", "存储与目录", "数据库工具", "系统信息" },

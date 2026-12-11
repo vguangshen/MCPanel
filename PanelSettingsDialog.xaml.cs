@@ -78,7 +78,7 @@ public partial class PanelSettingsDialog : PanelModalWindow
         (SectionTitle.Text, SectionSubtitle.Text) = section switch
         {
             StorageSection => ("存储与目录", "统一管理运行环境、产品、缓存和诊断文件的位置。"),
-            DatabaseSection => ("数据库工具", "只检查已配置路径、软件目录、默认安装位置和桌面快捷方式，不扫描整块磁盘。"),
+            DatabaseSection => ("数据库工具", "只检查已配置路径、默认安装位置和桌面快捷方式，不扫描整盘。"),
             SystemSection => ("系统信息", "本机硬件、操作系统与面板运行状态。"),
             _ => ("通用设置", "外观主题与开机启动方式。")
         };

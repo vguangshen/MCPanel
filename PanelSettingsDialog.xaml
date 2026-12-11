@@ -15,7 +15,7 @@
             <!-- Left-hand category entry: icon + label, a soft pill when
                  selected and a short accent bar on its left edge. -->
             <Style x:Key="SettingsNavItem" TargetType="RadioButton">
-                <Setter Property="Height" Value="40" />
+                <Setter Property="Height" Value="36" />
                 <Setter Property="Margin" Value="0,0,0,4" />
                 <Setter Property="Foreground" Value="{DynamicResource DialogTextBrush}" />
                 <Setter Property="Background" Value="Transparent" />
@@ -67,8 +67,8 @@
                 <Setter Property="BorderBrush" Value="{DynamicResource DialogLineBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="10" />
-                <Setter Property="Padding" Value="18,16" />
-                <Setter Property="Margin" Value="0,0,0,12" />
+                <Setter Property="Padding" Value="16,12" />
+                <Setter Property="Margin" Value="0,0,0,10" />
             </Style>
             <Style x:Key="SettingsGroupTitle" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{DynamicResource DialogTextBrush}" />
@@ -114,26 +114,26 @@
         </ResourceDictionary>
     </local:PanelModalWindow.Resources>
 
-    <Border x:Name="DialogCard" Style="{StaticResource PanelModalSurface}" Width="860" Height="560" Padding="0">
+    <Border x:Name="DialogCard" Style="{StaticResource PanelModalSurface}" Width="640" Height="440" Padding="0">
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="212" />
+                <ColumnDefinition Width="168" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
             <!-- Category rail -->
             <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="16,0,0,16"
                     BorderBrush="{DynamicResource DialogLineBrush}" BorderThickness="0,0,1,0">
-                <DockPanel Margin="14,22,14,16">
-                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,0,18">
-                        <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource DialogPrimaryBrush}">
-                            <local:PanelIcon Text="&#xE713;" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <DockPanel Margin="12,18,12,12">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,0,0,14">
+                        <Border Width="26" Height="26" CornerRadius="7" Background="{DynamicResource DialogPrimaryBrush}">
+                            <local:PanelIcon Text="&#xE713;" FontSize="14" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
-                        <TextBlock Text="面板设置" Foreground="{DynamicResource DialogTextBrush}" FontSize="17" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" Margin="10,0,0,0" />
+                        <TextBlock Text="面板设置" Foreground="{DynamicResource DialogTextBrush}" FontSize="15" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Margin="8,0,0,0" />
                     </StackPanel>
                     <TextBlock DockPanel.Dock="Bottom" Text="{Binding VersionText}" Foreground="{DynamicResource DialogMutedBrush}"
-                               FontSize="11" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding VersionText}" />
+                               FontSize="11" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding VersionText}" />
                     <StackPanel x:Name="SectionNav" KeyboardNavigation.DirectionalNavigation="Cycle">
                         <RadioButton x:Name="GeneralNav" Style="{StaticResource SettingsNavItem}" Content="通用设置" Tag="&#xE790;"
                                      CommandParameter="General" Checked="SectionNav_Checked" IsChecked="True" />
@@ -155,13 +155,13 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Grid Margin="28,22,14,14">
+                <Grid Margin="22,16,10,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock x:Name="SectionTitle" Text="通用设置" Style="{StaticResource PanelModalTitle}" />
+                        <TextBlock x:Name="SectionTitle" Text="通用设置" Style="{StaticResource PanelModalTitle}" FontSize="16" />
                         <TextBlock x:Name="SectionSubtitle" Style="{StaticResource PanelModalSubtitle}" />
                     </StackPanel>
                     <Button x:Name="CloseButton" Grid.Column="1" Style="{StaticResource DialogCloseButton}"
@@ -172,7 +172,7 @@
                 </Grid>
 
                 <ScrollViewer x:Name="SectionScroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                              Padding="28,0,28,4" Focusable="False">
+                              Padding="22,0,22,4" Focusable="False">
                     <ScrollViewer.Resources>
                         <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernVerticalScrollBar}" />
                     </ScrollViewer.Resources>
@@ -183,7 +183,7 @@
                                 <StackPanel>
                                     <TextBlock Text="外观主题" Style="{StaticResource SettingsGroupTitle}" />
                                     <TextBlock Text="选择面板的显示主题，支持跟随系统、浅色与夜间模式。" Style="{StaticResource SettingsGroupHint}" />
-                                    <UniformGrid Columns="3" Margin="0,14,0,0" HorizontalAlignment="Left" Width="360">
+                                    <UniformGrid Columns="3" Margin="0,14,0,0" HorizontalAlignment="Left" Width="330">
                                         <RadioButton Content="跟随系统" Tag="System" GroupName="ThemeMode" Style="{StaticResource ThemeSegmentButton}" Margin="0,0,8,0" IsChecked="{Binding IsThemeSystemSelected, Mode=OneWay}" Click="ThemeMode_Click" />
                                         <RadioButton Content="浅色" Tag="Light" GroupName="ThemeMode" Style="{StaticResource ThemeSegmentButton}" Margin="0,0,8,0" IsChecked="{Binding IsThemeLightSelected, Mode=OneWay}" Click="ThemeMode_Click" />
                                         <RadioButton Content="夜间" Tag="Dark" GroupName="ThemeMode" Style="{StaticResource ThemeSegmentButton}" IsChecked="{Binding IsThemeDarkSelected, Mode=OneWay}" Click="ThemeMode_Click" />
@@ -226,7 +226,7 @@
                                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding StoreDataRoot}" />
                                         </Grid>
                                     </Border>
-                                    <TextBlock Text="所有路径均位于当前软件目录下，迁移时可以和程序及相关数据一并转移。" Style="{StaticResource SettingsGroupHint}" Margin="0,8,0,0" />
+                                    <TextBlock Text="所有路径都在软件目录内，可随程序和数据一起迁移。" Style="{StaticResource SettingsGroupHint}" Margin="0,8,0,0" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource SettingsGroup}">
@@ -249,7 +249,7 @@
                                             <TextBlock Text="{Binding PanelMemoryUsageText}" Foreground="{DynamicResource DialogMutedBrush}" FontSize="12"
                                                        VerticalAlignment="Center" Margin="10,1,0,0" />
                                         </StackPanel>
-                                        <TextBlock Text="回收可释放的托管内存并整理面板工作集，不会删除产品文件。" Style="{StaticResource SettingsGroupHint}" />
+                                        <TextBlock Text="回收托管内存并整理工作集，不删除产品文件。" Style="{StaticResource SettingsGroupHint}" />
                                     </StackPanel>
                                     <Button Grid.Column="1" Content="清理内存" Width="88" Height="32" FontSize="12" Style="{StaticResource RoundedRectTonalButton}"
                                             Margin="18,0,0,0" Click="SettingsAction_Click" Tag="ClearPanelMemory" />
@@ -309,7 +309,7 @@
                 </ScrollViewer>
 
                 <!-- Status line for settings actions -->
-                <Border Grid.Row="2" BorderBrush="{DynamicResource DialogLineBrush}" BorderThickness="0,1,0,0" Padding="28,11,28,13">
+                <Border Grid.Row="2" BorderBrush="{DynamicResource DialogLineBrush}" BorderThickness="0,1,0,0" Padding="22,8,22,9">
                     <DockPanel>
                         <local:PanelIcon Text="&#xE946;" FontSize="13" Foreground="{DynamicResource DialogMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <TextBlock Text="{Binding SettingsStatus}" Foreground="{DynamicResource DialogMutedBrush}" FontSize="12"
