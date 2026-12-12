@@ -505,6 +505,7 @@ public partial class MainWindow : Window
             "Sites" => SitesPage,
             "Products" => ProductsPage,
             "Environment" => EnvironmentPage,
+            "Express" => ExpressPageControl,
             "AccountApi" => AccountApiPageControl,
             "RustDesk" => RustDeskPageControl,
             "Logs" => LogViewerPageControl,
@@ -514,6 +515,7 @@ public partial class MainWindow : Window
         SetPageVisibility(HomePage, activePage == HomePage);
         SetPageVisibility(SitesPage, activePage == SitesPage);
         SetPageVisibility(ProductsPage, activePage == ProductsPage);
+        SetPageVisibility(ExpressPageControl, activePage == ExpressPageControl);
         SetPageVisibility(EnvironmentPage, activePage == EnvironmentPage);
         SetPageVisibility(AccountApiPageControl, activePage == AccountApiPageControl);
         SetPageVisibility(RustDeskPageControl, activePage == RustDeskPageControl);

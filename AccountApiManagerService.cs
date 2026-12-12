@@ -328,6 +328,7 @@ public sealed class AccountApiManagerService : IDisposable
         {
             _enabled = LoadSettings().Enabled;
             var configuration = RequireConfiguration();
+            if (ExpressConfiguration.Reserved().Contains(port)) throw new InvalidOperationException("端口已分配给 IIS Express Plus。");
             var previousPort = configuration.Port;
             if (port == previousPort)
             {

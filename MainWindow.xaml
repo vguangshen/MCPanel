@@ -93,6 +93,7 @@
                     <RadioButton Style="{StaticResource NavItem}" Content="网站" Tag="&#xE7F4;" Checked="Nav_Checked" CommandParameter="Sites" />
                     <RadioButton Style="{StaticResource NavItem}" Content="产品管理" Tag="&#xE8B7;" Checked="Nav_Checked" CommandParameter="Products" />
                     <RadioButton Style="{StaticResource NavItem}" Content="环境" Tag="&#xE7F8;" Checked="Nav_Checked" CommandParameter="Environment" />
+                    <RadioButton Style="{StaticResource NavItem}" Content="IIS Express Plus" Tag="&#xE9D9;" Checked="Nav_Checked" CommandParameter="Express" />
                     <RadioButton Style="{StaticResource NavItem}" Content="账号 API" Tag="&#xE8D4;" Checked="Nav_Checked" CommandParameter="AccountApi" />
                     <RadioButton Style="{StaticResource NavItem}" Content="远程协助" Tag="&#xE8AF;" Checked="Nav_Checked" CommandParameter="RustDesk" />
                     <RadioButton Style="{StaticResource NavItem}" Content="日志" Tag="&#xE8D7;" Checked="Nav_Checked" CommandParameter="Logs" />
@@ -715,6 +716,7 @@
                     </ScrollViewer>
                 </Grid>
 
+                <local:ExpressPage x:Name="ExpressPageControl" Visibility="Collapsed" />
                 <local:AccountApiPage x:Name="AccountApiPageControl" Visibility="Collapsed" />
                 <local:RustDeskPage x:Name="RustDeskPageControl" Visibility="Collapsed" />
                 <local:LogViewerPage x:Name="LogViewerPageControl" Visibility="Collapsed" />

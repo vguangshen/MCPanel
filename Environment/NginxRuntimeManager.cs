@@ -130,7 +130,8 @@ public static class NginxRuntimeManager
         ports.AddRange(PreferredPorts);
         // Never the Account API port, even while the API is switched off.
         var reserved = AccountApiManagerService.ReservedPort();
-        return ports.Distinct().Where(port => port is > 0 and <= 65535 && port != reserved).ToArray();
+        var express = ExpressConfiguration.Reserved();
+        return ports.Distinct().Where(port => port is > 0 and <= 65535 && port != reserved && !express.Contains(port)).ToArray();
     }
 
     public static bool IsPortBindFailure(string text)
@@ -276,6 +277,8 @@ public static class NginxRuntimeManager
 
     public static void ValidateOptions(NginxRuntimeOptions options)
     {
+        if (ExpressConfiguration.Reserved().Overlaps(GetEffectiveListenPorts(options)))
+            throw new InvalidOperationException("监听端口已分配给 IIS Express Plus。");
         if (options.Rules.Count == 0)
         {
             throw new InvalidOperationException("至少需要保留一条 Nginx 代理规则。");
@@ -764,6 +767,15 @@ public static class NginxRuntimeManager
         if (GlobalWebsiteRoutePlanner.IsManagedRule(rule))
         {
             (forwardedHost, globalDirectives) = BuildGlobalForwarding(rule);
+            if (rule.LocationPath != "/" && Uri.TryCreate(rule.ProxyTarget, UriKind.Absolute, out var upstream)
+                && upstream.AbsolutePath == "/")
+            {
+                // A root-mounted site is published under the global domain's site prefix.
+                var prefix = EscapeNginxLocation(rule.LocationPath);
+                globalDirectives += $"            proxy_set_header X-Forwarded-Prefix {prefix};{Environment.NewLine}" +
+                    $"            proxy_redirect / {prefix};{Environment.NewLine}";
+                cookiePathDirective = $"            proxy_cookie_path / {prefix};{Environment.NewLine}";
+            }
         }
         return $$"""
                     location {{EscapeNginxLocation(rule.LocationPath)}} {

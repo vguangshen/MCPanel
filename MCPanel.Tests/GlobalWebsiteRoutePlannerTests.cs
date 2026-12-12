@@ -23,6 +23,24 @@ public sealed class GlobalWebsiteRoutePlannerTests
     };
 
     [TestMethod]
+    public void ExpressUsesGlobalCertificateAndForwardsToSiteRoot()
+    {
+        var plan = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.PublicNginx),
+            Array.Empty<NginxProxyRule>(), new[] {
+                new NginxProductProxyService.ProductRoute("express-demo", "/demo/", 18080, StripPrefix: true),
+                Route("express-product", 9287)
+            });
+        var site = plan.Rules.Single(r => r.LocationPath == "/demo/");
+        Assert.IsTrue(site.SslEnabled);
+        Assert.AreEqual("http://127.0.0.1:18080/", site.ProxyTarget);
+        var config = NginxRuntimeManager.BuildManagedConfig(new NginxRuntimeOptions { Rules = plan.Rules.ToList() });
+        StringAssert.Contains(config, "proxy_pass http://127.0.0.1:18080/;");
+        StringAssert.Contains(config, "proxy_redirect / /demo/;");
+        StringAssert.Contains(config, "proxy_cookie_path / /demo/;");
+        Assert.AreEqual("http://127.0.0.1:9287/express-product/", plan.Rules.Single(r => r.LocationPath == "/express-product/").ProxyTarget);
+    }
+
+    [TestMethod]
     public void PublicModePreservesIpRoutesAndSharesCertificate()
     {
         var original = Existing("YX030105");

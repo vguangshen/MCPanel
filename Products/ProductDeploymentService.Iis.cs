@@ -327,7 +327,7 @@ public sealed partial class ProductDeploymentService
                 var existingPort = ParseIisHttpBindingPort(result.StandardOutput);
                 // A site left on the Account API port (an earlier install chose
                 // it while the API was off) moves to a free port on redeploy.
-                if (existingPort.HasValue && existingPort.Value != AccountApiManagerService.ReservedPort())
+                if (existingPort.HasValue && existingPort.Value != AccountApiManagerService.ReservedPort() && !ExpressConfiguration.Reserved().Contains(existingPort.Value))
                 {
                     return existingPort.Value;
                 }
@@ -337,7 +337,9 @@ public sealed partial class ProductDeploymentService
         {
         }
 
-        return SelectFreeIisPort(SystemProbe.GetActiveTcpPorts(throwOnError: true), AccountApiManagerService.ReservedPort());
+        var occupied = SystemProbe.GetActiveTcpPorts(throwOnError: true);
+        occupied.UnionWith(ExpressConfiguration.Reserved());
+        return SelectFreeIisPort(occupied, AccountApiManagerService.ReservedPort());
     }
 
     /// <summary>First free port of the IIS pool 8088-8188, never the Account API port.</summary>

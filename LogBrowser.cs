@@ -11,7 +11,8 @@ public enum LogModule
     Nginx,
     MySql,
     SqlServer,
-    Frp
+    Frp,
+    Express
 }
 
 /// <summary>One log file of a module, newest first in <see cref="LogBrowser.ListFiles"/>.</summary>
@@ -46,13 +47,14 @@ public sealed class LogBrowser
     internal LogBrowser(string applicationRoot) => _applicationRoot = Path.GetFullPath(applicationRoot);
 
     public static IReadOnlyList<LogModule> Modules { get; } =
-        [LogModule.Panel, LogModule.Tomcat, LogModule.Iis, LogModule.Nginx, LogModule.MySql, LogModule.SqlServer, LogModule.Frp];
+        [LogModule.Panel, LogModule.Tomcat, LogModule.Iis, LogModule.Nginx, LogModule.MySql, LogModule.SqlServer, LogModule.Frp, LogModule.Express];
 
     public static string DisplayName(LogModule module) => module switch
     {
         LogModule.Panel => "MCGoPanel 面板",
         LogModule.Tomcat => "Tomcat",
         LogModule.Iis => "IIS",
+        LogModule.Express => "IIS Express Plus",
         LogModule.Nginx => "Nginx",
         LogModule.MySql => "MySQL",
         LogModule.SqlServer => "SQL Server",
@@ -104,6 +106,8 @@ public sealed class LogBrowser
                     Path.Combine(Environment.GetEnvironmentVariable("SystemDrive") ?? "C:", "inetpub", "logs", "LogFiles"),
                     ["*.log"])
                 .Concat(Find(ComponentPaths.WorkRoot, ["*iis*.log", "*iis*.txt"], SearchOption.TopDirectoryOnly)),
+            LogModule.Express => Find(Path.Combine(_applicationRoot, "IIS Express", "Plus", "logs"), ["*.log"], SearchOption.AllDirectories)
+                .Concat(Find(ComponentPaths.WorkRoot, ["express-install.log"], SearchOption.TopDirectoryOnly)),
             LogModule.Nginx => ComponentPaths.NginxSearchRoots
                 .SelectMany(root => Find(root, ["error.log", "access.log", "*nginx*.log", "mcpanel-service.log"], SearchOption.AllDirectories,
                     path => path.IndexOf("nginx", StringComparison.OrdinalIgnoreCase) >= 0)),

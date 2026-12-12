@@ -128,11 +128,11 @@
          buttons: icon above label on the brand-blue header. The selected page
          gets a light pill and an underline at the header's bottom edge. -->
     <Style x:Key="NavItem" TargetType="RadioButton">
-        <Setter Property="MinWidth" Value="58" />
+        <Setter Property="MinWidth" Value="46" />
         <Setter Property="Height" Value="Auto" />
         <Setter Property="VerticalAlignment" Value="Stretch" />
         <Setter Property="Margin" Value="1,0" />
-        <Setter Property="Padding" Value="7,0" />
+        <Setter Property="Padding" Value="3,0" />
         <Setter Property="Focusable" Value="True" />
         <Setter Property="IsTabStop" Value="True" />
         <Setter Property="Foreground" Value="White" />

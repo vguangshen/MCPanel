@@ -13,7 +13,7 @@ public partial class MainWindow
     /// <summary>Width of one tile when the top navigation shows icons only (labels move to tool tips).</summary>
     private const double IconOnlyNavigationItemWidth = 40d;
     private const double WindowButtonWidth = 40d;
-    private const double CompactWindowButtonWidth = 34d;
+    private const double CompactWindowButtonWidth = 31d;
     /// <summary>Labelled navigation width, measured once while the labels are shown.</summary>
     private double _labeledNavigationWidth;
     private const double ShortViewportBreakpoint = 760d;
@@ -32,7 +32,7 @@ public partial class MainWindow
 
         HeaderBrandText.Visibility = showBrandText ? Visibility.Visible : Visibility.Collapsed;
         ApplyIconOnlyNavigation(iconOnlyNavigation);
-        ApplyCompactHeaderRight(iconOnlyNavigation);
+        ApplyCompactHeaderRight(iconOnlyNavigation || width < 890d);
         // Navigation lives in the header, so pages get the full window width.
         var contentWidth = width - (width < CompactShellBreakpoint ? 32d : 48d);
         _model.SetProductColumnCount(contentWidth >= 850d ? 3 : contentWidth >= 580d ? 2 : 1);
@@ -67,9 +67,8 @@ public partial class MainWindow
     private (bool IconOnly, bool BrandText) ChooseHeaderLayout(double width)
     {
         var labeledWidth = MeasureLabeledNavigationWidth();
-        // Measure the right side at its full size; it only tightens once the
-        // tiles have dropped to icons.
-        ApplyCompactHeaderRight(false);
+        // Reserve space for eight labels at the default window width.
+        ApplyCompactHeaderRight(width < 890d);
 
         HeaderRightArea.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var buttonsWidth = HeaderRightArea.DesiredSize.Width;
@@ -95,7 +94,7 @@ public partial class MainWindow
             if (NavItemsPanel.DesiredSize.Width > 1d) _labeledNavigationWidth = NavItemsPanel.DesiredSize.Width;
         }
 
-        // Before the first measure, assume a typical width for seven labelled tiles.
+        // Before the first measure, assume a typical width for eight labelled tiles.
         return _labeledNavigationWidth > 1d ? _labeledNavigationWidth : 520d;
     }
 

@@ -125,7 +125,7 @@ internal static class GlobalWebsiteRoutePlanner
         // Automatic lifecycle sync is fail-closed per product: an invalid
         // route must not prevent independent products or the legacy IP route
         // from updating. Explicit deployment remains strict.
-        var candidates = new List<(string Id, string Path, int Port)>();
+        var candidates = new List<(string Id, string Path, int Port, bool StripPrefix)>();
         foreach (var group in deployedRoutes.GroupBy(r => (r.ProductId ?? "").Trim(), StringComparer.OrdinalIgnoreCase)
                      .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
         {
@@ -144,12 +144,12 @@ internal static class GlobalWebsiteRoutePlanner
             var route = group.First();
             try
             {
-                if (group.Any(r => r.Port != route.Port || r.LocationPath != route.LocationPath))
+                if (group.Any(r => r.Port != route.Port || r.LocationPath != route.LocationPath || r.StripPrefix != route.StripPrefix))
                     throw new InvalidOperationException($"产品 {id} 的部署记录冲突。");
                 if (!ValidPort(route.Port) || route.Port == settings.HttpPort ||
                     (direct && route.Port == settings.HttpsPort))
                     throw new InvalidOperationException($"产品 {id} 后端端口无效或会造成代理循环。");
-                candidates.Add((id, NormalizePath(route.LocationPath), route.Port));
+                candidates.Add((id, NormalizePath(route.LocationPath), route.Port, route.StripPrefix));
             }
             catch (InvalidOperationException error) when (automatic)
             {
@@ -174,7 +174,8 @@ internal static class GlobalWebsiteRoutePlanner
             {
                 Enabled = true, Name = "全局域名 " + id, ServerName = settings.Domain,
                 ListenPort = settings.HttpPort, LocationPath = path,
-                ProxyTarget = $"http://127.0.0.1:{candidate.Port}{path}", WebSocket = true,
+                ProxyTarget = candidate.StripPrefix
+                    ? $"http://127.0.0.1:{candidate.Port}/" : $"http://127.0.0.1:{candidate.Port}{path}", WebSocket = true,
                 ManagedWebsiteId = ManagedPrefix + id, SslEnabled = direct, HttpsPort = settings.HttpsPort,
                 SslCertificatePath = direct ? settings.CertificatePath : "",
                 SslCertificateKeyPath = direct ? settings.PrivateKeyPath : "",

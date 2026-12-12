@@ -45,7 +45,7 @@ public static class NginxProductProxyService
         Suppressed
     }
 
-    internal sealed record ProductRoute(string ProductId, string LocationPath, int Port);
+    internal sealed record ProductRoute(string ProductId, string LocationPath, int Port, bool StripPrefix = false);
 
     public static async Task<bool> TrySyncAsync(CancellationToken cancellationToken = default)
     {
@@ -260,7 +260,8 @@ public static class NginxProductProxyService
                 ListenPort = listenPort,
                 ServerName = "localhost",
                 LocationPath = route.LocationPath,
-                ProxyTarget = $"http://127.0.0.1:{route.Port}{route.LocationPath}",
+                ProxyTarget = route.StripPrefix
+                    ? $"http://127.0.0.1:{route.Port}/" : $"http://127.0.0.1:{route.Port}{route.LocationPath}",
                 WebSocket = true,
                 ManagedProductId = route.ProductId
             }));
@@ -404,6 +405,7 @@ public static class NginxProductProxyService
                 .Select(info => CreateRoute(info.ProductId, info.ContextPath, info.Port, reportDiagnostic)))
             .Where(route => route is not null)
             .Cast<ProductRoute>()
+            .Concat(ExpressConfiguration.Routes())
             .GroupBy(route => route.ProductId, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
             .OrderBy(route => route.Port)

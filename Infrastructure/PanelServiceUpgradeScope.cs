@@ -15,6 +15,7 @@ namespace MCPanel
         private readonly string _root;
         private static readonly Dictionary<string, string> HostArguments = new Dictionary<string, string>
         {
+            { "MCGoPanelExpress", "--express-service" },
             { ServiceName, "--certificate-service" }, { "MCGoPanelHost", "--panel-service" },
             { "MCGoPanelAccountApi", "--account-api-service" }, { "MCPanelFrp", "--frp-service" },
             { "nginx", "--nginx-service" }, { "MCPanelTomcat", "--tomcat-service" }

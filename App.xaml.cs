@@ -58,6 +58,12 @@ public partial class App : Application
     {
         try
         {
+            if (ExpressInstaller.IsRequest(e.Args))
+            {
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                Shutdown(await Task.Run(() => ExpressInstaller.Run(e.Args)));
+                return;
+            }
             if (PanelBootServices.IsRequest(e.Args))
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;

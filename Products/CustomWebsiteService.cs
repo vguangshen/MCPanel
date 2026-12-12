@@ -268,6 +268,9 @@ public sealed class CustomWebsiteService
             throw new InvalidOperationException("HTTP/HTTPS 端口必须在 1 到 65535 之间，且不能相同。");
         }
 
+        var reserved = ExpressConfiguration.Reserved();
+        if (reserved.Contains(definition.HttpPort) || (definition.SslEnabled && reserved.Contains(definition.HttpsPort)))
+            throw new InvalidOperationException("此端口已分配给 IIS Express Plus。");
         definition.Domains = NormalizeDomains(definition.Domains);
         if (definition.ManagedRuntimeVersion is not ("" or "v2.0" or "v4.0"))
         {

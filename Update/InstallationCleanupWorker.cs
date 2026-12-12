@@ -50,6 +50,7 @@ internal static class InstallationCleanupWorker
             var root = ComponentPaths.ApplicationRoot.TrimEnd('\\');
             if (InstallerRegistration.FindRegistration(root) is null) throw new InvalidOperationException("此目录不是已注册的 MCGoPanel 安装，已取消清理。");
             Report("正在移除 MCGoPanel 托管的网站与服务...");
+            ExpressInstaller.Remove();
             WebsiteCertificateWindowsServiceManager.RemoveIfOwned(root);
             await RemoveOwnedWebsitesAsync(root);
             var runtime = new EnvironmentRuntimeService();
