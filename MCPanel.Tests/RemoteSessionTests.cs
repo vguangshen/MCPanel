@@ -124,8 +124,33 @@ public sealed partial class ReliabilityTests
                 Render();
                 Assert.AreEqual(System.Windows.Visibility.Collapsed, page.RetryVisibility);
                 Assert.IsFalse(page.InstallButton.IsVisible);
-                Assert.IsFalse(page.PasswordDisplayText.Contains("demo"));
+                Assert.AreEqual("demo-password", page.PasswordDisplayText, "The fixed password shows without a click.");
                 SaveVectorIconPreview(window, 600, 632, "remote-narrow");
+
+                // 链接远程: active, expired and turned off.
+                window.Width = 820;
+                window.Height = 1040;
+                page.ApplySnapshot(new RustDeskSnapshot(true, true, true, "1.5.3", "123456789", "", server, false, true, null, DateTime.Now)
+                { SessionCount = 0, Online = true }, "482913");
+                const string url = "https://rustdesk.mcgo.app:18843/?id=123456789#k=AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+                page.PreviewLink(new RustDeskRemoteLink(url, DateTime.UtcNow.AddDays(7).AddMinutes(-1), 168));
+                Render();
+                Assert.AreEqual("482 913", page.PasswordDisplayText);
+                Assert.IsTrue(page.RemoteLinkCard.IsVisible);
+                Assert.AreEqual("Active", page.LinkState);
+                Assert.IsTrue(page.IsValidity168);
+                SaveVectorIconPreview(window, 820, 1040, "remote-link-active");
+                page.PreviewLink(new RustDeskRemoteLink(url, DateTime.UtcNow.AddHours(-2), 24));
+                Render();
+                Assert.AreEqual("Expired", page.LinkState);
+                Assert.AreEqual("续期 1 天", page.RenewText);
+                SaveVectorIconPreview(window, 820, 1040, "remote-link-expired");
+                page.PreviewLink(null);
+                Render();
+                Assert.AreEqual("None", page.LinkState);
+                SaveVectorIconPreview(window, 820, 1040, "remote-link-off");
+                window.Width = 600;
+                window.Height = 632;
 
                 page.PageScroll.MaxHeight = 120;
                 Render();

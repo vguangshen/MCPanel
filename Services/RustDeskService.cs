@@ -33,10 +33,19 @@ internal sealed class RustDeskSettingsFile
     /// <summary>DPAPI-protected key of the remote link, kept so its QR code can be shown again.</summary>
     public string ProtectedLinkKey { get; set; } = string.Empty;
     public DateTime? LinkExpiresAtUtc { get; set; }
+    /// <summary>Validity the operator last chose for the link; 0 means the default (7 days).</summary>
+    public int LinkValidityHours { get; set; }
 }
 
-/// <summary>The remote link: opening the URL (or scanning its QR code) connects without any input.</summary>
-internal sealed record RustDeskRemoteLink(string Url, DateTime ExpiresAtUtc);
+/// <summary>
+/// The remote link: opening the URL (or scanning its QR code) connects without
+/// any input until <see cref="ExpiresAtUtc"/>. An expired link keeps its URL,
+/// so renewing it brings the same QR code back to life.
+/// </summary>
+internal sealed record RustDeskRemoteLink(string Url, DateTime ExpiresAtUtc, int ValidityHours)
+{
+    public bool IsExpired(DateTime nowUtc) => ExpiresAtUtc <= nowUtc;
+}
 
 internal sealed record RustDeskSnapshot(
     bool Installed,
@@ -102,12 +111,17 @@ internal sealed class RustDeskService : IDisposable
     internal const string WebUrlSettingKey = "RustDesk.WebUrl";
     /// <summary>MCPanelRD option holding <c>key:expiry-unix-seconds</c> of the remote link.</summary>
     internal const string LinkOption = "mcpanel-link";
-    internal static readonly TimeSpan MaxLinkValidity = TimeSpan.FromDays(7);
+    /// <summary>Validity choices on the 远程协助 page, in hours: 1 hour, 1 day, 7 days, 30 days.</summary>
+    internal static readonly IReadOnlyList<int> LinkValidityChoices = new[] { 1, 24, 168, 720 };
+    internal const int DefaultLinkValidityHours = 168;
+
+    internal static int NormalizeLinkValidity(int hours) =>
+        LinkValidityChoices.Contains(hours) ? hours : DefaultLinkValidityHours;
 
     private static readonly Regex HostPattern = new(@"^[A-Za-z0-9.\-\[\]:]{1,253}$", RegexOptions.CultureInvariant);
     private static readonly Regex ApiPattern = new(@"^https?://[A-Za-z0-9.\-\[\]:/_]{1,300}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private static readonly Regex KeyPattern = new(@"^[A-Za-z0-9+/=_\-]{1,128}$", RegexOptions.CultureInvariant);
-    private static readonly Regex PasswordPattern = new(@"^[A-Za-z0-9_\-.@#]{8,32}$", RegexOptions.CultureInvariant);
+    private static readonly Regex PasswordPattern = new(@"^[A-Za-z0-9_\-.@#]{6,32}$", RegexOptions.CultureInvariant);
     private static readonly Regex IdPattern = new(@"^[A-Za-z0-9_\-]{6,32}$", RegexOptions.CultureInvariant);
     private static readonly Regex AssetPattern = new(@"^MCPanelRD-(?<version>[0-9]+\.[0-9]+\.[0-9]+)-(?<revision>[0-9a-f]{7,40})-x86_64\.zip$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex Sha256Pattern = new("^[0-9a-fA-F]{64}$", RegexOptions.CultureInvariant);
@@ -242,13 +256,18 @@ internal sealed class RustDeskService : IDisposable
             progress?.Invoke(85, invalid || server.UsesPublicServer
                 ? "正在安装 MCPanelRD，将使用 RustDesk 公共服务器…"
                 : "正在安装 MCPanelRD 并检查自建服务器注册状态，检测约需 3–24 秒…");
+            // The remote link comes with the install, in the same elevated script (one UAC
+            // prompt): a reinstall keeps the current link, a first install starts a 7-day one.
+            var link = WebUrl().Length > 0 ? PlanInstallLink(LoadSettings(out _), DateTime.UtcNow) : null;
             var body = new StringBuilder()
                 .Append(BuildInstallCommands(package, release.Sha256))
                 .Append(BuildApplyCommands(invalid ? RustDeskServerSettings.Empty : server, password))
                 .Append(!invalid && !server.UsesPublicServer ? BuildRegistrationCheck() : string.Empty)
+                .Append(link is { } plan ? BuildLinkCommand(plan.Key, plan.ExpiresAtUtc, required: false) : string.Empty)
                 .ToString();
             var outcome = await RunElevatedAsync("install", body, readId: true, cancellationToken);
             SaveAfterApply(server, password, invalid || outcome.fallback);
+            if (link is { } applied && outcome.link) SaveLink(applied.Key, applied.ExpiresAtUtc, applied.ValidityHours);
             progress?.Invoke(100, "MCPanelRD 已安装并注册为自动启动的 Windows 服务。");
             PanelLog.Write(LogPath, $"Installed MCPanelRD {release.Version}." +
                 (invalid ? " Invalid local profile, using public server." : outcome.fallback ? " Registration offline, using public server." : ""));
@@ -294,59 +313,100 @@ internal sealed class RustDeskService : IDisposable
     /// opens the link or scans its QR code connects without typing anything.
     /// A new link replaces the old one and ends its sessions.
     /// </summary>
-    public Task<RustDeskRemoteLink> CreateLinkAsync(TimeSpan validity, CancellationToken cancellationToken)
+    /// <param name="validityHours">One of <see cref="LinkValidityChoices"/>; the link stays valid that long from now.</param>
+    /// <param name="newKey">
+    /// False keeps the current link (same URL and QR code) and only moves its
+    /// expiry, which is how the validity is switched or an expired link renewed.
+    /// True replaces it: the old link stops working and its sessions end.
+    /// </param>
+    public Task<RustDeskRemoteLink> SetLinkAsync(int validityHours, bool newKey, CancellationToken cancellationToken)
     {
         var webUrl = WebUrl();
         if (webUrl.Length == 0)
             throw new InvalidOperationException($"尚未配置网页远程地址，请在 MCPanel.exe.config 中设置 {WebUrlSettingKey}。");
-        if (validity <= TimeSpan.Zero || validity > MaxLinkValidity)
-            throw new ArgumentOutOfRangeException(nameof(validity), "链接有效期需在 7 天以内。");
+        if (!LinkValidityChoices.Contains(validityHours))
+            throw new ArgumentOutOfRangeException(nameof(validityHours), "不支持的链接有效期。");
         return RunLockedAsync(async () =>
         {
             RequireInstalled();
-            var key = GenerateLinkKey();
-            var expiresAtUtc = DateTime.UtcNow.Add(validity);
+            var key = newKey ? GenerateLinkKey() : StoredLinkKey(LoadSettings(out _)) ?? GenerateLinkKey();
+            var expiresAtUtc = DateTime.UtcNow.AddHours(validityHours);
             var outcome = await RunElevatedAsync("link", RequireServiceCommands() + BuildLinkCommand(key, expiresAtUtc), readId: true, cancellationToken);
             var id = outcome.id is { } read && IdPattern.IsMatch(read) ? read : LoadSettings(out _).LastKnownId;
             if (!IdPattern.IsMatch(id)) throw new InvalidOperationException("没有读到本机设备 ID，请稍后刷新再试。");
-            var settings = LoadSettings(out _);
-            settings.ProtectedLinkKey = LocalSecretProtector.Protect(key);
-            settings.LinkExpiresAtUtc = expiresAtUtc;
-            settings.LastKnownId = id;
-            SaveSettings(settings);
-            PanelLog.Write(LogPath, $"Remote link created, expires {expiresAtUtc:u}.");
-            return new RustDeskRemoteLink(BuildLinkUrl(webUrl, id, key), expiresAtUtc);
+            SaveLink(key, expiresAtUtc, validityHours, id);
+            PanelLog.Write(LogPath, $"Remote link {(newKey ? "replaced" : "set")}, valid {validityHours} h, expires {expiresAtUtc:u}.");
+            return new RustDeskRemoteLink(BuildLinkUrl(webUrl, id, key), expiresAtUtc, validityHours);
         }, cancellationToken);
     }
 
-    /// <summary>Ends the remote link: MCPanelRD refuses its key and closes its sessions within a second.</summary>
+    /// <summary>Turns the remote link off: MCPanelRD refuses its key and closes its sessions within a second.</summary>
     public Task EndLinkAsync(CancellationToken cancellationToken) => RunLockedAsync(async () =>
     {
         RequireInstalled();
         await RunElevatedAsync("link-end", RequireServiceCommands() + BuildLinkCommand(string.Empty, null), readId: false, cancellationToken);
         var settings = LoadSettings(out _);
+        // A link that was turned off because it leaked must never come back: the
+        // next one gets a new key.
         settings.ProtectedLinkKey = string.Empty;
         settings.LinkExpiresAtUtc = null;
         SaveSettings(settings);
-        PanelLog.Write(LogPath, "Remote link ended.");
+        PanelLog.Write(LogPath, "Remote link turned off.");
     }, cancellationToken);
 
-    /// <summary>The link created on this machine, while it has not expired; null otherwise.</summary>
-    public RustDeskRemoteLink? ReadActiveLink()
+    /// <summary>The link of this machine, expired or not; null when there is none (or no web remote address).</summary>
+    public RustDeskRemoteLink? ReadLink()
     {
         var settings = LoadSettings(out _);
-        if (settings.LinkExpiresAtUtc is not { } expires || expires <= DateTime.UtcNow ||
-            string.IsNullOrEmpty(settings.ProtectedLinkKey) || !IdPattern.IsMatch(settings.LastKnownId)) return null;
+        if (settings.LinkExpiresAtUtc is not { } expires || !IdPattern.IsMatch(settings.LastKnownId)) return null;
         var webUrl = WebUrl();
-        if (webUrl.Length == 0) return null;
+        var key = StoredLinkKey(settings);
+        if (webUrl.Length == 0 || key is null) return null;
+        return new RustDeskRemoteLink(BuildLinkUrl(webUrl, settings.LastKnownId, key), expires, NormalizeLinkValidity(settings.LinkValidityHours));
+    }
+
+    /// <summary>The validity to preselect when there is no link yet.</summary>
+    public int PreferredLinkValidity() => NormalizeLinkValidity(LoadSettings(out _).LinkValidityHours);
+
+    internal sealed record LinkPlan(string Key, DateTime ExpiresAtUtc, int ValidityHours);
+
+    /// <summary>
+    /// What the install script writes: the current link, kept as it is while it is
+    /// still valid (a reinstall must not change a QR code already handed out), or
+    /// renewed with its validity; otherwise a new link valid for 7 days.
+    /// </summary>
+    internal static LinkPlan PlanInstallLink(RustDeskSettingsFile settings, DateTime nowUtc)
+    {
+        var hours = NormalizeLinkValidity(settings.LinkValidityHours);
+        var key = StoredLinkKey(settings);
+        if (key is null) return new LinkPlan(GenerateLinkKey(), nowUtc.AddHours(DefaultLinkValidityHours), DefaultLinkValidityHours);
+        return settings.LinkExpiresAtUtc is { } expires && expires > nowUtc
+            ? new LinkPlan(key, expires, hours)
+            : new LinkPlan(key, nowUtc.AddHours(hours), hours);
+    }
+
+    private static string? StoredLinkKey(RustDeskSettingsFile settings)
+    {
+        if (string.IsNullOrEmpty(settings.ProtectedLinkKey)) return null;
         try
         {
-            return new RustDeskRemoteLink(BuildLinkUrl(webUrl, settings.LastKnownId, LocalSecretProtector.Unprotect(settings.ProtectedLinkKey)), expires);
+            var key = LocalSecretProtector.Unprotect(settings.ProtectedLinkKey);
+            return key.Length >= 16 ? key : null;
         }
         catch (LocalSecretUnavailableException)
         {
             return null;
         }
+    }
+
+    private void SaveLink(string key, DateTime expiresAtUtc, int validityHours, string? id = null)
+    {
+        var settings = LoadSettings(out _);
+        settings.ProtectedLinkKey = LocalSecretProtector.Protect(key);
+        settings.LinkExpiresAtUtc = expiresAtUtc;
+        settings.LinkValidityHours = validityHours;
+        if (id is not null) settings.LastKnownId = id;
+        SaveSettings(settings);
     }
 
     internal static string WebUrl()
@@ -374,19 +434,31 @@ internal sealed class RustDeskService : IDisposable
         return Convert.ToBase64String(bytes).Replace('+', '-').Replace('/', '_').TrimEnd('=');
     }
 
-    /// <summary>Writes (or, with an empty key, clears) MCPanelRD's <c>mcpanel-link</c> option.</summary>
-    internal static string BuildLinkCommand(string key, DateTime? expiresAtUtc)
+    /// <summary>
+    /// Writes (or, with an empty key, clears) MCPanelRD's <c>mcpanel-link</c> option.
+    /// Not <paramref name="required"/> (the install step): an MCPanelRD without link
+    /// support is skipped instead of failing the install, and <c>$result.link</c>
+    /// tells whether the link was written.
+    /// </summary>
+    internal static string BuildLinkCommand(string key, DateTime? expiresAtUtc, bool required = true)
     {
         var value = key.Length == 0 || expiresAtUtc is null
             ? string.Empty
             : key + ":" + new DateTimeOffset(DateTime.SpecifyKind(expiresAtUtc.Value, DateTimeKind.Utc)).ToUnixTimeSeconds();
-        return WaitReadyCommand +
-               "$status = Get-RustDeskStatus" + Environment.NewLine +
-               (value.Length > 0
-                   ? "if (-not $status -or $status.remote_link -ne $true) { throw '当前 MCPanelRD 版本不支持链接远程，请先点击“重新安装”更新到最新版本。' }" + Environment.NewLine
-                   : string.Empty) +
-               $"Set-RustDeskOption '{LinkOption}' '{PathUtil.EscapePowerShellLiteral(value)}'" + Environment.NewLine +
-               $"Write-Log '{(value.Length > 0 ? "Remote link set" : "Remote link cleared")}'" + Environment.NewLine;
+        var set = $"Set-RustDeskOption '{LinkOption}' '{PathUtil.EscapePowerShellLiteral(value)}'" + Environment.NewLine;
+        if (value.Length == 0)
+            return WaitReadyCommand + set + "Write-Log 'Remote link cleared'" + Environment.NewLine;
+        if (required)
+            return WaitReadyCommand +
+                   "$status = Get-RustDeskStatus" + Environment.NewLine +
+                   "if (-not $status -or $status.remote_link -ne $true) { throw '当前 MCPanelRD 版本不支持链接远程，请先点击“重新安装”更新到最新版本。' }" + Environment.NewLine +
+                   set + "$result.link = $true" + Environment.NewLine + "Write-Log 'Remote link set'" + Environment.NewLine;
+        return "$status = Wait-RustDeskReady 90" + Environment.NewLine +
+               "if ($status -and $status.remote_link -eq $true) {" + Environment.NewLine +
+               "    " + set +
+               "    $result.link = $true" + Environment.NewLine +
+               "    Write-Log 'Remote link set'" + Environment.NewLine +
+               "} else { Write-Log 'Remote link skipped: this MCPanelRD has no link support' }" + Environment.NewLine;
     }
 
     public Task StartServiceAsync(CancellationToken cancellationToken) => RunLockedAsync(async () =>
@@ -745,7 +817,7 @@ internal sealed class RustDeskService : IDisposable
             }
             return ''
         }
-        $result = @{ ok = $false; id = ''; message = '' }
+        $result = @{ ok = $false; id = ''; message = ''; link = $false }
         try {
             $script:exe = Find-RustDesk
         {{body}}
@@ -875,22 +947,23 @@ internal sealed class RustDeskService : IDisposable
     internal static void ValidatePassword(string password)
     {
         if (!PasswordPattern.IsMatch(password))
-            throw new ArgumentException("固定密码需为 8-32 位，只能包含字母、数字和 _ - . @ #。");
+            throw new ArgumentException("固定密码需为 6-32 位，只能包含字母、数字和 _ - . @ #。");
     }
 
+    /// <summary>
+    /// Six random digits, easy to read out over the phone and to type on a
+    /// phone keypad. Drawn without modulo bias. MCPanelRD throttles wrong
+    /// passwords per address, which is what keeps six digits workable.
+    /// </summary>
     internal static string GeneratePassword()
     {
-        const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-        var bytes = new byte[12];
-        using (var random = RandomNumberGenerator.Create())
+        var builder = new StringBuilder(6);
+        var bytes = new byte[1];
+        using var random = RandomNumberGenerator.Create();
+        while (builder.Length < 6)
         {
             random.GetBytes(bytes);
-        }
-
-        var builder = new StringBuilder(bytes.Length);
-        foreach (var value in bytes)
-        {
-            builder.Append(alphabet[value % alphabet.Length]);
+            if (bytes[0] < 250) builder.Append((char)('0' + bytes[0] % 10));
         }
 
         return builder.ToString();
@@ -1153,6 +1226,7 @@ internal sealed class RustDeskService : IDisposable
     {
         public bool ok { get; set; }
         public bool fallback { get; set; }
+        public bool link { get; set; }
         public string? id { get; set; }
         public string? message { get; set; }
     }

@@ -174,9 +174,12 @@ public sealed class RustDeskServiceTests
         var first = RustDeskService.GeneratePassword();
         var second = RustDeskService.GeneratePassword();
         RustDeskService.ValidatePassword(first);
-        Assert.AreEqual(12, first.Length);
-        Assert.AreNotEqual(first, second);
-        Assert.ThrowsException<ArgumentException>(() => RustDeskService.ValidatePassword("short"));
+        Assert.IsTrue(Regex.IsMatch(first, "^[0-9]{6}$"), first);
+        RustDeskService.ValidatePassword("482913");
+        Assert.AreEqual("482 913", RustDeskPage.FormatPassword("482913"));
+        Assert.AreEqual("Custom-pass", RustDeskPage.FormatPassword("Custom-pass"));
+        Assert.IsTrue(Enumerable.Range(0, 20).Select(_ => RustDeskService.GeneratePassword()).Concat(new[] { second }).Distinct().Count() > 1);
+        Assert.ThrowsException<ArgumentException>(() => RustDeskService.ValidatePassword("12345"));
         Assert.ThrowsException<ArgumentException>(() => RustDeskService.ValidatePassword("has space 123"));
     }
 

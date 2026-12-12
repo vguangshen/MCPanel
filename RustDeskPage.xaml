@@ -40,6 +40,48 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+            <!-- One option of the 有效期 segmented control: the one in force is filled. -->
+            <Style x:Key="LinkValiditySegment" TargetType="RadioButton">
+                <Setter Property="Height" Value="26" />
+                <Setter Property="MinWidth" Value="54" />
+                <Setter Property="Padding" Value="10,0" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="13" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsMouseOver" Value="True" />
+                                        <Condition Property="IsChecked" Value="False" />
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="Root" Property="Background" Value="{DynamicResource NavHoverBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                </MultiTrigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Root" Property="Background" Value="{DynamicResource PrimaryBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                                    <Setter TargetName="Root" Property="BorderThickness" Value="1" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0.55" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -77,17 +119,38 @@
                                 </Ellipse>
                                 <TextBlock Text="{Binding StatusText}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
                             </StackPanel>
-                            <TextBlock Text="{Binding StatusHint}" Style="{StaticResource RemoteCaption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <!-- One fixed line: operation results and errors replace the hint here
+                                 instead of opening a box that pushes the cards below down. -->
+                            <DockPanel Margin="0,4,0,0" ToolTip="{Binding HeaderLineText}">
+                                <TextBlock DockPanel.Dock="Left" Margin="0,0,5,0" FontSize="12" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HeaderLineKind}" Value="Done"><Setter Property="Visibility" Value="Visible"/><Setter Property="Text" Value="✓"/><Setter Property="Foreground" Value="{DynamicResource MemoryBrush}"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding HeaderLineKind}" Value="Busy"><Setter Property="Visibility" Value="Visible"/><Setter Property="Text" Value="⋯"/><Setter Property="Foreground" Value="{DynamicResource TonalTextBrush}"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding HeaderLineKind}" Value="Error"><Setter Property="Visibility" Value="Visible"/><Setter Property="Text" Value="!"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="{Binding HeaderLineText}" TextTrimming="CharacterEllipsis" FontSize="12" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HeaderLineKind}" Value="Done"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding HeaderLineKind}" Value="Busy"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding HeaderLineKind}" Value="Error"><Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DockPanel>
                         </StackPanel>
                     </DockPanel>
-                    <ProgressBar Style="{DynamicResource MetricProgress}" Height="4" Margin="0,10,0,0" Minimum="0" Maximum="100" Value="{Binding ProgressValue, Mode=OneWay}" Visibility="{Binding ProgressVisibility}"/>
-                    <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6" Padding="10,7" Margin="0,10,0,0" Visibility="{Binding FeedbackVisibility}">
-                        <StackPanel>
-                            <TextBlock Text="{Binding OperationStatusText}" FontSize="12" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
-                            <TextBlock Text="{Binding OperationHintText}" Style="{StaticResource RemoteCaption}" TextWrapping="Wrap" Visibility="{Binding HintVisibility}"/>
-                            <TextBlock Text="{Binding ErrorText}" Visibility="{Binding ErrorVisibility}" Foreground="{DynamicResource WarningTextBrush}" FontSize="12" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
+                    <!-- Hidden, not collapsed, when idle: the card keeps its height. -->
+                    <ProgressBar Style="{DynamicResource MetricProgress}" Height="3" Margin="0,10,0,-13" Minimum="0" Maximum="100" Value="{Binding ProgressValue, Mode=OneWay}" Visibility="{Binding ProgressVisibility}"/>
                 </StackPanel>
             </Border>
 
@@ -106,10 +169,9 @@
                         <StackPanel Grid.Column="2" Margin="18,0,0,0">
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="复制" Style="{StaticResource RemoteLinkButton}" Click="CopyPassword_Click" IsEnabled="{Binding HasPassword}" AutomationProperties.Name="复制固定密码"/>
-                                <Button DockPanel.Dock="Right" Content="{Binding PasswordToggleText}" Style="{StaticResource RemoteLinkButton}" Click="TogglePassword_Click" IsEnabled="{Binding HasPassword}"/>
                                 <TextBlock Text="固定密码" Style="{StaticResource RemoteCaption}" VerticalAlignment="Center"/>
                             </DockPanel>
-                            <TextBlock Text="{Binding PasswordDisplayText}" FontFamily="Consolas" FontSize="22" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,7,0,0"/>
+                            <TextBlock Text="{Binding PasswordDisplayText}" FontFamily="Consolas" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.Name="固定密码"/>
                         </StackPanel>
                     </Grid>
                     <DockPanel Margin="0,16,0,0">
@@ -120,55 +182,125 @@
             </Border>
 
             <!-- 链接远程: whoever opens the link or scans the QR code connects in the
-                 browser with nothing to type. Device ID + fixed password above keep
-                 working for the RustDesk client. -->
-            <Border x:Name="RemoteLinkCard" Style="{DynamicResource Card}" Padding="18,16" Margin="0,12,0,0" Visibility="{Binding InstalledVisibility}">
+                 browser with nothing to type. The install sets up a 7-day link; the
+                 validity segments move its expiry and keep the same URL and QR code.
+                 Device ID + fixed password above keep working for the RustDesk client. -->
+            <Border x:Name="RemoteLinkCard" Style="{DynamicResource Card}" Padding="18,16" Margin="0,12,0,0" Visibility="{Binding LinkCardVisibility}">
                 <StackPanel>
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding LinkExpiryText}" Style="{StaticResource RemoteCaption}" VerticalAlignment="Center"
-                                   Visibility="{Binding LinkVisibility}"/>
-                        <TextBlock Text="链接远程" Style="{DynamicResource CardTitle}" VerticalAlignment="Center"/>
-                    </DockPanel>
-                    <TextBlock Text="{Binding LinkHint}" Style="{StaticResource RemoteCaption}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-
-                    <!-- No link yet: pick how long it stays valid, then generate. -->
-                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0" Visibility="{Binding NoLinkVisibility}">
-                        <ComboBox x:Name="LinkValidityBox" Width="120" Height="32" VerticalContentAlignment="Center"
-                                  SelectedIndex="1" AutomationProperties.Name="链接有效期" IsEnabled="{Binding CanCreateLink}">
-                            <ComboBoxItem Content="1 小时" Tag="1"/>
-                            <ComboBoxItem Content="8 小时" Tag="8"/>
-                            <ComboBoxItem Content="24 小时" Tag="24"/>
-                            <ComboBoxItem Content="7 天" Tag="168"/>
-                        </ComboBox>
-                        <Button Content="生成链接和二维码" Style="{DynamicResource RoundedRectButton}" Height="32" FontSize="13" Padding="14,0" Margin="10,0,0,0"
-                                Click="CreateLink_Click" IsEnabled="{Binding CanCreateLink}"/>
-                    </StackPanel>
-
-                    <!-- Active link: QR code beside the link and its actions. -->
-                    <Grid Margin="0,14,0,0" Visibility="{Binding LinkVisibility}">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                        <Border Width="168" Height="168" Padding="6" CornerRadius="8" Background="White"
-                                BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="1">
-                            <Image Source="{Binding LinkQrImage}" Stretch="Uniform" SnapsToDevicePixels="True"
-                                   AutomationProperties.Name="远程链接二维码"/>
-                        </Border>
-                        <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="远程链接" Style="{StaticResource RemoteCaption}"/>
-                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource CardLineBrush}"
-                                    BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,6,0,0">
-                                <TextBlock Text="{Binding LinkUrl}" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource TextBrush}"
-                                           TextWrapping="Wrap" AutomationProperties.Name="远程链接"/>
-                            </Border>
-                            <TextBlock Text="对方用手机扫码，或在浏览器打开链接即可远程本机，无需安装软件或输入密码。请只发给信任的人。"
-                                       Style="{StaticResource RemoteCaption}" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                <Button Content="复制链接" Style="{DynamicResource RoundedRectButton}" Height="32" FontSize="13" Padding="14,0"
-                                        Click="CopyLink_Click"/>
-                                <Button Content="重新生成" Style="{DynamicResource RoundedRectTonalButton}" Height="32" FontSize="13" Padding="12,0" Margin="8,0,0,0"
-                                        Click="RecreateLink_Click" IsEnabled="{Binding CanCreateLink}" ToolTip="生成新链接，旧链接立即失效"/>
-                                <Button Content="结束链接" Style="{DynamicResource RoundedRectDangerButton}" Height="32" FontSize="13" Padding="12,0" Margin="8,0,0,0"
-                                        Click="EndLink_Click" IsEnabled="{Binding CanManage}" ToolTip="链接立即失效，通过链接进行的远程会断开"/>
+                        <!-- 有效期: a segmented control; picking one applies from now. -->
+                        <Border DockPanel.Dock="Right" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource CardLineBrush}"
+                                BorderThickness="1" CornerRadius="17" Padding="3" VerticalAlignment="Center"
+                                IsEnabled="{Binding CanEditLink}" AutomationProperties.Name="链接有效期">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Content="1 小时" Tag="1" GroupName="LinkValidity" Style="{StaticResource LinkValiditySegment}" IsChecked="{Binding IsValidity1, Mode=OneWay}" Click="LinkValidity_Click"/>
+                                <RadioButton Content="1 天" Tag="24" GroupName="LinkValidity" Style="{StaticResource LinkValiditySegment}" IsChecked="{Binding IsValidity24, Mode=OneWay}" Click="LinkValidity_Click"/>
+                                <RadioButton Content="7 天" Tag="168" GroupName="LinkValidity" Style="{StaticResource LinkValiditySegment}" IsChecked="{Binding IsValidity168, Mode=OneWay}" Click="LinkValidity_Click"/>
+                                <RadioButton Content="30 天" Tag="720" GroupName="LinkValidity" Style="{StaticResource LinkValiditySegment}" IsChecked="{Binding IsValidity720, Mode=OneWay}" Click="LinkValidity_Click"/>
                             </StackPanel>
+                        </Border>
+                        <TextBlock DockPanel.Dock="Right" Text="有效期" Style="{StaticResource RemoteCaption}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="链接远程" Style="{DynamicResource CardTitle}" VerticalAlignment="Center"/>
+                            <Border CornerRadius="9" Padding="8,1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding LinkState}" Value="Active"><Setter Property="Background" Value="{DynamicResource TonalBrush}"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding LinkState}" Value="Expired"><Setter Property="Background" Value="{DynamicResource WarningBrush}"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="{Binding LinkStateText}" FontSize="12">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding LinkState}" Value="Active"><Setter Property="Foreground" Value="{DynamicResource TonalTextBrush}"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding LinkState}" Value="Expired"><Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Border>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <!-- The QR code; dimmed with a label once the link has expired. -->
+                        <Grid Width="156" Height="156" VerticalAlignment="Top">
+                            <Border CornerRadius="10" Background="White" BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="1" Padding="6"
+                                    Visibility="{Binding LinkShownVisibility}">
+                                <Image Source="{Binding LinkQrImage}" Stretch="Uniform" SnapsToDevicePixels="True" RenderOptions.EdgeMode="Aliased"
+                                       AutomationProperties.Name="远程链接二维码">
+                                    <Image.Style>
+                                        <Style TargetType="Image">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding LinkState}" Value="Expired"><Setter Property="Opacity" Value="0.15"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Image.Style>
+                                </Image>
+                            </Border>
+                            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="8" Padding="10,5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="1" Visibility="{Binding LinkExpiredVisibility}">
+                                <TextBlock Text="已过期" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource WarningTextBrush}"/>
+                            </Border>
+                            <Border CornerRadius="10" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="1"
+                                    Visibility="{Binding LinkEmptyVisibility}">
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <Path HorizontalAlignment="Center" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.6" StrokeLineJoin="Round"
+                                          Data="M1 1 H11 V11 H1 Z M4 4 H8 V8 H4 Z M21 1 H31 V11 H21 Z M24 4 H28 V8 H24 Z M1 21 H11 V31 H1 Z M4 24 H8 V28 H4 Z M21 21 H25 V25 H21 Z M27 27 H31 V31 H27 Z"/>
+                                    <TextBlock Text="未启用" Style="{StaticResource RemoteCaption}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <StackPanel Grid.Column="1" Margin="18,0,0,0">
+                            <!-- Link shown (active or expired). -->
+                            <StackPanel Visibility="{Binding LinkShownVisibility}">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding LinkExpiryText}" FontSize="12" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource RemoteCaption}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding LinkState}" Value="Expired"><Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="远程链接" Style="{StaticResource RemoteCaption}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource CardLineBrush}"
+                                        BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,6,0,0">
+                                    <TextBlock Text="{Binding LinkUrl}" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource TextBrush}"
+                                               TextWrapping="Wrap" AutomationProperties.Name="远程链接"/>
+                                </Border>
+                                <WrapPanel Margin="0,12,0,0">
+                                    <Button Content="复制链接" Style="{DynamicResource RoundedRectButton}" Height="32" FontSize="13" Padding="14,0" Margin="0,0,8,0"
+                                            Click="CopyLink_Click" Visibility="{Binding LinkActiveVisibility}"/>
+                                    <Button Content="复制二维码" Style="{DynamicResource RoundedRectTonalButton}" Height="32" FontSize="13" Padding="12,0" Margin="0,0,8,0"
+                                            Click="CopyQr_Click" Visibility="{Binding LinkActiveVisibility}" ToolTip="复制二维码图片，可直接粘贴到聊天窗口"/>
+                                    <Button Content="{Binding RenewText}" Style="{DynamicResource RoundedRectButton}" Height="32" FontSize="13" Padding="14,0" Margin="0,0,8,0"
+                                            Click="RenewLink_Click" IsEnabled="{Binding CanEditLink}" Visibility="{Binding LinkExpiredVisibility}"
+                                            ToolTip="链接和二维码保持不变，从现在起重新计算有效期"/>
+                                    <Button Content="更换链接" Style="{StaticResource RemoteLinkButton}" Height="32" Padding="10,0"
+                                            Click="ReplaceLink_Click" IsEnabled="{Binding CanEditLink}" ToolTip="生成新的链接和二维码，旧链接立即失效"/>
+                                    <Button Content="停用" Style="{StaticResource RemoteLinkButton}" Height="32" Padding="10,0" Foreground="{DynamicResource DangerTextBrush}"
+                                            Click="EndLink_Click" IsEnabled="{Binding CanManage}" ToolTip="链接立即失效，通过链接进行的远程会断开"/>
+                                </WrapPanel>
+                            </StackPanel>
+
+                            <!-- No link (turned off, or MCPanelRD predates link support). -->
+                            <StackPanel Visibility="{Binding LinkEmptyVisibility}">
+                                <TextBlock Text="未启用链接远程" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                <Button Content="{Binding EnableText}" Style="{DynamicResource RoundedRectButton}" Height="32" FontSize="13" Padding="14,0"
+                                        Margin="0,12,0,0" HorizontalAlignment="Left" Click="EnableLink_Click" IsEnabled="{Binding CanEditLink}"/>
+                            </StackPanel>
+
+                            <TextBlock Text="{Binding LinkHint}" Style="{StaticResource RemoteCaption}" TextWrapping="Wrap" Margin="0,12,0,0"/>
                         </StackPanel>
                     </Grid>
                 </StackPanel>

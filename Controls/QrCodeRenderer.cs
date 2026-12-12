@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using QRCoder;
 
 namespace MCPanel;
@@ -50,5 +51,23 @@ internal static class QrCodeRenderer
         var image = new DrawingImage(drawing);
         image.Freeze();
         return image;
+    }
+
+    /// <summary>The same QR code as a bitmap of about <paramref name="pixels"/> pixels square, for pasting into chat apps.</summary>
+    public static BitmapSource CreateBitmap(string text, int pixels)
+    {
+        var image = Create(text);
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            context.DrawRectangle(Brushes.White, null, new Rect(0, 0, pixels, pixels));
+            context.DrawImage(image, new Rect(0, 0, pixels, pixels));
+        }
+
+        RenderOptions.SetEdgeMode(visual, EdgeMode.Aliased);
+        var bitmap = new RenderTargetBitmap(pixels, pixels, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
     }
 }
