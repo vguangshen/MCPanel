@@ -40,6 +40,18 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
+    public void SetupDefaultsToDDriveAndKeepsRegisteredLocation()
+    {
+        Assert.AreEqual(@"D:\mcpanel", InstallEngine.PreferredDirectory);
+        var previous = InstallEngine.ReadRegisteredInstallLocation();
+        var preferred = new DriveInfo(@"D:\");
+        var expected = !string.IsNullOrWhiteSpace(previous) ? previous.TrimEnd('\\')
+            : preferred.DriveType == DriveType.Fixed && preferred.IsReady
+                ? @"D:\mcpanel" : Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "mcpanel");
+        Assert.AreEqual(expected, InstallEngine.DefaultInstallDirectory());
+    }
+
+    [TestMethod]
     public void SetupOptionsKeepInnoSwitchesAndParseUninstall()
     {
         var install = SetupOptions.Parse(new[] { "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=D:\\中文 安装", "/PACKAGEFILE=C:\\a.zip", "/LOG=C:\\s.log", "/RESTARTEXITCODE=3010" });

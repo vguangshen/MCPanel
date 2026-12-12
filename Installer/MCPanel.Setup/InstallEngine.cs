@@ -87,16 +87,24 @@ namespace MCPanel.Setup
         // System facts shown on the welcome page.
         // ---------------------------------------------------------------
 
+        internal const string PreferredDirectory = @"D:\mcpanel";
+
         public static string DefaultInstallDirectory()
         {
             var previous = ReadRegisteredInstallLocation();
-            if (!string.IsNullOrWhiteSpace(previous))
-            {
-                return previous.TrimEnd('\\');
-            }
+            if (!string.IsNullOrWhiteSpace(previous)) return previous.TrimEnd('\\');
 
-            var systemDrive = Environment.GetEnvironmentVariable("SystemDrive") ?? "C:";
-            return systemDrive.TrimEnd('\\') + @"\MCPanel";
+            // D: is sometimes an optical drive on Windows Server.
+            try
+            {
+                var drive = new DriveInfo(@"D:\");
+                if (drive.DriveType == DriveType.Fixed && drive.IsReady) return PreferredDirectory;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+
+            var windowsRoot = Path.GetPathRoot(Environment.SystemDirectory);
+            return Path.Combine(windowsRoot, "mcpanel");
         }
 
         public static string ReadRegisteredInstallLocation()
@@ -245,7 +253,7 @@ namespace MCPanel.Setup
                 CheckDiskSpace(root);
                 Directory.CreateDirectory(work);
 
-                Begin(InstallStage.Download, "下载安装文件", 0.06, "正在获取 MCGoPanel " + _config.Version);
+                Begin(InstallStage.Download, "下载安装文件", 0.06, "正在获取 MCGoPanel 安装包");
                 var package = ObtainPackage(localPackage, work, cancellation);
                 var needDotNet = !DotNetAvailable();
                 var needVisualCpp = !VisualCppAvailable();
@@ -316,7 +324,7 @@ namespace MCPanel.Setup
                 }
 
                 TryDeleteDirectory(transactionRoot);
-                Report(InstallStage.Register, 1.0, "部署完成", "MCGoPanel " + _config.Version + " 已就绪");
+                Report(InstallStage.Register, 1.0, "部署完成", "MCGoPanel 已就绪");
                 _log.Write("Installation completed. Restart required: " + result.RestartRequired);
                 return result;
             }
@@ -474,7 +482,7 @@ namespace MCPanel.Setup
                 return path;
             }
 
-            return Download(_config.PackageUrl, _config.PackageSha256, Path.Combine(work, "MCPanel.zip"), "MCPanel " + _config.Version, 0.06, 0.30, cancellation);
+            return Download(_config.PackageUrl, _config.PackageSha256, Path.Combine(work, "MCPanel.zip"), "MCGoPanel 安装包", 0.06, 0.30, cancellation);
         }
 
         private string Download(string url, string sha256, string destination, string label, double from, double to, CancellationToken cancellation)

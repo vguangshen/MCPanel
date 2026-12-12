@@ -38,8 +38,12 @@ is the pinned source for runtime metadata.
 
 `MCPanel-Setup.exe` is MCPanel's own installer and complete uninstaller
 (`Installer/MCPanel.Setup`, WPF on .NET Framework 4.5 so it runs before .NET 4.8
-is installed). Its interface is drawn entirely from vector XAML with install and
-uninstall animations. Render every page for design review with
+is installed). The central button installs or updates the panel. Expand the
+bottom-right details button to change the destination, review prerequisites,
+or follow individual deployment steps. New installs default to `D:\mcpanel`
+when D: is a ready fixed drive, otherwise to `mcpanel` on the Windows drive.
+An explicit `/DIR` takes priority over a previously registered location, which
+in turn takes priority over the default. Render every page for design review with
 `MCPanel-Setup.exe --render-preview <folder>`.
 
 For offline administrative deployment, place the matching official ZIP on the

@@ -49,13 +49,14 @@ namespace MCPanel.Setup
         private readonly SetupOptions _options;
         private readonly SetupLog _log;
         private readonly string _previewDirectory;
-        private readonly HeroAnimator _hero;
         private readonly List<StepRow> _steps = new List<StepRow>();
         private readonly bool _uninstallMode;
         private InstallEngine _engine;
         private CancellationTokenSource _cancellation;
         private RunState _state = RunState.Idle;
         private bool _cancellable;
+        private bool _previewUninstall;
+        private bool ShowingUninstall => _uninstallMode || _previewUninstall;
         private FrameworkElement _currentPage;
         private string _installedRoot;
         private bool _restartRequired;
@@ -70,10 +71,8 @@ namespace MCPanel.Setup
             _log = log;
             _previewDirectory = previewDirectory;
             _uninstallMode = options.Mode == SetupMode.Uninstall;
-            _hero = new HeroAnimator(this);
-            VersionPill.Text = _config.Version;
-            WelcomeEyebrow.Text = "MCGOPANEL " + _config.Version + "  ·  WINDOWS X64";
-            Title = _uninstallMode ? "MCGoPanel · 完整卸载" : "MCGoPanel · 部署工作台";
+            DrawFlow();
+            Title = _uninstallMode ? "MCGoPanel · 完整卸载" : "安装 MCGoPanel";
             _engine = new InstallEngine(_config, _log, OnEngineProgress);
             Loaded += OnLoaded;
             Closing += OnClosing;
@@ -81,8 +80,6 @@ namespace MCPanel.Setup
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
-            _hero.BuildBackdrop();
-            Animate(ShimmerShift, TranslateTransform.XProperty, -90, 560, 1.6, repeat: true);
             if (_previewDirectory != null)
             {
                 RunPreview();
@@ -113,13 +110,13 @@ namespace MCPanel.Setup
 
         private void PrepareWelcome()
         {
-            _hero.Idle();
-            StageCaption.Text = "从环境准备到服务上线";
-            PathInput.Text = string.IsNullOrWhiteSpace(_options.Directory) ? InstallEngine.DefaultInstallDirectory() : _options.Directory;
+            if (string.IsNullOrWhiteSpace(PathInput.Text))
+                PathInput.Text = string.IsNullOrWhiteSpace(_options.Directory) ? InstallEngine.DefaultInstallDirectory() : _options.Directory;
+            else OnPathChanged(PathInput, null);
             BuildChecks();
             ShowPage(WelcomePage, WelcomeContent);
-            PathInput.Focus();
-            PathInput.CaretIndex = PathInput.Text.Length;
+            if (!InstallButton.IsEnabled) SetDetails(true);
+            else InstallButton.Focus();
         }
 
         private void BuildChecks()
@@ -195,10 +192,10 @@ namespace MCPanel.Setup
             }
 
             var path = PathInput.Text;
-            PathNote.Foreground = (Brush)FindResource("FaintBrush");
+            PathNote.Foreground = (Brush)FindResource("MutedBrush");
             if (string.IsNullOrWhiteSpace(path))
             {
-                PathNote.Text = string.Empty;
+                PathNote.Text = "请选择安装目录。";
                 InstallButton.IsEnabled = false;
                 return;
             }
@@ -208,12 +205,12 @@ namespace MCPanel.Setup
             {
                 PathNote.Text = "检测到已有安装：将更新程序文件，配置、数据库和站点会完整保留。";
                 PathNote.Foreground = (Brush)FindResource("BrandBrush");
-                InstallButton.Content = "更新 MCGoPanel";
+                InstallButton.Content = "一键更新";
             }
             else
             {
-                PathNote.Text = "建议使用独立文件夹，例如 C:\\MCPanel 或 D:\\MCPanel。";
-                InstallButton.Content = "开始安装";
+                PathNote.Text = "请选择独立的空文件夹，或选择已有的 MCGoPanel 安装目录。";
+                InstallButton.Content = "一键安装";
             }
         }
 
@@ -225,12 +222,12 @@ namespace MCPanel.Setup
                 return;
             }
 
-            // Like classic installers: picking a parent folder installs into <parent>\MCPanel.
+            // Like classic installers: picking a parent folder installs into <parent>\mcpanel.
             if (!InstallEngine.IsExistingInstallation(picked) &&
                 !string.Equals(System.IO.Path.GetFileName(picked.TrimEnd('\\')), "MCPanel", StringComparison.OrdinalIgnoreCase) &&
                 Directory.Exists(picked) && Directory.EnumerateFileSystemEntries(picked).Any())
             {
-                picked = System.IO.Path.Combine(picked, "MCPanel");
+                picked = System.IO.Path.Combine(picked, "mcpanel");
             }
 
             PathInput.Text = picked;
@@ -264,6 +261,8 @@ namespace MCPanel.Setup
             {
                 PathNote.Text = error.Message;
                 PathNote.Foreground = (Brush)FindResource("DangerBrush");
+                SetDetails(true);
+                PathInput.Focus();
                 Shake(PathInput);
                 return;
             }
@@ -274,8 +273,7 @@ namespace MCPanel.Setup
             _cancellation = new CancellationTokenSource();
             _displayedProgress = 0;
             var existing = InstallEngine.IsExistingInstallation(directory);
-            ProgressEyebrow.Text = existing ? "正在更新" : "正在部署";
-            ProgressHeading.Text = existing ? "正在更新部署工作台" : "正在准备部署工作台";
+            ProgressHeading.Text = existing ? "正在更新 MCGoPanel" : "正在安装 MCGoPanel";
             ProgressSub.Text = "安装位置：" + directory;
             BuildSteps(InstallSteps, InstallHints);
             CancelRunButton.IsEnabled = true;
@@ -283,8 +281,6 @@ namespace MCPanel.Setup
             ProgressTitle.Text = "准备中";
             ProgressDetail.Text = string.Empty;
             SetBar(0, animate: false);
-            StageCaption.Text = "正在部署运行环境与服务";
-            _hero.Working();
             ShowPage(ProgressPage, ProgressContent);
 
             var token = _cancellation.Token;
@@ -312,14 +308,12 @@ namespace MCPanel.Setup
                     _steps[index].SetState(index < stage ? StepState.Done : index == stage ? StepState.Active : StepState.Pending);
                 }
 
-                if (stage >= 2) _hero.ShowModule(0);
-                if (stage >= 3) _hero.ShowModule(1);
-                if (stage >= 4) _hero.ShowModule(2);
                 if (progress.Stage >= InstallStage.Deploy)
                 {
                     // Deployment is transactional; cancelling mid-way is not offered.
                     _cancellable = false;
-                    CancelRunButton.IsEnabled = false;
+                    CancelRunButton.Visibility = Visibility.Collapsed;
+                    FooterLog.Visibility = Visibility.Visible;
                 }
 
                 ProgressTitle.Text = progress.Title;
@@ -369,16 +363,11 @@ namespace MCPanel.Setup
 
         private void ShowInstallSuccess(string directory, InstallResult result)
         {
-            StageCaption.Text = "部署工作台已就绪";
-            _hero.Success();
-            ResultEyebrow.Text = result.RestartRequired ? "需要重启" : "部署完成";
-            ResultEyebrow.Foreground = (Brush)FindResource(result.RestartRequired ? "WarningBrush" : "SuccessBrush");
-            ResultHeading.Text = result.RestartRequired ? "安装完成，重启后即可使用" : "部署工作台已就绪";
+            ResultHeading.Text = result.RestartRequired ? "安装完成，重启后即可使用" : "MCGoPanel 安装完成";
             ResultBody.Text = result.RestartRequired
                 ? "Microsoft 运行库要求重启 Windows。重启后从桌面或开始菜单打开 MCGoPanel。"
-                : "MCGoPanel " + _config.Version + " 已安装完成，现在可以开始管理运行环境、网站与服务。";
+                : "现在可以开始管理运行环境、网站与服务。";
             ResultFacts.Children.Clear();
-            ResultFacts.Children.Add(Fact("版本", "MCGoPanel " + _config.Version));
             ResultFacts.Children.Add(Fact("安装位置", directory));
             ResultFacts.Children.Add(Fact("系统入口", "开始菜单" + (DesktopShortcut.IsChecked == true ? "、桌面快捷方式" : string.Empty) + "、Windows 应用列表"));
             ResultWarning.Visibility = result.Warnings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -406,12 +395,6 @@ namespace MCPanel.Setup
 
         private void PrepareUninstall()
         {
-            _hero.Removing();
-            _hero.ShowModule(0, true, false);
-            _hero.ShowModule(1, true, false);
-            _hero.ShowModule(2, true, false);
-            _hero.Idle();
-            StageCaption.Text = "维护部署工作台";
             string root;
             try
             {
@@ -451,7 +434,6 @@ namespace MCPanel.Setup
 
             _state = RunState.Running;
             _cancellable = false;
-            ProgressEyebrow.Text = "完整卸载";
             ProgressHeading.Text = "正在卸载 MCGoPanel";
             ProgressSub.Text = "安装位置：" + _installedRoot;
             BuildSteps(UninstallSteps, UninstallHints);
@@ -461,8 +443,6 @@ namespace MCPanel.Setup
             ProgressDetail.Text = string.Empty;
             SetBar(0.04, animate: false);
             SetBar(0.12);
-            StageCaption.Text = "正在清理部署工作台";
-            _hero.Removing();
             ShowPage(ProgressPage, ProgressContent);
 
             var root = _installedRoot;
@@ -508,8 +488,6 @@ namespace MCPanel.Setup
                 else if (index == stage) _steps[index].SetState(StepState.Active);
             }
 
-            if (stage >= 1) _hero.ShowModule(0, visible: false);
-            if (stage >= 2) _hero.ShowModule(1, visible: false);
             SetBar(Math.Max(_displayedProgress, progress));
         }
 
@@ -525,10 +503,6 @@ namespace MCPanel.Setup
                 }
 
                 SetBar(1);
-                StageCaption.Text = "已完整卸载";
-                _hero.Removed();
-                ResultEyebrow.Text = "卸载完成";
-                ResultEyebrow.Foreground = (Brush)FindResource("SuccessBrush");
                 ResultHeading.Text = "MCGoPanel 已完整卸载";
                 ResultBody.Text = "安装目录及其管理的服务、启动项、快捷方式和系统注册项已清理。";
                 ResultFacts.Children.Clear();
@@ -551,8 +525,6 @@ namespace MCPanel.Setup
 
         private void ShowFailure(string heading, string body, string message, string retryText)
         {
-            StageCaption.Text = "需要处理后重试";
-            _hero.Failure();
             FailureHeading.Text = heading;
             FailureBody.Text = body;
             FailureMessage.Text = message;
@@ -682,57 +654,28 @@ namespace MCPanel.Setup
         {
             fraction = Math.Max(0, Math.Min(1, fraction));
             _displayedProgress = fraction;
-            var width = Math.Max(0, (Track.ActualWidth > 0 ? Track.ActualWidth : 432) * fraction);
-            ProgressFill.BeginAnimation(WidthProperty, new DoubleAnimation(width, TimeSpan.FromSeconds(animate ? 0.45 : 0))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            });
+            ProgressArc.BeginAnimation(ArcShape.FractionProperty, new DoubleAnimation(fraction,
+                TimeSpan.FromSeconds(animate ? 0.35 : 0)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
             ProgressPercent.Text = (int)Math.Round(fraction * 100) + "%";
-            _hero.SetProgress(fraction, animate);
         }
 
-        /// <summary>Cross-fades pages; the new page's children enter one after another.</summary>
         private void ShowPage(FrameworkElement page, Panel content)
         {
-            var previous = _currentPage;
+            if (_currentPage != null) _currentPage.Visibility = Visibility.Collapsed;
             _currentPage = page;
-            if (previous != null && previous != page)
-            {
-                var hide = new DoubleAnimation(0, TimeSpan.FromSeconds(0.14));
-                hide.Completed += (sender, args) =>
-                {
-                    if (_currentPage != previous)
-                    {
-                        previous.Visibility = Visibility.Collapsed;
-                    }
-                };
-                previous.BeginAnimation(OpacityProperty, hide);
-            }
-
             page.Visibility = Visibility.Visible;
-            page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromSeconds(0.3)) { BeginTime = TimeSpan.FromSeconds(previous == null ? 0 : 0.1) });
-            var delay = previous == null ? 0.05 : 0.14;
-            var children = content.Children.OfType<UIElement>().ToList();
-            var footer = (page as Grid)?.Children.OfType<FrameworkElement>().FirstOrDefault(child => Grid.GetRow(child) == 1);
-            if (footer != null)
-            {
-                children.Add(footer);
-            }
-
-            foreach (var child in children)
-            {
-                var shift = new TranslateTransform(0, 14);
-                child.RenderTransform = shift;
-                child.Opacity = 0;
-                var begin = TimeSpan.FromSeconds(delay);
-                child.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromSeconds(0.35)) { BeginTime = begin });
-                shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(14, 0, TimeSpan.FromSeconds(0.45))
-                {
-                    BeginTime = begin,
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-                });
-                delay += 0.045;
-            }
+            var welcome = page == WelcomePage;
+            var progress = page == ProgressPage;
+            var result = page == ResultPage;
+            Footer.Visibility = Backdrop.Visibility = welcome || progress || result ? Visibility.Visible : Visibility.Collapsed;
+            Options.Visibility = DesktopShortcut.Visibility = welcome ? Visibility.Visible : Visibility.Collapsed;
+            Steps.Visibility = progress ? Visibility.Visible : Visibility.Collapsed;
+            Facts.Visibility = result ? Visibility.Visible : Visibility.Collapsed;
+            FooterLog.Visibility = result || (progress && ShowingUninstall) ? Visibility.Visible : Visibility.Collapsed;
+            CancelRunButton.Visibility = progress && !ShowingUninstall ? Visibility.Visible : Visibility.Collapsed;
+            SetDetails((progress && Drawer.Visibility == Visibility.Visible) ||
+                       (result && ResultWarning.Visibility == Visibility.Visible));
+            content.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromSeconds(.22)));
         }
 
         private static void Shake(UIElement element)
@@ -752,15 +695,6 @@ namespace MCPanel.Setup
             }
 
             shift.BeginAnimation(TranslateTransform.XProperty, shake);
-        }
-
-        private static void Animate(Animatable target, DependencyProperty property, double from, double to, double seconds, bool repeat)
-        {
-            target.BeginAnimation(property, new DoubleAnimation(from, to, TimeSpan.FromSeconds(seconds))
-            {
-                RepeatBehavior = repeat ? RepeatBehavior.Forever : new RepeatBehavior(1),
-                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
-            });
         }
 
         private void DelayThen(double seconds, Action action)
@@ -800,46 +734,41 @@ namespace MCPanel.Setup
             {
                 Tuple.Create<string, Action, double>("01-welcome", () =>
                 {
-                    _hero.Idle();
-                    PathInput.Text = @"C:\MCPanel";
+                    PathInput.Text = InstallEngine.PreferredDirectory;
                     BuildPreviewChecks();
                     ShowPage(WelcomePage, WelcomeContent);
                 }, 1.4),
+                Tuple.Create<string, Action, double>("01b-options", () => DetailsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)), .55),
                 Tuple.Create<string, Action, double>("02-installing", () =>
                 {
                     BuildSteps(InstallSteps, InstallHints);
-                    ProgressEyebrow.Text = "正在部署";
-                    ProgressHeading.Text = "正在准备部署工作台";
-                    ProgressSub.Text = @"安装位置：C:\MCPanel";
+                    ProgressHeading.Text = "正在安装 MCGoPanel";
+                    ProgressSub.Text = "安装位置：" + InstallEngine.PreferredDirectory;
                     _steps[0].SetState(StepState.Done, false);
                     _steps[1].SetState(StepState.Done, false);
                     _steps[2].SetState(StepState.Active, false);
                     ProgressTitle.Text = "安装必备运行库";
                     ProgressDetail.Text = "Visual C++ 2010 SP1 x64  ·  正在静默安装，请勿关闭窗口";
                     CancelRunButton.Visibility = Visibility.Visible;
-                    _hero.Working();
-                    _hero.ShowModule(0);
                     ShowPage(ProgressPage, ProgressContent);
                     DelayThen(0.5, () => SetBar(0.58));
                 }, 2.0),
+                Tuple.Create<string, Action, double>("02b-compact", () => DetailsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)), .55),
                 Tuple.Create<string, Action, double>("03-installed", () =>
                 {
                     DesktopShortcut.IsChecked = true;
-                    ShowInstallSuccess(@"C:\MCPanel", new InstallResult());
+                    ShowInstallSuccess(InstallEngine.PreferredDirectory, new InstallResult());
                 }, 1.6),
+                Tuple.Create<string, Action, double>("03b-summary", () => SetDetails(true), .55),
                 Tuple.Create<string, Action, double>("04-failed", () =>
                 {
                     ShowFailure("安装未完成", "原程序未修改，可以安全重试。",
-                        "下载安装文件：MCGoPanel " + _config.Version + " 的 SHA-256 校验失败，文件可能不完整或已被替换。原程序未修改。", "重试");
+                        "下载安装文件：MCGoPanel 的 SHA-256 校验失败，文件可能不完整或已被替换。原程序未修改。", "重试");
                 }, 1.2),
                 Tuple.Create<string, Action, double>("05-uninstall-confirm", () =>
                 {
-                    _hero.Idle();
-                    _hero.ShowModule(0, true, false);
-                    _hero.ShowModule(1, true, false);
-                    _hero.ShowModule(2, true, false);
-                    StageCaption.Text = "维护部署工作台";
-                    UninstallLocation.Text = @"安装位置：C:\MCPanel";
+                    _previewUninstall = true;
+                    UninstallLocation.Text = "安装位置：" + InstallEngine.PreferredDirectory;
                     RemovalList.Children.Clear();
                     RemovalList.Children.Add(RemovalRow("DatabaseGlyph", "数据库、站点与业务数据"));
                     RemovalList.Children.Add(RemovalRow("ServiceGlyph", "托管服务、启动项与防火墙规则"));
@@ -849,32 +778,24 @@ namespace MCPanel.Setup
                 Tuple.Create<string, Action, double>("06-uninstalling", () =>
                 {
                     BuildSteps(UninstallSteps, UninstallHints);
-                    ProgressEyebrow.Text = "完整卸载";
                     ProgressHeading.Text = "正在卸载 MCGoPanel";
-                    ProgressSub.Text = @"安装位置：C:\MCPanel";
+                    ProgressSub.Text = "安装位置：" + InstallEngine.PreferredDirectory;
                     _steps[0].SetState(StepState.Done, false);
                     _steps[1].SetState(StepState.Active, false);
                     ProgressTitle.Text = "正在清理启动项、快捷方式和防火墙规则...";
                     ProgressDetail.Text = string.Empty;
                     CancelRunButton.Visibility = Visibility.Collapsed;
-                    StageCaption.Text = "正在清理部署工作台";
-                    _hero.Removing();
-                    _hero.ShowModule(0, visible: false);
                     ShowPage(ProgressPage, ProgressContent);
                     DelayThen(0.5, () => SetBar(0.62));
                 }, 1.9),
                 Tuple.Create<string, Action, double>("07-uninstalled", () =>
                 {
-                    _installedRoot = @"C:\MCPanel";
+                    _installedRoot = InstallEngine.PreferredDirectory;
                     _steps.ForEach(step => step.SetState(StepState.Done, false));
-                    StageCaption.Text = "已完整卸载";
-                    _hero.Removed();
-                    ResultEyebrow.Text = "卸载完成";
-                    ResultEyebrow.Foreground = (Brush)FindResource("SuccessBrush");
                     ResultHeading.Text = "MCGoPanel 已完整卸载";
                     ResultBody.Text = "安装目录及其管理的服务、启动项、快捷方式和系统注册项已清理。";
                     ResultFacts.Children.Clear();
-                    ResultFacts.Children.Add(Fact("已移除", @"C:\MCPanel"));
+                    ResultFacts.Children.Add(Fact("已移除", InstallEngine.PreferredDirectory));
                     ResultPrimary.Visibility = Visibility.Collapsed;
                     ShowPage(ResultPage, ResultContent);
                 }, 1.6)
@@ -908,19 +829,19 @@ namespace MCPanel.Setup
             CheckList.Children.Add(CheckRow("ServiceGlyph", "VC++ 2010 SP1 x64", ChipKind.Auto));
             CheckList.Children.Add(CheckRow("ShieldGlyph", "Windows PowerShell 3.0+", ChipKind.Ok));
             SpaceNote.Text = "需要约 " + InstallEngine.FormatBytes(_config.RequiredSpaceBytes) + " 可用空间";
-            PathNote.Text = "建议使用独立文件夹，例如 C:\\MCPanel 或 D:\\MCPanel。";
+            PathNote.Text = "请选择独立的空文件夹，或选择已有的 MCGoPanel 安装目录。";
             InstallButton.IsEnabled = true;
         }
 
         private void SaveSnapshot(string file)
         {
             const double scale = 2;
-            var size = new Size(Root.ActualWidth, Root.ActualHeight);
+            var size = new Size(Card.ActualWidth, Card.ActualHeight);
             var visual = new DrawingVisual();
             using (var context = visual.RenderOpen())
             {
-                // A VisualBrush ignores Root's offset inside the window.
-                context.DrawRectangle(new VisualBrush(Root), null, new Rect(size));
+                // Capture the card without the transparent window margin or shadow.
+                context.DrawRectangle(new VisualBrush(Card), null, new Rect(size));
             }
 
             var bitmap = new RenderTargetBitmap((int)(size.Width * scale), (int)(size.Height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);

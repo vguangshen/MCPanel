@@ -71,7 +71,7 @@ if ($UninstallRoot) {
     $pages = Join-Path $output 'pages'
     $render = Start-Process -FilePath $InstallerFile -ArgumentList @('--render-preview', ('"' + $pages + '"')) -PassThru
     if (!$render.WaitForExit(60000)) { $render.Kill(); throw 'Design preview rendering timed out.' }
-    if ($render.ExitCode -ne 0 -or @(Get-ChildItem -LiteralPath $pages -Filter '*.png').Count -lt 7) { throw 'Design preview rendering failed.' }
+    if ($render.ExitCode -ne 0 -or @(Get-ChildItem -LiteralPath $pages -Filter '*.png').Count -lt 10) { throw 'Design preview rendering failed.' }
     Write-Host 'Passed: every installer and uninstaller page renders from vector XAML.'
     $process = Start-Process -FilePath $InstallerFile -ArgumentList @(('/DIR="' + $InstallDirectory + '"')) -PassThru
 }
@@ -90,9 +90,28 @@ try {
     $text = Get-Texts $window
     if ($UninstallRoot) {
         if ($text -notmatch '完整卸载 MCGoPanel' -or $text -notmatch '确认并完整卸载' -or $text -notmatch '数据库、站点') { throw ('Complete uninstall controls are missing: ' + $text) }
-    } elseif ($text -notmatch '准备你的部署工作台' -or $text -notmatch '创建桌面快捷方式' -or $text -notmatch 'VC\+\+ 2010' -or
-              $text -notmatch '网站部署' -or $text -notmatch '服务管理' -or $text -notmatch '开始安装|更新 MCGoPanel') {
-        throw ('Branded MCPanel controls are missing: ' + $text)
+    } else {
+        if ($text -notmatch 'MCGoPanel' -or $text -notmatch '创建桌面快捷方式' -or
+            $text -notmatch '网站部署' -or $text -notmatch '服务管理' -or $text -notmatch '一键安装|一键更新' -or
+            $text -notmatch '安装详情' -or $text -match '\bv?\d+\.\d+\.\d+\b') {
+            throw ('Compact installer controls are incorrect: ' + $text)
+        }
+        $compact = $window.Current.BoundingRectangle
+        if ($compact.Width -le $compact.Height) { throw 'Expected a landscape installer card.' }
+        if (!(Invoke-Button $window 'DetailsButton')) { throw 'Unable to expand install details.' }
+        Start-Sleep -Milliseconds 500
+        $details = Get-Texts $window
+        if ($details -notmatch '选择目录' -or $details -notmatch 'VC\+\+ 2010' -or
+            $details -notmatch '收起详情' -or $details -notmatch '运行环境检查' -or
+            $window.Current.BoundingRectangle.Height -le $compact.Height) {
+            throw ('Expanded installation details are incorrect: ' + $details)
+        }
+        Save-Screenshot $handle 'installer-details.png'
+        if (!(Invoke-Button $window 'DetailsButton')) { throw 'Unable to collapse install details.' }
+        Start-Sleep -Milliseconds 400
+        if ([Math]::Abs($window.Current.BoundingRectangle.Height - $compact.Height) -gt 2) {
+            throw 'Installer did not return to its compact size.'
+        }
     }
 
     Save-Screenshot $handle $(if ($CompleteUninstall) { 'uninstaller.png' } elseif ($UninstallRoot) { 'uninstaller.png' } else { 'installer.png' })

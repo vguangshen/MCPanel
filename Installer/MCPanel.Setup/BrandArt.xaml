@@ -2,44 +2,6 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
-      Hero illustration for the installer stage: an open orange box
-      receiving an amber download arrow, in the MCGoPanel brand colours. 116 x 116 units.
-      The parts are separate so the installer can animate them.
-    -->
-    <Geometry x:Key="BoxInterior">M31,33 L85,33 L91,56 L25,56 Z</Geometry>
-    <Geometry x:Key="BoxFlapLeft">M31,33 L20,39.5 Q19,40 18.6,41 L12,59 Q11.6,61.2 13.8,60.6 L25,55.4 Z</Geometry>
-    <Geometry x:Key="BoxFlapRight">M85,33 L96,39.5 Q97,40 97.4,41 L104,59 Q104.4,61.2 102.2,60.6 L91,55.4 Z</Geometry>
-    <Geometry x:Key="BoxArrow">M49,16.5 L67,16.5 Q69.5,16.5 69.5,19 L69.5,38.5 L74,38.5 Q76.6,39.2 75,41.6 L60,57 Q58,58.8 56,57 L41,41.6 Q39.4,39.2 42,38.5 L46.5,38.5 L46.5,19 Q46.5,16.5 49,16.5 Z</Geometry>
-    <Geometry x:Key="BoxLid">M27,56.5 L89,56.5 Q92,56.5 92.4,59.4 L93,65 Q93.2,68.5 89.8,68.5 L26.2,68.5 Q22.8,68.5 23,65 L23.6,59.4 Q24,56.5 27,56.5 Z</Geometry>
-    <Geometry x:Key="BoxBody">M25,68.5 L91,68.5 L91,93 Q91,99.5 84.5,99.5 L31.5,99.5 Q25,99.5 25,93 Z</Geometry>
-    <Geometry x:Key="BoxCutout">M55,72 L61,72 Q62.2,72 62.2,73.2 L62.2,80 L65.6,80 Q67.2,80.6 66.2,82 L59.2,89.6 Q58,90.8 56.8,89.6 L49.8,82 Q48.8,80.6 50.4,80 L53.8,80 L53.8,73.2 Q53.8,72 55,72 Z</Geometry>
-
-    <LinearGradientBrush x:Key="BoxInteriorBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-        <GradientStop Color="#C2410C" Offset="0" />
-        <GradientStop Color="#9A3412" Offset="1" />
-    </LinearGradientBrush>
-    <LinearGradientBrush x:Key="BoxFlapLeftBrush" StartPoint="0,1" EndPoint="1,0">
-        <GradientStop Color="#FFB774" Offset="0" />
-        <GradientStop Color="#FF8A3D" Offset="1" />
-    </LinearGradientBrush>
-    <LinearGradientBrush x:Key="BoxFlapRightBrush" StartPoint="1,1" EndPoint="0,0">
-        <GradientStop Color="#FFAE66" Offset="0" />
-        <GradientStop Color="#F97316" Offset="1" />
-    </LinearGradientBrush>
-    <LinearGradientBrush x:Key="BoxArrowBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-        <GradientStop Color="#FFE08A" Offset="0" />
-        <GradientStop Color="#FFC233" Offset="1" />
-    </LinearGradientBrush>
-    <LinearGradientBrush x:Key="BoxLidBrush" StartPoint="0,0" EndPoint="1,0">
-        <GradientStop Color="#FFC58A" Offset="0" />
-        <GradientStop Color="#FF9A4D" Offset="1" />
-    </LinearGradientBrush>
-    <LinearGradientBrush x:Key="BoxBodyBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#FF8A3D" Offset="0" />
-        <GradientStop Color="#EF4444" Offset="1" />
-    </LinearGradientBrush>
-
-    <!--
       Small logo mark for the title area: the MCGoPanel app icon
       (Assets/AppIcon/mcpanel-logo.png, design/logo-concepts/r-g-windows.svg),
       a white "G" in front of two panel windows on an orange tile. 256 x 256 units.

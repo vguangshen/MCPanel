@@ -22,20 +22,10 @@
     <SolidColorBrush x:Key="DangerBrush" Color="#D93025" />
     <SolidColorBrush x:Key="DangerSoftBrush" Color="#FDECEC" />
 
-    <LinearGradientBrush x:Key="StageBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#3B1306" Offset="0" />
-        <GradientStop Color="#7C2D12" Offset="0.55" />
-        <GradientStop Color="#D9480F" Offset="1" />
-    </LinearGradientBrush>
     <LinearGradientBrush x:Key="PrimaryBrush" StartPoint="0,0" EndPoint="1,0">
         <GradientStop Color="#D9480F" Offset="0" />
         <GradientStop Color="#F97316" Offset="1" />
     </LinearGradientBrush>
-    <LinearGradientBrush x:Key="ProgressBrush" StartPoint="0,0" EndPoint="1,0">
-        <GradientStop Color="#D9480F" Offset="0" />
-        <GradientStop Color="#FFB020" Offset="1" />
-    </LinearGradientBrush>
-
     <FontFamily x:Key="UiFont">Microsoft YaHei UI, Segoe UI</FontFamily>
 
     <!-- Type -->
