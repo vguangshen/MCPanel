@@ -212,7 +212,7 @@ internal static class ExpressInstaller
         foreach (var folder in Folders(old).Except(Folders(next), StringComparer.OrdinalIgnoreCase)) Access(folder, sid, false);
         var desired = next.Sites.Select(site => site.Port).ToArray();
         foreach (var port in old.Sites.Select(site => site.Port).Except(desired)) Bind(port, sid, false);
-        foreach (var port in desired) Bind(port, sid, true);
+        foreach (var site in next.Sites) Bind(site.Port, sid, true, site.LocalOnly);
         foreach (var key in old.Apps.Select(a => a.Key).Except(next.Apps.Select(a => a.Key)))
             DeletePrivate(Path.Combine(Root, "groups", key));
         if (!File.Exists(Config) || Parse(Read()).Serialize() != next.Serialize())
@@ -241,7 +241,7 @@ internal static class ExpressInstaller
             if (!own.Contains(match.Value) && int.TryParse(match.Groups[1].Value, out var port)) used.Add(port);
     }
 
-    private static void Bind(int port, SecurityIdentifier sid, bool enable)
+    private static void Bind(int port, SecurityIdentifier sid, bool enable, bool localOnly = false)
     {
         if (port is < 1024 or > 65535) throw new InvalidDataException("端口无效。");
         var url = $"url=http://+:{port}/";
@@ -258,7 +258,7 @@ internal static class ExpressInstaller
         dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2", true)!);
         var ruleName = $"{Name} TCP {port}";
         policy.Rules.Remove(ruleName);
-        if (!enable) return;
+        if (!enable || localOnly) return;
         dynamic rule = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FWRule", true)!);
         rule.Name = ruleName;
         rule.Protocol = 6;

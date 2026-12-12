@@ -41,7 +41,7 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
     public bool IsInstalled => _snapshot?.Installed == true;
     public bool IsBusy => _isBusy;
     public bool CanInteract => !_isBusy;
-    public bool CanInstall => !_isBusy;
+    public bool CanInstall => !_isBusy && _inputsLoaded;
     public bool CanManage => !_isBusy && IsInstalled;
     public bool CanStart => CanManage && _snapshot?.ServiceRunning != true;
     public bool CanStop => CanManage && _snapshot?.ServiceRunning == true;
@@ -49,7 +49,10 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
     public bool HasPassword => IsInstalled && _snapshot?.HasPassword == true;
 
     public string InstallButtonText => IsInstalled ? "重新安装" : "安装";
-    public string ApplyButtonText => IsInstalled ? "保存并应用到客户端" : "保存配置";
+    public string ApplyButtonText => _snapshot?.PublicFallback == true && !string.IsNullOrWhiteSpace(IdServerInput) ? "重试自建服务器" : IsInstalled ? "保存并应用到客户端" : "保存配置";
+
+    public Visibility ActiveSessionVisibility => _snapshot?.SessionCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string ActiveSessionText => $"远程协助进行中  ·  {_snapshot?.SessionCount ?? 0} 个会话";
 
     public string StatusKind => _snapshot is null ? "Checking"
         : !_snapshot.Installed ? "Missing"
@@ -95,14 +98,19 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
         : new string('•', 12);
 
     public string ServerSummaryText => _snapshot is null ? "—"
-        : _snapshot.Server.UsesPublicServer ? "RustDesk 公共服务器" : _snapshot.Server.IdServer;
+        : _snapshot.PublicFallback || _snapshot.Server.UsesPublicServer ? "RustDesk 公共服务器" : _snapshot.Server.IdServer;
 
     public string ServerSourceText => _snapshot is null ? string.Empty
+        : _snapshot.PublicFallback ? "已回退 · 保留自建配置"
         : _snapshot.ServerFromDeploymentDefaults
             ? (_snapshot.Server.UsesPublicServer ? "尚未配置自建服务器" : "来自 MCPanel.exe.config 预置")
             : _snapshot.LastAppliedAtUtc is { } applied
                 ? "已应用 " + applied.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
                 : "已保存，尚未应用到客户端";
+
+    public string RoutingHint => _snapshot?.PublicFallback == true
+        ? "自建配置无效或注册持续失败，已切换到公共服务器。下方保留原配置，可修改后重试。"
+        : "安装时优先使用本机配置。自建配置无效或持续离线时，自动切换至 RustDesk 公共服务器。";
 
     public string CheckedAtText => _snapshot is null ? string.Empty : "检查时间 " + _snapshot.CheckedAt.ToString("HH:mm:ss");
 
@@ -233,23 +241,6 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
     private async void Install_Click(object sender, RoutedEventArgs e)
     {
         var server = CurrentInputs();
-        try
-        {
-            RustDeskService.ValidateServer(server);
-        }
-        catch (ArgumentException error)
-        {
-            PanelDialogService.ShowWarning(Window.GetWindow(this), DialogTitle, error.Message);
-            return;
-        }
-
-        if (server.UsesPublicServer &&
-            !PanelDialogService.Confirm(Window.GetWindow(this), DialogTitle,
-                "尚未填写自建 ID 服务器，客户端将连接 RustDesk 公共服务器（国内速度和稳定性一般）。是否继续安装？"))
-        {
-            return;
-        }
-
         if (IsInstalled &&
             !PanelDialogService.Confirm(Window.GetWindow(this), DialogTitle,
                 "将下载最新版并覆盖安装 MCPanelRD，当前远程连接可能会短暂中断。是否继续？"))
@@ -262,12 +253,14 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
         await RunOperationAsync("正在安装 MCPanelRD…", token => _service.InstallAsync(server,
                 (percent, message) => Dispatcher.BeginInvoke(new Action(() =>
                 {
+                    if (!_isBusy) return;
                     ProgressValue = Math.Max(0, Math.Min(100, percent));
                     OperationStatusText = message;
                 })),
                 token),
             "MCPanelRD 已安装",
-            "设备 ID 和固定密码已就绪，可点击“复制连接信息”登记到部署台账。");
+            "请核对设备 ID 和在线状态。");
+        if (_snapshot?.PublicFallback == true && OperationStatusText == "MCPanelRD 已安装") OperationHintText = RoutingHint;
     }
 
     private async void Uninstall_Click(object sender, RoutedEventArgs e)
@@ -294,6 +287,12 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
             return;
         }
 
+        if (!RustDeskService.IsValidForInstallation(server))
+        {
+            PanelDialogService.ShowWarning(Window.GetWindow(this), DialogTitle, "请检查服务器地址、端口和 32 字节 Base64 公钥。");
+            return;
+        }
+
         if (!IsInstalled)
         {
             try
@@ -315,6 +314,10 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
         await RunOperationAsync("正在应用服务器配置…", token => _service.ApplyServerAsync(server, token),
             "服务器配置已应用", "客户端会重新连接到新的 ID 服务器，设备 ID 一般保持不变。");
     }
+
+    private void UsePreset_Click(object sender, RoutedEventArgs e) => LoadInputs(RustDeskService.DeploymentServer());
+
+    private void UsePublic_Click(object sender, RoutedEventArgs e) => LoadInputs(RustDeskServerSettings.Empty);
 
     private void ResetInputs_Click(object sender, RoutedEventArgs e)
     {
@@ -396,7 +399,7 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
             "RustDesk ID：" + _snapshot!.Id
         };
         if (!string.IsNullOrEmpty(_password)) lines.Add("固定密码：" + _password);
-        if (!_snapshot.Server.UsesPublicServer) lines.Add("ID 服务器：" + _snapshot.Server.IdServer);
+        if (!_snapshot.PublicFallback && !_snapshot.Server.UsesPublicServer) lines.Add("ID 服务器：" + _snapshot.Server.IdServer);
         TryCopy(string.Join(Environment.NewLine, lines), "连接信息已复制", sensitive: !string.IsNullOrEmpty(_password));
     }
 
@@ -488,6 +491,7 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
         if (EqualityComparer<T>.Default.Equals(field, value)) return false;
         field = value;
         OnPropertyChanged(propertyName);
+        if (propertyName == nameof(IdServerInput)) OnPropertyChanged(nameof(ApplyButtonText));
         if (propertyName == nameof(ErrorText)) OnPropertyChanged(nameof(ErrorVisibility));
         return true;
     }

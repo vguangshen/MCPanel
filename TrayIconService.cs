@@ -8,10 +8,12 @@ internal sealed class TrayIconService : IDisposable
     private readonly Forms.NotifyIcon _notifyIcon;
     private readonly Forms.ContextMenuStrip _menu;
     private readonly Drawing.Icon _icon;
+    private readonly RemoteSessionMonitor _remoteMonitor;
+    private bool _remoteTip;
     private bool _backgroundTipShown;
     private bool _disposed;
 
-    public TrayIconService(Action activate, Action exit)
+    public TrayIconService(Action activate, Action exit, Action? openRemote = null)
     {
         if (activate is null) throw new ArgumentNullException(nameof(activate));
         if (exit is null) throw new ArgumentNullException(nameof(exit));
@@ -43,7 +45,7 @@ internal sealed class TrayIconService : IDisposable
                     activate();
                 }
             };
-            notifyIcon.BalloonTipClicked += (_, _) => activate();
+            notifyIcon.BalloonTipClicked += (_, _) => { if (_remoteTip && openRemote != null) openRemote(); else activate(); };
         }
         catch
         {
@@ -56,6 +58,19 @@ internal sealed class TrayIconService : IDisposable
         _menu = menu;
         _icon = icon;
         _notifyIcon = notifyIcon;
+        _remoteMonitor = new RemoteSessionMonitor(ShowRemoteTip);
+    }
+
+    private void ShowRemoteTip(RemoteNotice notice)
+    {
+        if (_disposed || !_notifyIcon.Visible) return;
+        _remoteTip = true;
+        _backgroundTipShown = true;
+        _notifyIcon.Text = notice.Active ? "MCGoPanel · 远程协助进行中" : "MCGoPanel - 后台服务运行中";
+        _notifyIcon.BalloonTipTitle = notice.Title;
+        _notifyIcon.BalloonTipText = notice.Message;
+        _notifyIcon.BalloonTipIcon = notice.Active ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info;
+        _notifyIcon.ShowBalloonTip(notice.Active ? 10000 : 4000);
     }
 
     public void ShowBackgroundTip()
@@ -88,6 +103,7 @@ internal sealed class TrayIconService : IDisposable
         }
 
         _disposed = true;
+        _remoteMonitor.Dispose();
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
         _menu.Dispose();

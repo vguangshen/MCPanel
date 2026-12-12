@@ -75,6 +75,17 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
+            <Border Grid.Row="0" Visibility="{Binding ActiveSessionVisibility}" Margin="0,0,0,8"
+                    Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource WarningTextBrush}"
+                    BorderThickness="3,0,0,0" CornerRadius="6" Padding="12,9">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{DynamicResource RoundedRectButton}" Height="30" Padding="14,0" Content="停止服务" IsEnabled="{Binding CanStop}" Click="StopService_Click" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ActiveSessionText}" FontWeight="SemiBold" Foreground="{DynamicResource WarningTextBrush}" />
+                        <TextBlock Text="如未授权此次访问，请停止服务以断开所有连接。" Style="{StaticResource RemoteCaption}" Margin="0,3,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
             <!-- Metrics -->
             <Grid x:Name="MetricsGrid" Grid.Row="1" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
@@ -165,15 +176,19 @@
 
                 <Border Grid.Column="0" Style="{DynamicResource Card}" Padding="12,10" Margin="0,0,8,0">
                     <StackPanel>
-                        <TextBlock Text="自建服务器配置" Style="{DynamicResource CardTitle}" />
-                        <TextBlock Text="填写 hbbs/hbbr 服务器信息；留空 ID 服务器则使用 RustDesk 公共服务器。" Style="{StaticResource RemoteCaption}" FontSize="10" Margin="0,2,0,0" TextWrapping="Wrap" />
+                        <DockPanel LastChildFill="True">
+                            <Button DockPanel.Dock="Right" Content="使用官方" Style="{StaticResource RemoteLinkButton}" Height="24" Click="UsePublic_Click" IsEnabled="{Binding CanInteract}" ToolTip="清空自建配置，保存或安装后生效" />
+                            <Button DockPanel.Dock="Right" Content="本地预设" Style="{StaticResource RemoteLinkButton}" Height="24" Margin="0,0,6,0" Click="UsePreset_Click" IsEnabled="{Binding CanInteract}" ToolTip="重新载入 MCPanel.exe.config 中的服务器设置" />
+                            <TextBlock Text="自建服务器配置" Style="{DynamicResource CardTitle}" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding RoutingHint}" Style="{StaticResource RemoteCaption}" FontSize="10" Margin="0,2,0,0" TextWrapping="Wrap" />
                         <TextBlock Text="ID 服务器（hbbs，例如 rd.example.com 或 1.2.3.4）" Style="{StaticResource RemoteFieldLabel}" />
                         <TextBox x:Name="IdServerBox" Style="{StaticResource RemoteField}" Text="{Binding IdServerInput, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanInteract}" AutomationProperties.Name="ID 服务器" />
                         <TextBlock Text="中继服务器（hbbr，可留空，默认与 ID 服务器相同）" Style="{StaticResource RemoteFieldLabel}" />
                         <TextBox Style="{StaticResource RemoteField}" Text="{Binding RelayServerInput, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanInteract}" AutomationProperties.Name="中继服务器" />
                         <TextBlock Text="API 服务器（可留空，仅 RustDesk Server Pro 需要）" Style="{StaticResource RemoteFieldLabel}" />
                         <TextBox Style="{StaticResource RemoteField}" Text="{Binding ApiServerInput, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanInteract}" AutomationProperties.Name="API 服务器" />
-                        <TextBlock Text="Key（服务器 id_ed25519.pub 的内容）" Style="{StaticResource RemoteFieldLabel}" />
+                        <TextBlock Text="服务器公钥（id_ed25519.pub）" Style="{StaticResource RemoteFieldLabel}" />
                         <TextBox Style="{StaticResource RemoteField}" FontFamily="Consolas" Text="{Binding KeyInput, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanInteract}" AutomationProperties.Name="服务器 Key" />
                         <WrapPanel Margin="0,10,0,0">
                             <Button Content="{Binding ApplyButtonText}" Style="{DynamicResource RoundedRectButton}" Height="28" Padding="12,0" Click="ApplyServer_Click" IsEnabled="{Binding CanInteract}" />
@@ -181,7 +196,7 @@
                         </WrapPanel>
                         <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
                             <TextBlock Style="{StaticResource RemoteCaption}" FontSize="10" TextWrapping="Wrap"
-                                       Text="批量部署：在 MCPanel.exe.config 中填写 RustDesk.IdServer、RustDesk.RelayServer、RustDesk.ApiServer、RustDesk.Key，新机器打开此页即自动带出，点“安装”即可。内网可用 RustDesk.PackageUrl 指定 MCPanelRD zip 包地址。" />
+                                       Text="本机设置保存在 StoreData\RustDesk\settings.json，优先于 MCPanel.exe.config 的预设。切换服务器后请核对在线状态。" />
                         </Border>
                     </StackPanel>
                 </Border>
@@ -195,7 +210,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Text="服务控制" Style="{DynamicResource CardTitle}" />
-                                <TextBlock Text="MCPanelRD 以 Windows 服务运行，开机无需登录即可被远程连接；托盘图标和连接确认窗口已关闭，只认固定密码。" Style="{StaticResource RemoteCaption}" FontSize="10" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                <TextBlock Text="MCPanelRD 随系统启动。MCGoPanel 运行期间，远程接入和全部断开时会发送 Windows 通知。点击通知可回到此处停止服务。" Style="{StaticResource RemoteCaption}" FontSize="10" Margin="0,2,0,0" TextWrapping="Wrap" />
                             </StackPanel>
                             <Button Grid.Column="1" Content="刷新" Style="{DynamicResource RoundedRectTonalButton}" Height="27" Padding="10,0" VerticalAlignment="Top" Click="Refresh_Click" IsEnabled="{Binding CanInteract}" />
                         </Grid>

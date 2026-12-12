@@ -44,7 +44,7 @@ internal sealed class ExpressConfiguration
     internal static HashSet<int> Reserved() => ReadForRouting().Ports.ToHashSet();
 
     internal static IEnumerable<NginxProductProxyService.ProductRoute> Routes() =>
-        ReadForRouting().Sites.Where(site => site.Publish)
+        ReadForRouting().Sites.Where(site => site.Publish && !site.LocalOnly)
             .Select(site => new NginxProductProxyService.ProductRoute("express-" + site.Name, "/" + site.Name + "/", site.Port, StripPrefix: true));
 
     internal static HashSet<int> OtherPorts()
@@ -81,8 +81,12 @@ internal sealed class ExpressConfiguration
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var site in Sites)
         {
-            if (!Regex.IsMatch(site.Name, @"\A[A-Za-z0-9][A-Za-z0-9_-]{0,62}\z") || !names.Add(site.Name))
-                throw new InvalidDataException("站点名须唯一，以字母或数字开头，可含下划线和短横线。");
+            if (site.LocalOnly && site.Publish)
+                throw new InvalidDataException("仅本机访问的网站不能同时启用全局域名。");
+            if (site.Publish && !Regex.IsMatch(site.Name, @"\A[A-Za-z0-9][A-Za-z0-9_-]{0,62}\z"))
+                throw new InvalidDataException("全局域名路径须以字母或数字开头，只能包含字母、数字、下划线和短横线。");
+            if (!Regex.IsMatch(site.Name, @"\A[\p{L}\p{N}][\p{L}\p{N} _.-]{0,62}\z") || site.Name != site.Name.Trim() || !names.Add(site.Name))
+                throw new InvalidDataException("站点名须唯一，以文字或数字开头，可含空格、点、下划线和短横线。");
             if (site.Port != 0 && (site.Port is < 1024 or > 65535 || !used.Add(site.Port) || !available(site.Port)))
                 throw new InvalidDataException($"端口 {site.Port} 无效或已占用，填 0 可自动分配。");
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -202,5 +206,7 @@ internal sealed class ExpressSite : INotifyPropertyChanged
     }
     public int Port { get; set; }
     public bool Publish { get; set; }
+    public bool LocalOnly { get; set; }
+    public string ImportKey { get; set; } = "";
     public ObservableCollection<ExpressApp> Applications { get; set; } = new() { new ExpressApp() };
 }

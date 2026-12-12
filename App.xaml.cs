@@ -232,7 +232,11 @@ public partial class App : Application
             TryNormalizeStartupRegistration();
             try
             {
-                _trayIcon = new TrayIconService(ShowMainWindow, ExitApplication);
+                _trayIcon = new TrayIconService(ShowMainWindow, ExitApplication, () =>
+                {
+                    ShowMainWindow();
+                    _mainWindow?.OpenRemoteAssistance();
+                });
             }
             catch (Exception ex)
             {

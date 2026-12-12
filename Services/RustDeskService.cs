@@ -27,6 +27,7 @@ internal sealed class RustDeskSettingsFile
     public string Key { get; set; } = string.Empty;
     /// <summary>DPAPI-protected permanent password that MCPanel last set.</summary>
     public string ProtectedPassword { get; set; } = string.Empty;
+    public bool PublicFallback { get; set; }
     public string LastKnownId { get; set; } = string.Empty;
     public DateTime? LastAppliedAtUtc { get; set; }
 }
@@ -46,6 +47,7 @@ internal sealed record RustDeskSnapshot(
 {
     /// <summary>Registered with the ID server, from <c>--mcpanel-status</c>; null when unknown.</summary>
     public bool? Online { get; init; }
+    public bool PublicFallback { get; init; }
     /// <summary>Remote sessions currently controlling this machine; null when unknown.</summary>
     public int? SessionCount { get; init; }
     /// <summary>The official RustDesk client is still installed next to MCPanelRD.</summary>
@@ -199,6 +201,7 @@ internal sealed class RustDeskService : IDisposable
             DateTime.Now)
         {
             Online = live?.Online,
+            PublicFallback = settings.PublicFallback,
             SessionCount = live?.SessionCount,
             LegacyClientInstalled = FindInProgramFiles("RustDesk", "rustdesk.exe") is not null
         };
@@ -213,7 +216,7 @@ internal sealed class RustDeskService : IDisposable
     /// <summary>Downloads the client, installs it as a Windows service, registers it with the configured server and sets a permanent password.</summary>
     public async Task InstallAsync(RustDeskServerSettings server, Action<int, string>? progress, CancellationToken cancellationToken)
     {
-        ValidateServer(server);
+        bool invalid = !IsValidForInstallation(server);
         if (!Environment.Is64BitOperatingSystem)
         {
             throw new NotSupportedException("MCPanelRD 只提供 64 位 Windows 版本，当前系统是 32 位。");
@@ -226,15 +229,19 @@ internal sealed class RustDeskService : IDisposable
             var release = await ResolveReleaseAsync(cancellationToken);
             var package = await DownloadAsync(release, progress, cancellationToken);
             var password = ExistingOrNewPassword();
-            progress?.Invoke(85, "正在请求管理员授权，安装 MCPanelRD 服务并写入服务器配置…");
+            progress?.Invoke(85, invalid || server.UsesPublicServer
+                ? "正在安装 MCPanelRD，将使用 RustDesk 公共服务器…"
+                : "正在安装 MCPanelRD 并检查自建服务器注册状态，检测约需 3–24 秒…");
             var body = new StringBuilder()
                 .Append(BuildInstallCommands(package, release.Sha256))
-                .Append(BuildApplyCommands(server, password))
+                .Append(BuildApplyCommands(invalid ? RustDeskServerSettings.Empty : server, password))
+                .Append(!invalid && !server.UsesPublicServer ? BuildRegistrationCheck() : string.Empty)
                 .ToString();
-            await RunElevatedAsync("install", body, readId: true, cancellationToken);
-            SaveAfterApply(server, password);
+            var outcome = await RunElevatedAsync("install", body, readId: true, cancellationToken);
+            SaveAfterApply(server, password, invalid || outcome.fallback);
             progress?.Invoke(100, "MCPanelRD 已安装并注册为自动启动的 Windows 服务。");
-            PanelLog.Write(LogPath, $"Installed MCPanelRD {release.Version}.");
+            PanelLog.Write(LogPath, $"Installed MCPanelRD {release.Version}." +
+                (invalid ? " Invalid local profile, using public server." : outcome.fallback ? " Registration offline, using public server." : ""));
         }
         finally
         {
@@ -263,6 +270,7 @@ internal sealed class RustDeskService : IDisposable
         settings.RelayServer = server.RelayServer.Trim();
         settings.ApiServer = server.ApiServer.Trim();
         settings.Key = server.Key.Trim();
+        settings.PublicFallback = false;
         SaveSettings(settings);
     }
 
@@ -310,6 +318,8 @@ internal sealed class RustDeskService : IDisposable
         var settings = LoadSettings(out _);
         settings.ProtectedPassword = string.Empty;
         settings.LastKnownId = string.Empty;
+        settings.PublicFallback = false;
+        settings.LastAppliedAtUtc = null;
         SaveSettings(settings);
         _cachedId = string.Empty;
         _cachedStatus = null;
@@ -507,7 +517,7 @@ internal sealed class RustDeskService : IDisposable
         return target;
     }
 
-    private async Task RunElevatedAsync(string operation, string body, bool readId, CancellationToken cancellationToken)
+    private async Task<RustDeskScriptResult> RunElevatedAsync(string operation, string body, bool readId, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(WorkPath);
         Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
@@ -546,14 +556,16 @@ internal sealed class RustDeskService : IDisposable
                     : outcome.message);
             }
 
+            _cachedStatus = null;
+            _idReadAtUtc = DateTime.MinValue;
             if (readId && IdPattern.IsMatch(outcome.id ?? string.Empty))
             {
                 _cachedId = outcome.id!;
-                _idReadAtUtc = DateTime.UtcNow;
                 var settings = LoadSettings(out _);
                 settings.LastKnownId = outcome.id!;
                 TrySaveSettings(settings);
             }
+            return outcome;
         }
         finally
         {
@@ -621,6 +633,7 @@ internal sealed class RustDeskService : IDisposable
             Invoke-RustDesk @('--option', $name, $argument) | Out-Null
             $actual = Invoke-RustDeskOutput @('--option', $name)
             # A cleared field falls back to the default compiled into MCPanelRD, which the read-back then shows.
+            if (-not $value -and $actual) { throw ('MCPanelRD 未清除配置 ' + $name + '，请核对客户端默认服务器。') }
             if ($value -and $actual -cne $value) { throw ('MCPanelRD 没有接受设置 ' + $name + '（读回的值：' + $actual + '）。') }
         }
         function Get-RustDeskId {
@@ -797,7 +810,7 @@ internal sealed class RustDeskService : IDisposable
         return GeneratePassword();
     }
 
-    private void SaveAfterApply(RustDeskServerSettings server, string? password)
+    private void SaveAfterApply(RustDeskServerSettings server, string? password, bool fallback = false)
     {
         var settings = LoadSettings(out _);
         settings.IdServer = server.IdServer.Trim();
@@ -805,6 +818,7 @@ internal sealed class RustDeskService : IDisposable
         settings.ApiServer = server.ApiServer.Trim();
         settings.Key = server.Key.Trim();
         if (password is not null) settings.ProtectedPassword = LocalSecretProtector.Protect(password);
+        settings.PublicFallback = fallback;
         settings.LastAppliedAtUtc = DateTime.UtcNow;
         SaveSettings(settings);
     }
@@ -820,14 +834,65 @@ internal sealed class RustDeskService : IDisposable
         // Fresh machines pick up the server pushed in MCPanel.exe.config, so a
         // school-wide rollout only needs the config file prepared once.
         fromDeploymentDefaults = true;
+        var server = DeploymentServer();
         return new RustDeskSettingsFile
         {
-            IdServer = AppSetting(IdServerSettingKey),
-            RelayServer = AppSetting(RelayServerSettingKey),
-            ApiServer = AppSetting(ApiServerSettingKey),
-            Key = AppSetting(KeySettingKey)
+            IdServer = server.IdServer, RelayServer = server.RelayServer,
+            ApiServer = server.ApiServer, Key = server.Key
         };
     }
+
+    internal static RustDeskServerSettings DeploymentServer() => DeploymentServer(AppSetting);
+
+    internal static RustDeskServerSettings DeploymentServer(Func<string, string> read)
+    {
+        if (!string.IsNullOrWhiteSpace(read(IdServerSettingKey)))
+            return new(read(IdServerSettingKey), read(RelayServerSettingKey), read(ApiServerSettingKey), read(KeySettingKey));
+        var id = read("RustDesk.DefaultIdServer");
+        return string.IsNullOrWhiteSpace(id) ? RustDeskServerSettings.Empty :
+            new(id, read("RustDesk.DefaultRelayServer"), "", read("RustDesk.DefaultKey"));
+    }
+
+    internal static bool IsValidForInstallation(RustDeskServerSettings server)
+    {
+        try
+        {
+            ValidateServer(server);
+            if (server.UsesPublicServer) return string.IsNullOrWhiteSpace(server.ApiServer);
+            if (server.ApiServer.Length > 0 && !Uri.TryCreate(server.ApiServer, UriKind.Absolute, out _)) return false;
+            foreach (var endpoint in new[] { server.IdServer, server.RelayServer })
+            {
+                if (endpoint.Length > 0 && (!Uri.TryCreate("tcp://" + endpoint, UriKind.Absolute, out var uri)
+                    || uri.HostNameType == UriHostNameType.Basic || uri.Port == 0 || endpoint.EndsWith(":"))) return false;
+            }
+            if (server.Key.Length == 0) return true;
+            var encoded = server.Key.Replace('-', '+').Replace('_', '/');
+            return Convert.FromBase64String(encoded.PadRight(44, '=')).Length == 32;
+        }
+        catch (Exception error) when (error is FormatException or ArgumentException) { return false; }
+    }
+
+    // A failed IPC read is not evidence of server failure. Never move an active session.
+    internal static string BuildRegistrationCheck() => """
+        $offline = 0
+        for ($i = 0; $i -lt 8; $i++) {
+            Start-Sleep -Seconds 3
+            $state = Get-RustDeskStatus
+            if ($state.online -eq $true -or $state.controlled_sessions -gt 0) { break }
+            if ($state.server_running -eq $true -and $state.online -eq $false -and $state.controlled_sessions -eq 0) {
+                $offline++
+            } else { $offline = 0 }
+            if ($offline -ge 6) {
+                Write-Log 'Registration failed repeatedly. Switching to public servers.'
+                foreach ($name in @('custom-rendezvous-server','relay-server','api-server','key')) {
+                    Set-RustDeskOption $name ''
+                }
+                $result.fallback = $true
+                break
+            }
+        }
+
+        """;
 
     private void SaveSettings(RustDeskSettingsFile settings)
     {
@@ -875,6 +940,17 @@ internal sealed class RustDeskService : IDisposable
         {
             return (false, false);
         }
+    }
+
+    internal static async Task<int?> ReadSessionCountAsync(CancellationToken token)
+    {
+        var executable = FindExecutable();
+        if (executable == null) return 0;
+        using var service = new ServiceController(ServiceName);
+        if (service.Status == ServiceControllerStatus.Stopped) return 0;
+        if (service.Status != ServiceControllerStatus.Running) return null;
+        var status = await ReadStatusAsync(executable, token);
+        return status is { ServerRunning: true } ? status.SessionCount : null;
     }
 
     private static async Task<RustDeskStatus?> ReadStatusAsync(string executable, CancellationToken cancellationToken)
@@ -975,6 +1051,7 @@ internal sealed class RustDeskService : IDisposable
     internal sealed class RustDeskScriptResult
     {
         public bool ok { get; set; }
+        public bool fallback { get; set; }
         public string? id { get; set; }
         public string? message { get; set; }
     }

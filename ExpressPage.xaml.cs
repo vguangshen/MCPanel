@@ -28,6 +28,7 @@ public partial class ExpressPage : UserControl
         {
             if (!IsVisible) { _timer.Stop(); return; }
             if (!_loaded) Reload(this, new RoutedEventArgs());
+            else Discover();
             Refresh();
             _timer.Start();
         };
@@ -39,6 +40,7 @@ public partial class ExpressPage : UserControl
         Sites.SelectedIndex = 0;
         Apps.SelectedIndex = 0;
         _loaded = true;
+        Discover();
     }
 
     private void Reload(object sender, RoutedEventArgs e)
@@ -51,6 +53,69 @@ public partial class ExpressPage : UserControl
             Feedback.Text = "应用配置时会重启 IIS Express Plus。";
         }
         catch (Exception error) { Feedback.Text = error.Message; }
+    }
+
+    private readonly List<string> _extraSources = new();
+    private int _scanVersion;
+
+    private async void Discover()
+    {
+        int version = ++_scanVersion;
+        Discovery.Visibility = Visibility.Collapsed;
+        Candidates.ItemsSource = null;
+        try
+        {
+            var paths = ExpressSiteDiscovery.Locations(ComponentPaths.ApplicationRoot,
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)).Concat(_extraSources).ToArray();
+            var snapshot = Parse(_settings.Serialize());
+            var result = await Task.Run(() => ExpressSiteDiscovery.Scan(paths, snapshot, SystemProbe.GetActiveTcpPorts()));
+            if (version != _scanVersion) return;
+            Candidates.ItemsSource = result.Candidates;
+            Candidates.SelectedIndex = 0;
+            var count = result.Candidates.Count;
+            Discovery.Visibility = count + result.Warnings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            CandidateRow.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            DiscoveryHint.Text = count > 0
+                ? $"发现 {count} 个 IIS Express 网站。导入后默认仅本机访问，保留原文件，不迁移身份验证等高级设置。"
+                : "发现无法直接导入的网站。";
+            var notes = result.Warnings.Concat(result.Candidates.Where(c => c.Note != "").Select(c => c.Site.Name + "：" + c.Note)).ToArray();
+            Skipped.Header = $"查看配置提示（{notes.Length}）";
+            Skipped.Visibility = notes.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            SkipDetails.Text = string.Join(Environment.NewLine, notes);
+        }
+        catch (Exception error) { if (version == _scanVersion) Feedback.Text = error.Message; }
+    }
+
+    private void ChooseConfig(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "IIS Express 配置|*.config", FileName = "applicationhost.config" };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        if (MySqlOwnership.IsSameOrUnder(dialog.FileName, Root))
+        {
+            Feedback.Text = "请选择原版 IIS Express 的配置文件，不能导入 Plus 自动生成的配置。";
+            return;
+        }
+        _extraSources.Add(dialog.FileName);
+        Discover();
+    }
+
+    private void ImportSites(object sender, RoutedEventArgs e)
+    {
+        if (Candidates.SelectedItem is not ExpressCandidate selected) return;
+        var items = sender is Button { Tag: "all" } ? Candidates.Items.Cast<ExpressCandidate>().ToArray() : new[] { selected };
+        var imported = new List<ExpressSite>();
+        foreach (var item in items)
+        {
+            if (_settings.Sites.Any(s => s.ImportKey == item.Site.ImportKey ||
+                string.Equals(s.Name, item.Site.Name, StringComparison.OrdinalIgnoreCase))) continue;
+            if (_settings.Ports.Contains(item.Site.Port)) item.Site.Port = 0;
+            _settings.Sites.Add(item.Site);
+            imported.Add(item.Site);
+        }
+        if (imported.Count > 0) Sites.SelectedItem = imported[0];
+        var bindingNotice = items.Any(c => c.Note.Contains("绑定")) ? "仅迁移 HTTP 端口。" : "";
+        Feedback.Text = $"已载入 {imported.Count} 个网站，{imported.Count(s => s.Port == 0)} 个将自动分配端口。{bindingNotice}核对后安装或保存并应用。";
+        Discover();
     }
 
     private void Refresh()

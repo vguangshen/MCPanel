@@ -41,6 +41,16 @@ public sealed partial class ReliabilityTests
                 window.UpdateLayout();
                 Assert.AreEqual("/", ((ExpressApp)((ComboBox)page.FindName("Apps")).SelectedItem).Path);
                 SaveVectorIconPreview(window, 800, 632, "express");
+                var choices = (ComboBox)page.FindName("Candidates");
+                choices.ItemsSource = new[] { new ExpressCandidate(
+                    new ExpressSite { Name = "导入测试", ImportKey = "test-site", LocalOnly = true }, "applicationhost.config", "") };
+                choices.SelectedIndex = 0;
+                var import = FindVisualChildren<Button>(page).Single(b => Equals(b.Content, "全部导入"));
+                import.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.UpdateLayout();
+                var imported = (ExpressSite)((ComboBox)page.FindName("Sites")).SelectedItem;
+                Assert.AreEqual("导入测试", imported.Name);
+                Assert.IsTrue(imported.LocalOnly);
             }
             finally { window.Close(); }
         });
@@ -158,8 +168,22 @@ public sealed partial class ReliabilityTests
                 if (name == "gamma") app.Bits = 32;
                 config.Sites.Add(site);
             }
-            config.Sites[0].Applications.Add(new ExpressApp { Path = "/api", Folder = config.Sites[1].Applications[0].Folder });
-            config.Sites[0].Applications[0].Directories.Add(new ExpressMount { Path = "/files", Folder = config.Sites[2].Applications[0].Folder });
+            var source = Path.Combine(folder, "applicationhost.config");
+            File.WriteAllText(source, """
+                <configuration><system.applicationHost><sites>
+                  <site id="1" name="alpha">
+                    <application path="/">
+                      <virtualDirectory path="/" physicalPath="%IIS_USER_HOME%\alpha" />
+                      <virtualDirectory path="/files" physicalPath="%IIS_USER_HOME%\gamma" />
+                    </application>
+                    <application path="/api"><virtualDirectory path="/" physicalPath="%IIS_USER_HOME%\beta" /></application>
+                    <bindings><binding protocol="http" bindingInformation="*:8080:localhost" /></bindings>
+                  </site>
+                </sites></system.applicationHost></configuration>
+                """);
+            config.Sites.RemoveAt(0);
+            var discovered = ExpressSiteDiscovery.Scan(new[] { source }, config, new() { 8080 });
+            config.Sites.Insert(0, discovered.Candidates.Single().Site);
             config.ValidateAndAssign(SystemProbe.GetActiveTcpPorts(), SystemProbe.IsPortAvailable);
             foreach (var group in config.Apps.GroupBy(a => a.Key))
                 Generate(Path.Combine(Root, "groups", group.Key), group, Bin(group.First().Bits), Logs);

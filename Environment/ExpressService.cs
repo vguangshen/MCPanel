@@ -140,6 +140,11 @@ internal sealed class ExpressService : ServiceBase
         try
         {
             var site = _sites[request.LocalEndPoint.Port];
+            if (site.LocalOnly && !IPAddress.IsLoopback(request.RemoteEndPoint.Address))
+            {
+                response.StatusCode = 403;
+                return;
+            }
             var url = request.Url!;
             var app = Match(site, url.AbsolutePath);
             worker = _workers[app.Key];

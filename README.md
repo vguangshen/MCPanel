@@ -137,6 +137,17 @@ never reaches a log.
 - The password MCPanel sets is DPAPI-protected in `StoreData\RustDesk\settings.json`.
   The page shows and copies it, and 复制连接信息 copies the machine name, ID and
   password for your deployment records.
+- The tray checks active controlled sessions every four seconds. Windows shows
+  a notification when the count grows or returns to zero. Clicking it opens
+  远程协助 with a stop action. No device ID or password is included.
+  This requires an interactive panel or tray and Windows notifications.
+- Installation uses the local profile first, then deployment overrides, then
+  the bundled RustDesk.DefaultIdServer, RustDesk.DefaultRelayServer and
+  RustDesk.DefaultKey in MCPanel.exe.config. With no profile or an invalid
+  profile it uses the public servers. Six consecutive offline readings with
+  zero sessions during installation also switch to public servers. Unknown
+  status does not count as offline. The preferred profile is retained for
+  manual retry. Running sessions are not subject to periodic failover.
 - For a roll-out, fill `RustDesk.IdServer`, `RustDesk.RelayServer`,
   `RustDesk.ApiServer` and `RustDesk.Key` in `MCPanel.exe.config`. A machine
   without its own saved settings shows these values, and 安装 applies them.

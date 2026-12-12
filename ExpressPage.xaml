@@ -59,12 +59,27 @@
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="新增网站" Click="NewSite" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0"/>
                             <Button DockPanel.Dock="Right" Content="移除" Click="DeleteSite" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0"/>
+                            <Button DockPanel.Dock="Right" Content="选择配置文件" Click="ChooseConfig" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12"/>
                             <TextBlock Text="网站" Style="{DynamicResource CardTitle}" VerticalAlignment="Center"/>
                         </DockPanel>
+                        <StackPanel x:Name="Discovery" Visibility="Collapsed" Margin="0,6,0,0">
+                            <DockPanel x:Name="CandidateRow">
+                                <Button DockPanel.Dock="Right" Content="全部导入" Click="ImportSites" Tag="all" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0"/>
+                                <Button DockPanel.Dock="Right" Content="导入所选" Click="ImportSites" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0"/>
+                                <ComboBox x:Name="Candidates" Style="{DynamicResource EnvironmentVersionComboBox}" ItemContainerStyle="{DynamicResource EnvironmentVersionComboBoxItem}" ToolTip="{Binding SelectedItem.Label,RelativeSource={RelativeSource Self}}">
+                                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </DockPanel>
+                            <TextBlock x:Name="DiscoveryHint" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
+                            <Expander x:Name="Skipped" Header="查看未导入原因" Foreground="{DynamicResource TextBrush}">
+                                <ScrollViewer MaxHeight="105" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="SkipDetails" Style="{StaticResource Hint}"/></ScrollViewer>
+                            </Expander>
+                        </StackPanel>
                         <TextBlock Text="选择网站后编辑。端口填 0 自动分配，勾选全局域名后使用 /站点名/ 访问。" Style="{StaticResource Hint}"/>
                         <DockPanel>
                             <ComboBox Style="{DynamicResource EnvironmentVersionComboBox}" ItemContainerStyle="{DynamicResource EnvironmentVersionComboBoxItem}" x:Name="Sites" Width="145" ItemTemplate="{StaticResource SiteLabel}" ItemsSource="{Binding Sites}" Margin="0,0,10,0"/>
                             <DockPanel DataContext="{Binding SelectedItem, ElementName=Sites}">
+                                <CheckBox DockPanel.Dock="Right" Content="仅本机" IsChecked="{Binding LocalOnly}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0"/>
                                 <CheckBox DockPanel.Dock="Right" Content="全局域名" IsChecked="{Binding Publish}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="12,0,0,0"/>
                                 <TextBox DockPanel.Dock="Right" Width="68" Text="{Binding Port,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="网站端口"/>
                                 <TextBlock DockPanel.Dock="Right" Text="端口" Margin="10,0,6,0"/>

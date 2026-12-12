@@ -492,6 +492,18 @@ public partial class MainWindow : Window
         Hide();
     }
 
+    internal void OpenRemoteAssistance()
+    {
+        foreach (var child in NavItemsPanel.Children)
+            if (child is RadioButton { CommandParameter: "RustDesk" } button)
+            {
+                if (button.IsChecked == true) _ = RustDeskPageControl.ActivateAsync();
+                else button.IsChecked = true;
+                RustDeskPageControl.PageScroll.ScrollToTop();
+                break;
+            }
+    }
+
     private void Nav_Checked(object sender, RoutedEventArgs e)
     {
         if (sender is not RadioButton button || button.CommandParameter is not string page)
