@@ -1,13 +1,19 @@
 # IIS Express Plus
 
-在 64 位 Windows 上，从顶部“环境”右侧进入 **IIS Express Plus**。安装、修复、应用和卸载会请求管理员权限。服务以独立虚拟账户 `NT SERVICE\MCGoPanelExpress` 自动启动，关掉面板不会停止网站。
+在 64 位 Windows 上，从顶部“环境”右侧进入 **IIS Plus**。安装、修复、应用和卸载会请求管理员权限。服务以独立虚拟账户 `NT SERVICE\MCGoPanelExpress` 自动启动，关掉面板不会停止网站。
 
 ## 发布第一个网站
 
-1. 点“一键安装”。面板从[微软下载中心](https://www.microsoft.com/en-us/download/details.aspx?id=48264)下载 IIS Express 10 的 amd64 MSI，校验 SHA-256 后用 Windows Installer 管理安装解包。原版运行文件保存在面板目录 `IIS Express\Plus\runtime` 下，生成的配置单独保存在 `groups` 下。
+1. 点“一键安装”或“一键修复”。面板优先检查已有 Plus 运行目录、根目录下的 IIS Express、IISExpress、WowOnly 及解包目录，按所需位数校验运行文件。缺少通过校验的文件时才从[微软下载中心](https://www.microsoft.com/en-us/download/details.aspx?id=48264)下载 IIS Express 10 的 amd64 MSI，校验 SHA-256 后用 Windows Installer 管理安装解包。原版运行文件保存在面板目录 `IIS Express\Plus\runtime` 下，生成的配置单独保存在 `groups` 下。
 2. 点“新增网站”，填写唯一站点名，为根应用 `/` 选择本地网站目录。面板目录内的网站放在 `web` 下。端口填 0 自动分配，手工指定时范围为 1024–65535。“保存并应用”将重启整个 Plus 服务，会中断当前请求。
 3. 访问 `http://服务器地址:站点端口/`。面板为站点端口配置 HTTP.sys 授权和入站防火墙规则。云平台安全组独立管理。需要限制直接访问时，请在网络入口限制站点端口的来源。
 4. 已经配置[全局域名](global-website-https.md)时，勾选“全局域名”并应用。站点 demo 对应 `https://域名/demo/`。应用需支持子路径部署。代理会转发前缀信息，HTML 中写死的根路径不会自动改写。仅支持常规 HTTP 请求转发，暂不支持 WebSocket 升级。
+
+## 本地修复
+
+完整复制原有 IIS Express 目录时请保留 Plus 下的 .mcgopanel-express 标记和 sites.json。服务丢失时点“一键修复”重新注册。目录位置改变后，请先在页面中核对网站和虚拟目录的绝对路径。修复前的站点配置和各进程组的配置保存在 Plus 下的 before-repair 目录中，每次修复更新一次。
+
+独立目录只作为运行文件来源。面板按微软 IIS Express 10.0.20001.1000 原版 MSI 的 SHA-256 文件清单校验，保留原目录、网站内容和独立的 applicationhost.config，不会自动对外发布独立配置中的站点。不同版本或校验失败时，面板会将官方版本安装到独立的 Plus 目录。
 
 ## 应用、回收与日志
 

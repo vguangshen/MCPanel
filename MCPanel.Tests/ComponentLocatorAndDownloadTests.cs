@@ -181,7 +181,9 @@ public sealed class ComponentLocatorAndDownloadTests
         var manifestPath = Path.Combine(AppContext.BaseDirectory, "deployment-layout.json");
 
         Assert.IsTrue(File.Exists(manifestPath));
-        Assert.AreEqual(23, DeploymentLayoutManifest.PreservedTopLevelNames.Count);
+        Assert.AreEqual(25, DeploymentLayoutManifest.PreservedTopLevelNames.Count);
+        Assert.IsTrue(DeploymentLayoutManifest.PreservedTopLevelNames.Contains("IISExpress"));
+        Assert.IsTrue(DeploymentLayoutManifest.PreservedTopLevelNames.Contains("WowOnly"));
         Assert.IsTrue(DeploymentLayoutManifest.PreservedTopLevelNames.Contains("IIS Express"));
         StringAssert.Contains(File.ReadAllText(manifestPath), "\"IIS Express\"");
         Assert.IsTrue(DeploymentLayoutManifest.PreservedTopLevelNames.Contains("Maintenance"));

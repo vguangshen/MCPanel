@@ -60,13 +60,16 @@ public partial class ExpressPage : UserControl
         {
             var installed = ExpressInstaller.Installed;
             var running = installed && ExpressInstaller.Running;
-            Install.Content = installed ? "一键修复" : "一键安装";
-            Remove.IsEnabled = installed || Directory.Exists(Root);
-            State.Text = "IIS Express Plus   ·   " + (running ? "运行中" : installed ? "已停止" : "未安装");
+            var detected = !installed && ExpressInstaller.Detected;
+            Install.Content = installed || detected ? "一键修复" : "一键安装";
+            Remove.IsEnabled = ExpressInstaller.Managed;
+            State.Text = "IIS Express Plus   ·   " + (running ? "运行中" : installed ? "已停止" : detected ? "待修复" : "未安装");
             Processes.ItemsSource = null;
             if (!running)
             {
-                Summary.Text = installed ? "运行修复可重新启动服务。" : "安装时从微软下载 IIS Express 10，使用独立的 Windows 服务账户。";
+                Summary.Text = detected ? "已发现本地 IIS Express。点击一键修复补齐服务，校验通过后无需下载。"
+                    : installed ? "一键修复将检查本地文件并重新启动服务。"
+                    : "安装时从微软下载 IIS Express 10，使用独立的 Windows 服务账户。";
                 return;
             }
             if (!File.Exists(Status) || DateTime.UtcNow - File.GetLastWriteTimeUtc(Status) > TimeSpan.FromSeconds(12))
@@ -188,7 +191,7 @@ public partial class ExpressPage : UserControl
             if (action != "remove") CheckInputs();
             _busy = true;
             IsEnabled = false;
-            Feedback.Text = action == "install" ? "正在下载并校验微软安装包、注册服务…" : "正在应用更改…";
+            Feedback.Text = action == "install" ? "正在校验本地文件，必要时下载微软安装包并修复服务…" : "正在应用更改…";
             await ExpressInstaller.ExecuteAsync(action, _settings, _revision);
             Reload(this, e);
             var synced = await NginxProductProxyService.TrySyncAsync();

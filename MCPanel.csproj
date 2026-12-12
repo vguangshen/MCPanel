@@ -13,9 +13,9 @@
     <NoWarn>$(NoWarn);SYSLIB0039</NoWarn>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
-    <Version>1.4.28</Version>
-    <FileVersion>1.4.28.0</FileVersion>
-    <AssemblyVersion>1.4.28.0</AssemblyVersion>
+    <Version>1.4.29</Version>
+    <FileVersion>1.4.29.0</FileVersion>
+    <AssemblyVersion>1.4.29.0</AssemblyVersion>
     <Product>MCGoPanel</Product>
     <AssemblyTitle>MCGoPanel</AssemblyTitle>
   </PropertyGroup>
@@ -69,6 +69,7 @@
     <None Update="Uninstall-MCPanel.ps1" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Installer\RuntimeCleanup.ps1" CopyToOutputDirectory="PreserveNewest" TargetPath="InstallerAssets\RuntimeCleanup.ps1" />
     <None Include="Assets\AppIcon\mcpanel-logo.png" Link="InstallerAssets\Brand.png" CopyToOutputDirectory="PreserveNewest" TargetPath="InstallerAssets\Brand.png" />
+    <EmbeddedResource Include="Installer\Express10-hashes.txt" LogicalName="MCPanel.Express10Hashes" />
     <EmbeddedResource Include="Installer\download-url-migrations.json" LogicalName="MCPanel.DownloadUrlMigrations.json" />
     <None Update="Installer\download-url-migrations.json" CopyToOutputDirectory="PreserveNewest" TargetPath="InstallerAssets\DownloadUrlMigrations.json" />
     <EmbeddedResource Include="Installer\RuntimeCleanup.ps1" LogicalName="MCPanel.RuntimeCleanup.ps1" />

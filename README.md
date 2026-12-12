@@ -53,7 +53,7 @@ and `/RESTARTEXITCODE=3010`. Uninstall from Windows Settings, or run
 ## Current Scope
 
 - [IIS Express Plus](docs/iis-express-plus.md) hosts multiple sites and applications under an automatic Windows service, with compatibility-based process sharing, recovery, monitoring and optional global HTTPS.
-- Material-style shell with a centred top navigation bar for Home (首页), Sites (网站), Products (产品管理), Environment (环境), IIS Express Plus, Account API (账号 API), Remote Assistance (远程协助), Logs (日志), and Settings (面板设置); the tiles drop their labels to icons when the window is narrow.
+- Material-style shell with a centred top navigation bar for Home (首页), Sites (网站), Products (产品管理), Environment (环境), IIS Plus, Account API (账号 API), Remote Assistance (远程协助), Logs (日志), and Settings (面板设置); the tiles drop their labels to icons when the window is narrow.
 - Home dashboard with CPU and memory gauges, per-disk usage bars, and suite service status; hardware details, uptime, and version are on the Settings page.
 - Product management with local legacy product fallback, online catalog refresh, product search, download status, and progress.
 - Product installation checks IIS/Tomcat and database prerequisites before downloading, then re-applies the original Store version/database configuration after every SVN update.

@@ -30,6 +30,7 @@ public sealed partial class ReliabilityTests
                 var nav = ((StackPanel)window.FindName("NavItemsPanel")).Children.OfType<RadioButton>().ToList();
                 int index = nav.FindIndex(button => Equals(button.CommandParameter, "Environment"));
                 Assert.AreEqual("Express", nav[index + 1].CommandParameter);
+                Assert.AreEqual("IIS Plus", nav[index + 1].Content);
                 nav[index + 1].IsChecked = true;
                 window.UpdateLayout();
                 var page = (ExpressPage)window.FindName("ExpressPageControl");
@@ -74,6 +75,64 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
+    public void ExpressLocalIncompleteImageRequiresDownload()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var standalone = Directory.CreateDirectory(Path.Combine(root, "IISExpress")).FullName;
+            var exe = Path.Combine(standalone, "iisexpress.exe");
+            Assert.IsFalse(ExpressLocalRuntime.Detected(root));
+            File.WriteAllText(exe, "broken");
+            Assert.IsTrue(ExpressLocalRuntime.Detected(root));
+            int downloads = 0;
+            ExpressLocalRuntime.Prepare(root, Path.Combine(root, "stage"), new[] { 64 }, _ => downloads++);
+            Assert.AreEqual(1, downloads);
+            Assert.AreEqual("broken", File.ReadAllText(exe));
+        }
+        finally { DeleteTemporaryTree(root); }
+    }
+
+    [TestMethod]
+    public void ExpressLocalReusesVerifiedStandaloneAndManagedImages()
+    {
+        var image = Environment.GetEnvironmentVariable("MCPANEL_EXPRESS_TEST_IMAGE");
+        if (string.IsNullOrEmpty(image)) { Assert.Inconclusive("Requires the official administrative MSI image."); return; }
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var native = Path.Combine(root, "IIS Express");
+            FileUtil.CopyDirectory(Path.Combine(image, "IIS Express"), native);
+            var original = Path.Combine(native, "config", "applicationhost.config");
+            File.WriteAllText(original, "<configuration><!--original--></configuration>");
+            File.WriteAllText(Path.Combine(native, "extra.dll"), "unmanaged");
+            var plus = Directory.CreateDirectory(Path.Combine(native, "Plus")).FullName;
+            var sites = Path.Combine(plus, "sites.json");
+            var config = new ExpressConfiguration { Sites = { new ExpressSite { Name = "legacy", Port = 18181 } } };
+            File.WriteAllText(sites, config.Serialize());
+            ExpressInstaller.BackupConfiguration(plus, config);
+            Assert.AreEqual(config.Serialize(), File.ReadAllText(Path.Combine(plus, "before-repair", "sites.json")));
+            var runtime = Path.Combine(plus, "runtime");
+            var stage = Path.Combine(plus, "stage");
+            void Offline(string _) => Assert.Fail("Unexpected download");
+            Assert.IsTrue(ExpressLocalRuntime.Prepare(root, runtime, new[] { 64 }, Offline));
+            Assert.IsFalse(File.Exists(Path.Combine(runtime, "IIS Express", "extra.dll")));
+            Assert.IsFalse(ExpressLocalRuntime.Prepare(root, stage, new[] { 64 }, Offline));
+            FileUtil.CopyDirectory(Path.Combine(image, "WowOnly"), Path.Combine(root, "WowOnly"));
+            Assert.IsTrue(ExpressLocalRuntime.Prepare(root, stage, new[] { 64, 32 }, Offline));
+            Assert.IsTrue(File.Exists(Path.Combine(stage, "WowOnly", "iisexpress.exe")));
+            Assert.AreEqual("<configuration><!--original--></configuration>", File.ReadAllText(original));
+            Assert.AreEqual(config.Serialize(), File.ReadAllText(sites));
+            File.AppendAllText(Path.Combine(runtime, "IIS Express", "iiscore.dll"), "corrupt");
+            File.AppendAllText(Path.Combine(native, "iiscore.dll"), "corrupt");
+            int downloads = 0;
+            ExpressLocalRuntime.Prepare(root, Path.Combine(plus, "repair"), new[] { 64 }, _ => downloads++);
+            Assert.AreEqual(1, downloads);
+        }
+        finally { DeleteTemporaryTree(root); }
+    }
+
+    [TestMethod]
     [DoNotParallelize]
     public async Task ExpressRealMultiSiteAndRecovery()
     {
@@ -83,7 +142,9 @@ public sealed partial class ReliabilityTests
         var folder = CreateTemporaryDirectory();
         try
         {
-            FileUtil.CopyDirectory(image, Engine);
+            Assert.IsTrue(ExpressLocalRuntime.Prepare(image, Engine, new[] { 64, 32 }, _ => Assert.Fail("Unexpected download")));
+            Assert.IsFalse(ExpressLocalRuntime.Prepare(ComponentPaths.ApplicationRoot, Path.Combine(Root, "stage"),
+                new[] { 64, 32 }, _ => Assert.Fail("Unexpected download")));
             var config = new ExpressConfiguration();
             foreach (var name in new[] { "alpha", "beta", "gamma" })
             {

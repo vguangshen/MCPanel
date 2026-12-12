@@ -19,6 +19,8 @@ internal static class ExpressInstaller
     private static string AppRoot => ComponentPaths.ApplicationRoot.TrimEnd('\\');
     private static string Executable => Path.Combine(AppRoot, "MCPanel.exe");
     private static string Marker => Path.Combine(Root, ".mcgopanel-express");
+    internal static bool Managed => File.Exists(Marker) && File.ReadAllText(Marker) == Name;
+    internal static bool Detected => Managed || File.Exists(Config) || ExpressLocalRuntime.Detected(AppRoot);
     internal static bool Installed => PanelServiceUpgradeScope.Owns(AppRoot, Name);
     internal static bool Running => Installed && Sc.IsRunning(Name);
     internal static bool IsRequest(string[] args) => args.Length > 0 && (args[0] == Argument || args[0] == Command);
@@ -91,7 +93,7 @@ internal static class ExpressInstaller
         }
         var hadService = Installed;
         var hadRoot = Directory.Exists(Root);
-        if (hadRoot && (!File.Exists(Marker) || File.ReadAllText(Marker) != Name)) throw new InvalidOperationException("Plus 目录中存在非托管文件。");
+        if (hadRoot && !Managed) throw new InvalidOperationException("Plus 目录中存在非托管文件。");
         Directory.CreateDirectory(Root);
         WebDirectorySecurity.RejectReparseAncestors(Root);
         AtomicFile.WriteAllText(Marker, Name);
@@ -105,7 +107,8 @@ internal static class ExpressInstaller
         var changed = false;
         try
         {
-            if (repair) Extract(stage);
+            var replace = ExpressLocalRuntime.Prepare(AppRoot, stage, next.Apps.Select(app => app.Bits), Extract);
+            if (repair && File.Exists(Config)) BackupConfiguration(Root, old);
             if (hadService) Sc.Stop(Name, Title, elevated: false);
             var used = OtherPorts();
             ReserveHttpPorts(used, old);
@@ -113,7 +116,7 @@ internal static class ExpressInstaller
             if (repair)
                 Sc.EnsureRegistered(Name, Title, "MCGoPanel IIS Express 共享应用服务", Executable,
                     Argument, AppRoot, elevated: false, virtualAccount: true);
-            if (repair)
+            if (replace)
             {
                 DeletePrivate(previous);
                 if (Directory.Exists(Engine)) Directory.Move(Engine, previous);
@@ -143,11 +146,31 @@ internal static class ExpressInstaller
         DeletePrivate(previous);
     }
 
+    internal static void BackupConfiguration(string root, ExpressConfiguration current)
+    {
+        // Preserve the original bytes, including settings not represented by the editor.
+        var backup = Path.Combine(root, "before-repair");
+        Directory.CreateDirectory(backup);
+        WebDirectorySecurity.RejectReparseAncestors(backup);
+        void Save(string source, string file)
+        {
+            if (!File.Exists(source)) return;
+            WebDirectorySecurity.RejectReparseAncestors(Path.GetDirectoryName(source)!);
+            if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("配置文件不能是链接。");
+            AtomicFile.WriteAllBytes(Path.Combine(backup, file), File.ReadAllBytes(source));
+        }
+        Save(Path.Combine(root, "sites.json"), "sites.json");
+        foreach (var key in current.Apps.Select(app => app.Key).Distinct())
+            Save(Path.Combine(root, "groups", key, "config", "applicationhost.config"), key + ".config");
+    }
+
     private static void Extract(string stage)
     {
         var msi = Path.Combine(Root, Guid.NewGuid().ToString("N") + ".msi");
         try
         {
+            PanelLog.Write(PanelLog.WorkLog("express-install.log"), "缺少可验证的本地运行文件，正在下载微软 IIS Express 10。");
             System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
             using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
             File.WriteAllBytes(msi, client.GetByteArrayAsync(Package).GetAwaiter().GetResult());
@@ -192,7 +215,8 @@ internal static class ExpressInstaller
         foreach (var port in desired) Bind(port, sid, true);
         foreach (var key in old.Apps.Select(a => a.Key).Except(next.Apps.Select(a => a.Key)))
             DeletePrivate(Path.Combine(Root, "groups", key));
-        AtomicFile.WriteAllText(Config, next.Serialize());
+        if (!File.Exists(Config) || Parse(Read()).Serialize() != next.Serialize())
+            AtomicFile.WriteAllText(Config, next.Serialize());
     }
 
     private static void Access(string folder, SecurityIdentifier sid, bool grant)
