@@ -40,9 +40,6 @@
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
                           Focusable="True">
-                <ScrollViewer.Resources>
-                    <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernVerticalScrollBar}" />
-                </ScrollViewer.Resources>
                 <TextBlock x:Name="MessageText"
                            TextWrapping="Wrap"
                            FontSize="13.5"

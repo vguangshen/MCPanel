@@ -51,7 +51,7 @@ namespace MCPanel.Setup
         private readonly string _previewDirectory;
         private readonly List<StepRow> _steps = new List<StepRow>();
         private readonly bool _uninstallMode;
-        private InstallEngine _engine;
+        private readonly InstallEngine _engine;
         private CancellationTokenSource _cancellation;
         private RunState _state = RunState.Idle;
         private bool _cancellable;
@@ -59,7 +59,6 @@ namespace MCPanel.Setup
         private bool ShowingUninstall => _uninstallMode || _previewUninstall;
         private FrameworkElement _currentPage;
         private string _installedRoot;
-        private bool _restartRequired;
         private int _exitCode = App.ExitCancelled;
         private double _displayedProgress;
 
@@ -295,9 +294,9 @@ namespace MCPanel.Setup
                 return;
             }
 
-            Dispatcher.BeginInvoke(new Action(() =>
+            Action update = () =>
             {
-                if (_state != RunState.Running)
+                if (_state != RunState.Running || _cancellation.IsCancellationRequested)
                 {
                     return;
                 }
@@ -319,7 +318,13 @@ namespace MCPanel.Setup
                 ProgressTitle.Text = progress.Title;
                 ProgressDetail.Text = progress.Detail;
                 SetBar(progress.Overall);
-            }));
+            };
+
+            // Finish handling a pending cancel before the worker may replace any files.
+            if (progress.Stage == InstallStage.Deploy && _cancellable)
+                Dispatcher.Invoke(update, System.Windows.Threading.DispatcherPriority.Normal);
+            else
+                Dispatcher.BeginInvoke(update);
         }
 
         private void OnInstallFinished(Task<InstallResult> task, string directory)
@@ -330,7 +335,6 @@ namespace MCPanel.Setup
             {
                 var result = task.Result;
                 _installedRoot = directory;
-                _restartRequired = result.RestartRequired;
                 _exitCode = result.RestartRequired && _options.RestartExitCode > 0 ? _options.RestartExitCode : App.ExitSuccess;
                 foreach (var step in _steps)
                 {
@@ -348,7 +352,7 @@ namespace MCPanel.Setup
             }
 
             var error = task.Exception?.GetBaseException();
-            if (error is OperationCanceledException)
+            if (task.IsCanceled || error is OperationCanceledException)
             {
                 _exitCode = App.ExitCancelled;
                 _state = RunState.Idle;
@@ -358,7 +362,7 @@ namespace MCPanel.Setup
 
             _exitCode = App.ExitFailure;
             MarkActiveStepFailed();
-            ShowFailure("安装未完成", "原程序未修改，可以安全重试。", error?.Message ?? "未知错误", retryText: "重试");
+            ShowFailure("安装未完成", "请查看下方原因或打开日志，处理后重试。", error?.Message ?? "未知错误", retryText: "重试");
         }
 
         private void ShowInstallSuccess(string directory, InstallResult result)
@@ -552,9 +556,21 @@ namespace MCPanel.Setup
             {
                 Process.Start(new ProcessStartInfo("notepad.exe", "\"" + _log.Path + "\"") { UseShellExecute = true });
             }
-            catch
+            catch (Exception error)
             {
+                _log.Write("Opening log failed: " + error.Message);
+                var message = "无法打开日志，请手动查看 " + _log.Path;
+                if (_currentPage == FailurePage) FailureBody.Text = message;
+                else if (_currentPage == ResultPage) ShowResultWarning(message);
+                else ProgressDetail.Text = message;
             }
+        }
+
+        private void ShowResultWarning(string message)
+        {
+            ResultWarningText.Text = message;
+            ResultWarning.Visibility = Visibility.Visible;
+            SetDetails(true);
         }
 
         private void OnLaunch(object sender, RoutedEventArgs e)
@@ -569,6 +585,8 @@ namespace MCPanel.Setup
             catch (Exception error)
             {
                 _log.Write("Launch failed: " + error.Message);
+                ShowResultWarning("无法启动主程序，请手动打开 " + System.IO.Path.Combine(_installedRoot, "MCPanel.exe") + "。\n" + error.Message);
+                return;
             }
 
             CloseWith(_exitCode);
@@ -581,7 +599,7 @@ namespace MCPanel.Setup
             if (_state == RunState.Running && _cancellable)
             {
                 CancelRunButton.IsEnabled = false;
-                ProgressDetail.Text = "正在取消，原程序不会被修改……";
+                ProgressDetail.Text = "已请求取消，正在等待当前步骤结束……";
                 _cancellation?.Cancel();
             }
         }
@@ -762,7 +780,7 @@ namespace MCPanel.Setup
                 Tuple.Create<string, Action, double>("03b-summary", () => SetDetails(true), .55),
                 Tuple.Create<string, Action, double>("04-failed", () =>
                 {
-                    ShowFailure("安装未完成", "原程序未修改，可以安全重试。",
+                    ShowFailure("安装未完成", "请查看下方原因或打开日志，处理后重试。",
                         "下载安装文件：MCGoPanel 的 SHA-256 校验失败，文件可能不完整或已被替换。原程序未修改。", "重试");
                 }, 1.2),
                 Tuple.Create<string, Action, double>("05-uninstall-confirm", () =>

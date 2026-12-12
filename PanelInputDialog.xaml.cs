@@ -12,6 +12,7 @@ internal enum PanelInputDialogMode
 public partial class PanelInputDialog : PanelModalWindow
 {
     private readonly PanelInputDialogMode _mode;
+    private int _minimumPort = 1;
     private Func<string, string?>? _passwordValidator;
 
     private PanelInputDialog(PanelInputDialogMode mode)
@@ -53,13 +54,14 @@ public partial class PanelInputDialog : PanelModalWindow
     public static PanelInputDialog CreateAccountApiPortEditor(int currentPort)
     {
         var dialog = new PanelInputDialog(PanelInputDialogMode.Port);
-        dialog.TitleText.Text = "修改 Account API 监听端口";
+        dialog._minimumPort = MarchCenter.AccountApi.ServerOptions.MinimumPort;
+        dialog.TitleText.Text = "修改账号 API 监听端口";
         dialog.SubtitleText.Text = "修改内置 Account API 的监听端口，用于避开其他软件的端口占用。";
         dialog.IconText.Text = "\uE8D7";
         dialog.ContextBadgeText.Text = "Account API";
         dialog.InputLabel.Text = "监听端口";
         dialog.ValueTextBox.Text = currentPort.ToString(CultureInfo.InvariantCulture);
-        dialog.TextHint.Text = "端口范围 1–65535；API 已启用时确认后会立即切换，失败会自动恢复原端口。";
+        dialog.TextHint.Text = $"端口范围 {dialog._minimumPort}–65535。服务已启用时立即切换，失败后尝试恢复原端口。";
         dialog.TextPanel.Visibility = Visibility.Visible;
         dialog.PasswordPanel.Visibility = Visibility.Collapsed;
         return dialog;
@@ -108,9 +110,9 @@ public partial class PanelInputDialog : PanelModalWindow
         if (_mode == PanelInputDialogMode.Port)
         {
             var text = ValueTextBox.Text.Trim();
-            if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535)
+            if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var port) || port < _minimumPort || port > 65535)
             {
-                StatusText.Text = "请输入 1 到 65535 之间的有效端口号。";
+                StatusText.Text = $"请输入 {_minimumPort} 到 65535 之间的有效端口号。";
                 ValueTextBox.Focus();
                 ValueTextBox.SelectAll();
                 return;

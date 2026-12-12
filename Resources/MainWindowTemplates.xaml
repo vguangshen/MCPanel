@@ -1133,7 +1133,7 @@
                             <Button Content="启动" Style="{DynamicResource EnvironmentCardPrimaryButton}" HorizontalAlignment="Left" Click="EnvironmentRuntime_Click" Tag="Start" IsEnabled="{Binding CanStart}" Visibility="{Binding ServiceControlsVisibility}" />
                             <Button Content="停止" Style="{DynamicResource EnvironmentCardTonalButton}" HorizontalAlignment="Left" Click="EnvironmentRuntime_Click" Tag="Stop" IsEnabled="{Binding CanStop}" Visibility="{Binding ServiceControlsVisibility}" />
                             <Button Content="重启" Style="{DynamicResource EnvironmentCardTonalButton}" HorizontalAlignment="Left" Click="EnvironmentRuntime_Click" Tag="Restart" IsEnabled="{Binding CanRestart}" Visibility="{Binding ServiceControlsVisibility}" />
-                            <Button Content="卸载" Style="{DynamicResource EnvironmentCardTonalButton}" HorizontalAlignment="Left" Click="EnvironmentRuntime_Click" Tag="Uninstall" IsEnabled="{Binding CanUninstall}" Visibility="{Binding ServiceControlsVisibility}" />
+                            <Button Content="卸载" Style="{DynamicResource EnvironmentCardDangerButton}" HorizontalAlignment="Left" Click="EnvironmentRuntime_Click" Tag="Uninstall" IsEnabled="{Binding CanUninstall}" Visibility="{Binding ServiceControlsVisibility}" />
                             <Button Content="以 Catalina 方式启动"
                                     Style="{DynamicResource EnvironmentCardWarningButton}"
                                     HorizontalAlignment="Left"

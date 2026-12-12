@@ -93,8 +93,9 @@ public sealed class RustDeskServiceTests
         StringAssert.Contains(commands, @"$package = 'C:\Users\a\Down''loads\MCPanelRD.zip'");
         StringAssert.Contains(commands, "$expectedHash = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'");
         StringAssert.Contains(commands, "Join-Path $programFiles 'MCPanelRD.setup'");
-        Assert.IsTrue(commands.IndexOf("Get-FileHash -LiteralPath $stagedZip", StringComparison.Ordinal) <
-                      commands.IndexOf("Expand-Archive", StringComparison.Ordinal), "The staged copy must be verified before it is unpacked.");
+        var verify = commands.IndexOf("Get-FileHash -LiteralPath $stagedZip -Algorithm SHA256", StringComparison.Ordinal);
+        var extract = commands.IndexOf("Expand-Archive -LiteralPath $stagedZip", StringComparison.Ordinal);
+        Assert.IsTrue(verify >= 0 && extract > verify, "The staged copy must be verified before it is unpacked.");
         StringAssert.Contains(commands, "'--silent-install'");
         StringAssert.Contains(RustDeskService.BuildInstallCommands("C:\\p.zip", "not-a-hash"), "$expectedHash = ''");
     }
@@ -129,8 +130,9 @@ public sealed class RustDeskServiceTests
         StringAssert.Contains(commands, "Set-RustDeskOption 'relay-server' ''");
         StringAssert.Contains(commands, "Set-RustDeskOption 'key' 'AbC='");
         Assert.IsFalse(commands.Contains("--password"));
-        Assert.IsTrue(commands.IndexOf("Wait-RustDeskReady", StringComparison.Ordinal) <
-                      commands.IndexOf("Set-RustDeskOption", StringComparison.Ordinal),
+        var wait = commands.IndexOf("if (-not (Wait-RustDeskReady ", StringComparison.Ordinal);
+        var apply = commands.IndexOf("Set-RustDeskOption '", StringComparison.Ordinal);
+        Assert.IsTrue(wait >= 0 && apply > wait,
             "Options sent before the IPC server listens land in the admin's own profile.");
 
         var script = RustDeskService.BuildElevatedScript(commands, @"C:\r.json", @"C:\l.txt", readId: false);

@@ -21,7 +21,7 @@ public sealed partial class ReliabilityTests
     {
         RunWebsiteUiTest(() =>
         {
-            var root = FindRepositoryRootForDialogUi();
+            var root = RepositorySource.Root;
             var xamlFiles = Directory.GetFiles(root, "*.xaml", SearchOption.AllDirectories)
                 .Where(path => !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) &&
                                !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar)).ToArray();

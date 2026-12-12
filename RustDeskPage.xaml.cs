@@ -34,7 +34,6 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public bool IsInstalled => _snapshot?.Installed == true;
-    public bool IsBusy => _isBusy;
     public bool CanInteract => !_isBusy;
     public bool CanInstall => !_isBusy && _snapshot != null;
     public bool CanManage => !_isBusy && IsInstalled;

@@ -771,9 +771,6 @@ public sealed class ProductItem(string productId, string name, string level, str
     public string FamilyAndIdText { get; } = ResolveDisplayName(name, level, source).Equals(name, StringComparison.OrdinalIgnoreCase)
         ? productId
         : $"{name} · {productId}";
-    public string SourceText => IsExternalPlatform
-        ? "来源：本地手动绑定"
-        : Source == ProductSource.Online ? "来源：在线产品库" : "来源：旧包内置清单";
     public string InstallActionText => IsBusy
         ? "安装中"
         : QueueState == ProductInstallQueueStatus.Pending ? $"排队中 #{QueuePosition}" : "安装";

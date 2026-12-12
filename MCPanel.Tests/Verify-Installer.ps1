@@ -102,6 +102,7 @@ try {
     $headers = @{'X-MarchCenter-Timestamp'="$timestamp"; 'X-MarchCenter-Nonce'=$nonce; 'X-MarchCenter-Signature'=$signature}
     $live = Invoke-RestMethod "http://127.0.0.1:$port/health/live" -Headers $headers -TimeoutSec 10
     if (!$live.deviceId) { throw 'Session-0 Account API did not return the signed live response.' }
+    if ($live.bindAddress -ne '0.0.0.0') { throw ('The fresh authenticated API did not bind to all interfaces: ' + $live.bindAddress) }
     [IO.File]::WriteAllText($apiSettings, '{"Enabled":false}')
     Stop-Service $apiName
     $fixturePath = [IO.Path]::GetFullPath($fixture)

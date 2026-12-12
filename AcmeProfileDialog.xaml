@@ -36,7 +36,7 @@
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="关闭" IsCancel="True" Click="Close_Click"/>
                 <Button Content="保存续期配置" Click="Save_Click" Margin="8,0,0,0"/>
-                <Button Content="保存并申请 / 检查" Style="{StaticResource PrimaryDialogButton}" Click="Issue_Click" Margin="8,0,0,0"/>
+                <Button Content="保存并申请 / 检查" Style="{StaticResource PrimaryDialogButton}" Click="Issue_Click"/>
             </StackPanel>
         </Grid>
     </Border>

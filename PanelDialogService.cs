@@ -18,10 +18,22 @@ internal static class PanelDialogService
             dialog.Owner = owner;
         }
 
-        var themeOwner = owner as MainWindow ?? owner?.Owner as MainWindow;
-        dialog.ApplyTheme(themeOwner?.IsDarkThemeActive == true);
+        if (FindThemeOwner(owner) is { } main)
+        {
+            dialog.ApplyTheme(main.IsDarkThemeActive);
+        }
         dialog.ShowDialog();
         return dialog.Result;
+    }
+
+    internal static MainWindow? FindThemeOwner(Window? owner)
+    {
+        for (var window = owner; window is not null; window = window.Owner)
+        {
+            if (window is MainWindow main) return main;
+        }
+
+        return Application.Current?.MainWindow as MainWindow;
     }
 
     public static void ShowWarning(Window? owner, string caption, string message) =>

@@ -15,7 +15,26 @@ namespace MarchCenter.AccountApi
 
     public sealed class ServerOptions
     {
-        public string BindAddress { get; set; } = "127.0.0.1";
+        internal const int MinimumPort = 1024;
+        internal const string DefaultBindAddress = "0.0.0.0";
+        public string BindAddress { get; set; } = DefaultBindAddress;
+
+        internal static string ResolveBindAddress(string address, string authenticationMode)
+        {
+            // Existing explicit addresses survive upgrades. Never default a legacy
+            // or unauthenticated configuration to an externally reachable listener.
+            var host = (address ?? "").Trim();
+            if (string.Equals(authenticationMode, "Hmac", StringComparison.OrdinalIgnoreCase))
+                return host.Length == 0 ? DefaultBindAddress : host;
+            return IsLoopback(host) && host.Length != 0 ? host : "127.0.0.1";
+        }
+
+        internal static bool IsLoopback(string address)
+        {
+            var value = (address ?? "").Trim().Trim('[', ']');
+            return value.Length == 0 || value.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                (System.Net.IPAddress.TryParse(value, out var ip) && System.Net.IPAddress.IsLoopback(ip));
+        }
         public int Port { get; set; } = 8088;
         public int RequestBodyLimitBytes { get; set; } = 65536;
         public int RequestsPerMinute { get; set; } = 120;

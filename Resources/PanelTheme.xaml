@@ -1161,6 +1161,11 @@
         </Style.Triggers>
     </Style>
 
+    <Style x:Key="EnvironmentCardDangerButton" TargetType="Button" BasedOn="{StaticResource EnvironmentCardTonalButton}">
+        <Setter Property="Background" Value="{DynamicResource DangerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+    </Style>
+
     <Style x:Key="EnvironmentCardWarningButton" TargetType="Button" BasedOn="{StaticResource EnvironmentWarningButton}">
         <Style.Triggers>
             <Trigger Property="local:ResponsiveDensity.IsCompact" Value="True">

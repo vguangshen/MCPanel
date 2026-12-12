@@ -16,7 +16,6 @@
             </StackPanel>
             <Border Grid.Row="1" Style="{StaticResource PanelModalContentCard}" Margin="0,20,0,18" Padding="18">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource ModernVerticalScrollBar}" /></ScrollViewer.Resources>
                     <StackPanel x:Name="FormPanel">
                         <TextBlock Text="平台名称" Foreground="{DynamicResource DialogMutedBrush}" Margin="0,0,0,6" />
                         <TextBox x:Name="NameBox" MaxLength="100" TextChanged="Input_Changed" AutomationProperties.Name="平台名称" ToolTip="自定义显示在网站列表中的名称" />
@@ -24,7 +23,7 @@
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <TextBox x:Name="PathBox" TextChanged="Input_Changed" AutomationProperties.Name="软件目录" ToolTip="输入完整路径，或点击右侧按钮选择文件夹" />
-                            <Button x:Name="BrowseButton" Grid.Column="1" Content="选择文件夹" Margin="10,0,0,0" Click="Browse_Click" />
+                            <Button x:Name="BrowseButton" Grid.Column="1" Content="选择文件夹" Style="{StaticResource BrowseDialogButton}" Margin="10,0,0,0" Click="Browse_Click" />
                         </Grid>
                         <StackPanel x:Name="JavaTargetPanel" Visibility="Collapsed" Margin="0,14,0,0">
                             <TextBlock Text="部署的 Java 应用" Foreground="{DynamicResource DialogMutedBrush}" Margin="0,0,0,6" />

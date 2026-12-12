@@ -5,15 +5,13 @@ namespace MCPanel;
 
 public partial class MainWindow
 {
-    private double _uiScale = 1d;
-
     /// <summary>
     /// The interface scale: the whole design surface (text, buttons, cards,
     /// spacing) is drawn this much larger. Responsive breakpoints work on
     /// the logical size, the window size divided by this scale, so the
     /// layout chosen for a window is the same on every monitor.
     /// </summary>
-    internal double UiScale => _uiScale;
+    private double _uiScale = 1d;
 
     /// <summary>Applies an interface scale and re-runs the responsive layout.</summary>
     internal void ApplyUiScale(double scale)

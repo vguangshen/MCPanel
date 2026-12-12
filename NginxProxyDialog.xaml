@@ -7,17 +7,6 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Resources/PanelDialogControls.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernVerticalScrollBar}">
-                <Style.Triggers>
-                    <Trigger Property="Orientation" Value="Horizontal">
-                        <Setter Property="Width" Value="Auto" />
-                        <Setter Property="MinWidth" Value="0" />
-                        <Setter Property="Height" Value="18" />
-                        <Setter Property="Margin" Value="0,3,0,0" />
-                        <Setter Property="Template" Value="{StaticResource ModernHorizontalScrollBarTemplate}" />
-                    </Trigger>
-                </Style.Triggers>
-            </Style>
             <Style TargetType="DataGrid">
                 <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -128,9 +117,9 @@
             <Grid Grid.Row="1" Margin="0,18,0,12">
                 <TextBlock Text="规则列表" Style="{StaticResource PanelModalSectionTitle}" VerticalAlignment="Center" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Content="新增规则" Style="{StaticResource PrimaryDialogButton}" Click="AddRule_Click" />
+                    <Button Content="新增规则" Margin="0" Style="{StaticResource PrimaryDialogButton}" Click="AddRule_Click" />
                     <Button Content="复制选中" Style="{StaticResource DialogButton}" Margin="10,0,0,0" Click="DuplicateRule_Click" />
-                    <Button Content="删除选中" Style="{StaticResource GhostDialogButton}" Margin="10,0,0,0" Click="DeleteRule_Click" />
+                    <Button Content="删除选中" Style="{StaticResource DangerDialogButton}" Margin="10,0,0,0" Click="DeleteRule_Click" />
                 </StackPanel>
             </Grid>
 
@@ -165,7 +154,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <TextBlock x:Name="StatusText" Foreground="{DynamicResource DialogMutedBrush}" FontSize="12" Margin="0,0,16,0" VerticalAlignment="Center" TextWrapping="Wrap" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button Content="取消" Style="{StaticResource DialogButton}" Margin="0,0,10,0" Click="Cancel_Click" />
+                    <Button Content="取消" Style="{StaticResource DialogButton}" Click="Cancel_Click" />
                     <Button Content="保存并应用" Style="{StaticResource PrimaryDialogButton}" Click="Save_Click" />
                 </StackPanel>
             </Grid>

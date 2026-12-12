@@ -53,11 +53,24 @@ public sealed partial class ReliabilityTests
         {
             using var client = new HttpClient();
             using var service = new RustDeskService(root, client);
-            service.SaveServer(custom);
-            Assert.AreEqual(custom.IdServer, service.LoadSettings(out var defaults).IdServer);
+            var initial = service.LoadSettings(out var defaults);
+            Assert.IsTrue(defaults);
+            Assert.AreEqual(RustDeskService.DeploymentServer().IdServer, initial.IdServer);
+
+            // Retain settings written by the old server editor, including an explicit public server.
+            var path = Path.Combine(root, "settings.json");
+            File.WriteAllText(path, """{"IdServer":"school.example","RelayServer":"relay.example:21117","ApiServer":"","Key":"AbC="}""");
+            var stored = service.LoadSettings(out defaults);
             Assert.IsFalse(defaults);
-            service.SaveServer(RustDeskServerSettings.Empty);
-            Assert.AreEqual("", service.LoadSettings(out _).IdServer);
+            Assert.AreEqual(custom.IdServer, stored.IdServer);
+            Assert.AreEqual("relay.example:21117", stored.RelayServer);
+            Assert.AreEqual("AbC=", stored.Key);
+            File.WriteAllText(path, """{"IdServer":"","RelayServer":"","ApiServer":"","Key":""}""");
+            var empty = service.LoadSettings(out defaults);
+            Assert.IsFalse(defaults, "显式选择公共服务后不应重新载入部署默认值。");
+            Assert.AreEqual("", empty.IdServer);
+            Assert.AreEqual("", empty.RelayServer);
+            Assert.AreEqual("", empty.Key);
         }
         finally { DeleteTemporaryTree(root); }
     }
@@ -74,8 +87,11 @@ public sealed partial class ReliabilityTests
                 window.Height = 632;
                 window.Show();
                 window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-                window.OpenRemoteAssistance();
                 var page = (RustDeskPage)window.FindName("RustDeskPageControl");
+                // Opening the page starts a live service probe. Render the fixed snapshots
+                // before navigation so an asynchronous result cannot overwrite them.
+                window.HomePage.Visibility = System.Windows.Visibility.Collapsed;
+                page.Visibility = System.Windows.Visibility.Visible;
                 void Render()
                 {
                     window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
@@ -110,6 +126,18 @@ public sealed partial class ReliabilityTests
                 Assert.IsFalse(page.InstallButton.IsVisible);
                 Assert.IsFalse(page.PasswordDisplayText.Contains("demo"));
                 SaveVectorIconPreview(window, 600, 632, "remote-narrow");
+
+                page.PageScroll.MaxHeight = 120;
+                Render();
+                page.PageScroll.ScrollToBottom();
+                Render();
+                Assert.IsTrue(page.PageScroll.VerticalOffset > 0, "需先将页面滚离顶部再验证导航复位。");
+                page.Visibility = System.Windows.Visibility.Collapsed;
+                window.HomePage.Visibility = System.Windows.Visibility.Visible;
+                window.OpenRemoteAssistance();
+                Render();
+                Assert.IsTrue(page.IsVisible);
+                Assert.AreEqual(0d, page.PageScroll.VerticalOffset, 0.01d, "从通知打开远程协助应返回页面顶部。");
             }
             finally { window.Close(); }
         });

@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 
 namespace MCPanel;
 
@@ -17,7 +16,7 @@ public sealed partial class PanelMessageDialog : PanelModalWindow
             // Tests and host integrations can construct the dialog without
             // running App.xaml first. Use the shared palette as a local
             // fallback only in that non-standard path.
-            PanelThemeService.Apply(false, Resources);
+            PanelThemeService.ApplyLocal(false, Resources);
         }
         _buttons = buttons;
         Title = caption;
@@ -30,12 +29,8 @@ public sealed partial class PanelMessageDialog : PanelModalWindow
             MessageBoxImage.Question => "\uE9CE",
             _ => "\uE946"
         };
-        IconText.Foreground = image switch
-        {
-            MessageBoxImage.Warning => (Brush)FindResource("DialogDangerBrush"),
-            MessageBoxImage.Error => (Brush)FindResource("DialogDangerBrush"),
-            _ => (Brush)FindResource("DialogPrimaryBrush")
-        };
+        IconText.SetResourceReference(PanelIcon.ForegroundProperty,
+            image is MessageBoxImage.Warning or MessageBoxImage.Error ? "DialogDangerBrush" : "DialogPrimaryBrush");
 
         if (buttons == MessageBoxButton.OK && WebPermissionDiagnostic.IsDiagnostic(message))
         {
@@ -56,7 +51,7 @@ public sealed partial class PanelMessageDialog : PanelModalWindow
 
     public void ApplyTheme(bool dark)
     {
-        PanelThemeService.Apply(dark, Resources);
+        PanelThemeService.ApplyLocal(dark, Resources);
     }
 
     private void AddDiagnosticAction(string label, Action action)

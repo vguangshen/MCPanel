@@ -36,9 +36,7 @@ namespace MarchCenter.AccountApi
         {
             _options = options; _repository = new AccountRepository(options); _audit = new AuditLog(options);
             _identity = DeviceIdentityStore.LoadOrCreate();
-            _configuredBindAddress = string.IsNullOrWhiteSpace(options.Server.BindAddress)
-                ? "127.0.0.1"
-                : options.Server.BindAddress.Trim();
+            _configuredBindAddress = ServerOptions.ResolveBindAddress(options.Server.BindAddress, options.Authentication.Mode);
             _effectiveBindAddress = _configuredBindAddress;
             var host = FormatListenerHost(_configuredBindAddress);
             _listener.Prefixes.Add("http://" + host + ":" + options.Server.Port + "/");
@@ -68,7 +66,7 @@ namespace MarchCenter.AccountApi
             {
                 _listener.Start();
             }
-            catch (HttpListenerException error) when (error.ErrorCode == 5 && !IsLoopback(_configuredBindAddress))
+            catch (HttpListenerException error) when (error.ErrorCode == 5 && !ServerOptions.IsLoopback(_configuredBindAddress))
             {
                 // A normal desktop user often has no HTTP.sys URL ACL for a
                 // wildcard prefix. Keep the API usable locally instead of
@@ -83,7 +81,7 @@ namespace MarchCenter.AccountApi
             }
             _loop = Task.Run((Func<Task>)AcceptLoop);
             ServiceLog.Write("信息", "start", "已开始监听端口 " + _options.Server.Port + "，配置地址 " + _configuredBindAddress +
-                "，实际地址 " + _effectiveBindAddress + (IsLoopback(_effectiveBindAddress) ? "（仅本机可访问）" : "（允许远程访问）"));
+                "，实际地址 " + _effectiveBindAddress + (ServerOptions.IsLoopback(_effectiveBindAddress) ? "（仅本机可访问）" : "（允许远程访问）"));
         }
 
         internal static string FormatListenerHost(string value)
@@ -94,14 +92,6 @@ namespace MarchCenter.AccountApi
                    string.Equals(normalized, "::", StringComparison.Ordinal)
                 ? "+"
                 : AccountApiConfiguration.FormatUriHost(host);
-        }
-
-        private static bool IsLoopback(string value)
-        {
-            var normalized = (value ?? string.Empty).Trim().Trim('[', ']');
-            return string.Equals(normalized, "127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(normalized, "::1", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(normalized, "localhost", StringComparison.OrdinalIgnoreCase);
         }
 
         private async Task AcceptLoop()

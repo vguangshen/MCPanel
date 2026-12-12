@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -208,6 +207,7 @@ public sealed class AccountApiManagerService : IDisposable
 
     private static void StartConfiguredService(AccountApiConfiguration configuration)
     {
+        if (!PanelBootServices.OwnsApi) throw new InvalidOperationException("账号 API 服务尚未注册。");
         PanelBootServices.EnsureListenerReservation(configuration.BindAddress, configuration.Port);
         PanelBootServices.StartApi();
     }
@@ -236,25 +236,31 @@ public sealed class AccountApiManagerService : IDisposable
                 throw new InvalidOperationException("账号 API 当前未启用，请先打开“启用账号 API”开关。");
             }
 
-            if (PanelBootServices.ApiRunning) return;
-            var configuration = LoadConfiguration();
-            try { StartConfiguredService(configuration); }
-            catch (Exception error)
-            {
-                throw new InvalidOperationException("账号 API 服务启动失败：" + error.Message +
-                    Environment.NewLine + ReadLatestAccountApiError(configuration), error);
-            }
-
-            if (!PanelBootServices.ApiRunning)
-            {
-                throw new InvalidOperationException(
-                    "内置 Account API 启动后未进入监听状态。请查看 Account API 日志后重试。" +
-                    Environment.NewLine + ReadLatestAccountApiError(configuration));
-            }
+            StartEnabledService();
         }
         finally
         {
             LifecycleGate.Release();
+        }
+    }
+
+    // Caller holds LifecycleGate; the enable transaction must not acquire it a second time.
+    private void StartEnabledService()
+    {
+        if (PanelBootServices.ApiRunning) return;
+        var configuration = LoadConfiguration();
+        try { StartConfiguredService(configuration); }
+        catch (Exception error)
+        {
+            throw new InvalidOperationException("账号 API 服务启动失败：" + error.Message +
+                Environment.NewLine + ReadLatestAccountApiError(configuration), error);
+        }
+
+        if (!PanelBootServices.ApiRunning)
+        {
+            throw new InvalidOperationException(
+                "内置 Account API 启动后未进入监听状态。请查看 Account API 日志后重试。" +
+                Environment.NewLine + ReadLatestAccountApiError(configuration));
         }
     }
 
@@ -285,20 +291,15 @@ public sealed class AccountApiManagerService : IDisposable
         await LifecycleGate.WaitAsync(cancellationToken);
         try
         {
-            var previous = _enabled;
+            var previous = LoadSettings().Enabled;
             try
             {
                 _enabled = enabled;
                 SaveSettings();
                 if (!PanelBootServices.OwnsApi) throw new InvalidOperationException("账号 API 服务尚未注册。");
                 ManagedWindowsServiceController.SetAutomatic(PanelBootServices.Api, enabled, elevated: true);
-                if (!enabled)
-                {
-                    // Hold the same process-wide lifecycle gate used by StartAsync.
-                    // When this method returns, the old listener is fully stopped,
-                    // so an immediate enable/start cannot race its own shutdown.
-                    PanelBootServices.StopApi();
-                }
+                if (enabled) StartEnabledService();
+                else PanelBootServices.StopApi();
             }
             catch
             {
@@ -318,9 +319,9 @@ public sealed class AccountApiManagerService : IDisposable
     public async Task SetPortAsync(int port, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        if (port is < 1 or > 65535)
+        if (port is < ServerOptions.MinimumPort or > 65535)
         {
-            throw new ArgumentOutOfRangeException(nameof(port), "Account API 监听端口必须在 1 到 65535 之间。");
+            throw new ArgumentOutOfRangeException(nameof(port), $"账号 API 监听端口必须在 {ServerOptions.MinimumPort} 到 65535 之间。");
         }
 
         await LifecycleGate.WaitAsync(cancellationToken);
@@ -333,12 +334,6 @@ public sealed class AccountApiManagerService : IDisposable
             if (port == previousPort)
             {
                 return;
-            }
-
-            if (!IsLoopbackAddress(configuration.BindAddress))
-            {
-                // The HTTP.sys reservation and firewall rule are per port.
-                await GrantRemoteAccessAsync(port, cancellationToken);
             }
 
             var wasRunning = PanelBootServices.ApiRunning;
@@ -417,92 +412,7 @@ public sealed class AccountApiManagerService : IDisposable
         }
     }
 
-    internal const string LocalBindAddress = "127.0.0.1";
-    internal const string RemoteBindAddress = "0.0.0.0";
-
-    /// <summary>
-    /// Lets the cloud reach the API directly (all addresses) or keeps it on
-    /// this machine (127.0.0.1, the default). Allowing remote access first
-    /// reserves the HTTP.sys address for the API service and opens the Windows
-    /// Firewall port in one elevated step; without the reservation a normal
-    /// user's listener silently falls back to 127.0.0.1.
-    /// </summary>
-    public async Task SetRemoteAccessAsync(bool allow, CancellationToken cancellationToken = default)
-    {
-        ThrowIfDisposed();
-        await LifecycleGate.WaitAsync(cancellationToken);
-        try
-        {
-            _enabled = LoadSettings().Enabled;
-            var configuration = RequireConfiguration();
-            if (allow)
-            {
-                await GrantRemoteAccessAsync(configuration.Port, cancellationToken);
-            }
-
-            PanelBootServices.StopApi();
-            SetIniValue(configuration.ConfigPath, "AccountApi:Server", "BindAddress", allow ? RemoteBindAddress : LocalBindAddress);
-            ServiceLog.Write("信息", "remote_access", allow
-                ? "已允许远程访问端口 " + configuration.Port + "（HTTP.sys 授权与防火墙规则已配置）"
-                : "已改为仅本机访问");
-            if (_enabled)
-            {
-                var updated = LoadConfiguration();
-                if (!updated.HasSigningSecret) GenerateSigningSecret(updated);
-                StartConfiguredService(updated);
-            }
-        }
-        finally
-        {
-            LifecycleGate.Release();
-        }
-    }
-
-    internal static bool IsLoopbackAddress(string? address)
-    {
-        var value = (address ?? string.Empty).Trim().Trim('[', ']');
-        return value.Length == 0 ||
-            value.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
-            value.Equals("::1", StringComparison.OrdinalIgnoreCase) ||
-            value.Equals("localhost", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>The elevated script that lets this user listen on all addresses and opens the port.</summary>
-    internal static string BuildRemoteAccessScript(int port, string userSid) => $$"""
-        $ErrorActionPreference = 'Stop'
-        {{WindowsFirewallScript.Functions}}
-        $port = {{port}}
-        $url = 'http://+:' + $port + '/'
-        & netsh.exe http delete urlacl url=$url | Out-Null
-        & netsh.exe http add urlacl url=$url 'sddl=D:(A;;GX;;;{{userSid}})' | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw ('HTTP.sys 监听授权失败（netsh 退出码 ' + $LASTEXITCODE + '）：' + $url) }
-        Set-McPanelFirewallPort 'MCPanel Account API' 'TCP' $port
-        exit 0
-        """;
-
-    private static async Task GrantRemoteAccessAsync(int port, CancellationToken cancellationToken)
-    {
-        var userSid = PanelBootServices.ServiceSid(PanelBootServices.Api).Value;
-
-        Directory.CreateDirectory(ComponentPaths.WorkRoot);
-        var script = Path.Combine(ComponentPaths.WorkRoot, "account-api-remote-access.ps1");
-        AtomicFile.WriteAllText(script, BuildRemoteAccessScript(port, userSid), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-        ProcessRunResult result;
-        try
-        {
-            result = await ProcessRunner.RunPowerShellFileAsync(script, elevated: true, cancellationToken, captureOutput: true,
-                timeout: TimeSpan.FromMinutes(2));
-        }
-        catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1223)
-        {
-            throw new OperationCanceledException("已取消管理员授权，远程访问未开启。", error, cancellationToken);
-        }
-
-        if (result.ExitCode != 0)
-        {
-            throw new InvalidOperationException("配置远程访问失败：" + result.CombinedOutput.Trim());
-        }
-    }
+    internal static bool IsLoopbackAddress(string? address) => ServerOptions.IsLoopback(address);
 
     public string GenerateSigningSecret()
     {
@@ -539,12 +449,6 @@ public sealed class AccountApiManagerService : IDisposable
         _http.Dispose();
         _disposeCancellation.Dispose();
     }
-
-    /// <summary>
-    /// Called once by App.OnExit. A page is intentionally allowed to dispose
-    /// its manager while the app remains in the tray, but the listener must
-    /// stop when MCPanel itself exits.
-    /// </summary>
 
     private AccountApiConfiguration RequireConfiguration()
     {
@@ -741,7 +645,6 @@ public sealed class AccountApiManagerService : IDisposable
         var values = File.Exists(configPath)
             ? ReadIniValues(configPath, null)
             : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var bindAddress = Value(values, "AccountApi:Server", "BindAddress", "127.0.0.1");
         var port = ParsePort(Value(values, "AccountApi:Server", "Port", "8088"));
         var authMode = Value(values, "AccountApi:Authentication", "Mode", "Hmac");
         var secret = Value(values, "AccountApi:Authentication", "SigningSecret", string.Empty);
@@ -755,7 +658,7 @@ public sealed class AccountApiManagerService : IDisposable
         {
             RuntimeDirectory = AccountApiStorage.RootPath,
             ConfigPath = configPath,
-            BindAddress = bindAddress,
+            BindAddress = ServerOptions.ResolveBindAddress(Value(values, "AccountApi:Server", "BindAddress", ""), authMode),
             Port = port,
             AuthenticationMode = authMode,
             SigningSecret = secret,
@@ -1066,11 +969,11 @@ public sealed class AccountApiManagerService : IDisposable
         if (_disposed) throw new ObjectDisposedException(nameof(AccountApiManagerService));
     }
 
-    private static readonly string DefaultConfigurationText =
+    internal const string DefaultConfigurationText =
         "; MCGoPanel 内置 Account API 配置\r\n" +
         "; 数据库连接由网页后台加密下发，本机只保存监听和认证参数。\r\n\r\n" +
         "[AccountApi:Server]\r\n" +
-        "BindAddress=127.0.0.1\r\n" +
+        "BindAddress=" + ServerOptions.DefaultBindAddress + "\r\n" +
         "Port=8088\r\n" +
         "RequestBodyLimitBytes=65536\r\n" +
         "RequestsPerMinute=120\r\n\r\n" +
@@ -1120,7 +1023,7 @@ public sealed class AccountApiConfiguration
 {
     public string RuntimeDirectory { get; init; } = string.Empty;
     public string ConfigPath { get; init; } = string.Empty;
-    public string BindAddress { get; init; } = "127.0.0.1";
+    public string BindAddress { get; init; } = ServerOptions.DefaultBindAddress;
     public int Port { get; init; } = 8088;
     public string AuthenticationMode { get; init; } = "Hmac";
     public string SigningSecret { get; init; } = string.Empty;

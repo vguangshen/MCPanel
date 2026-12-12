@@ -13,11 +13,12 @@ namespace MarchCenter.AccountApi
         {
             var values = Load(path);
             var options = new AccountApiOptions();
-            options.Server.BindAddress = Text(values, "AccountApi:Server:BindAddress", "127.0.0.1");
             options.Server.Port = Number(values, "AccountApi:Server:Port", 8088);
             options.Server.RequestBodyLimitBytes = Number(values, "AccountApi:Server:RequestBodyLimitBytes", 65536);
             options.Server.RequestsPerMinute = Number(values, "AccountApi:Server:RequestsPerMinute", 120);
             options.Authentication.Mode = Text(values, "AccountApi:Authentication:Mode", "Hmac");
+            options.Server.BindAddress = ServerOptions.ResolveBindAddress(
+                Text(values, "AccountApi:Server:BindAddress", ""), options.Authentication.Mode);
             options.Authentication.SigningSecret = Text(values, "AccountApi:Authentication:SigningSecret", "");
             options.Authentication.ClockSkewSeconds = Number(values, "AccountApi:Authentication:ClockSkewSeconds", 300);
             options.AuditLogDirectory = Text(values, "AccountApi:AuditLogDirectory", "logs");
@@ -75,12 +76,10 @@ namespace MarchCenter.AccountApi
 
         private static void Validate(AccountApiOptions options)
         {
-            if (options.Server.Port < 1024 || options.Server.Port > 65535) throw new InvalidDataException("Port 必须在 1024 到 65535 之间");
+            if (options.Server.Port < ServerOptions.MinimumPort || options.Server.Port > 65535) throw new InvalidDataException($"Port 必须在 {ServerOptions.MinimumPort} 到 65535 之间");
             if (string.Equals(options.Authentication.Mode, "hmac", StringComparison.OrdinalIgnoreCase) &&
                 (string.IsNullOrWhiteSpace(options.Authentication.SigningSecret) || options.Authentication.SigningSecret.Length < 32 || options.Authentication.SigningSecret.StartsWith("CHANGE_", StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidDataException("HMAC 签名密钥尚未生成或长度不足。请打开 MarchCenter 账号管理器，点击“生成 HMAC 签名密钥”。");
-            if (string.Equals(options.Authentication.Mode, "none", StringComparison.OrdinalIgnoreCase) && options.Server.BindAddress != "127.0.0.1" && options.Server.BindAddress != "::1" && !string.Equals(options.Server.BindAddress, "localhost", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("无认证模式只能监听 127.0.0.1");
+                throw new InvalidDataException("HMAC 签名密钥尚未生成或长度不足。请在 MCGoPanel 的账号 API 页面生成密钥。");
         }
 
         private static string Text(Dictionary<string, string> values, string key, string fallback) { string value; return values.TryGetValue(key, out value) ? value : fallback; }

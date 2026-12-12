@@ -121,7 +121,6 @@ internal sealed class RustDeskService : IDisposable
         _client = client;
     }
 
-    public string RootPath => _root;
     public string SettingsPath => Path.Combine(_root, "settings.json");
     public string LogPath => Path.Combine(_root, "logs", "rustdesk-operations.log");
     private string WorkPath => Path.Combine(_root, "work");
@@ -259,19 +258,6 @@ internal sealed class RustDeskService : IDisposable
             await RunElevatedAsync("apply", RequireServiceCommands() + BuildApplyCommands(server, password: null), readId: true, cancellationToken);
             SaveAfterApply(server, password: null);
         }, cancellationToken);
-    }
-
-    /// <summary>Saves server settings without touching the installed client (used before installing).</summary>
-    public void SaveServer(RustDeskServerSettings server)
-    {
-        ValidateServer(server);
-        var settings = LoadSettings(out _);
-        settings.IdServer = server.IdServer.Trim();
-        settings.RelayServer = server.RelayServer.Trim();
-        settings.ApiServer = server.ApiServer.Trim();
-        settings.Key = server.Key.Trim();
-        settings.PublicFallback = false;
-        SaveSettings(settings);
     }
 
     public Task<string> SetPasswordAsync(string? password, CancellationToken cancellationToken)

@@ -135,15 +135,6 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void TomcatStartupCommandRestoresProductsWithoutOpeningMainWindow()
-    {
-        var command = TomcatProductStartupManager.BuildStartupCommand(@"D:\MCPanel\MCPanel.exe");
-
-        Assert.AreEqual("\"D:\\MCPanel\\MCPanel.exe\" --restore-tomcat-products", command);
-        Assert.IsTrue(TomcatProductStartupManager.IsRestoreRequest(new[] { "--restore-tomcat-products" }));
-    }
-
-    [TestMethod]
     public void PanelStartupCommandUsesLazyTrayMode()
     {
         var command = PanelSettingsService.BuildStartupCommand(@"D:\MCPanel\MCPanel.exe");

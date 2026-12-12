@@ -57,21 +57,26 @@ public partial class ReliabilityTests
     {
         var script = EnvironmentInstaller.BuildIisScript(@"C:\Temp\URLRewrite.msi");
         StringAssert.Contains(script, "$legacyIis=$osVersion.Major -eq 6 -and $osVersion.Minor -lt 2");
-        StringAssert.Contains(script, "pkgmgr.exe");
-        StringAssert.Contains(script, "/iu:IIS-WebServerRole;IIS-WebServer;");
-        StringAssert.Contains(script, "aspnet_regiis.exe");
-        StringAssert.Contains(script, "& $aspnetRegiis -ir");
-        StringAssert.Contains(script, "$framework64=Join-Path $env:windir");
+        var legacyStart = script.IndexOf("if ($legacyIis) {", StringComparison.Ordinal);
+        Assert.IsTrue(legacyStart >= 0, "必须保留 IIS 7 兼容安装分支。");
+        var modernStart = script.IndexOf(Environment.NewLine + "  } else {", legacyStart, StringComparison.Ordinal);
+        Assert.IsTrue(modernStart > legacyStart, "必须单独选择新版 Windows 的安装分支。");
+        var legacy = script.Substring(legacyStart, modernStart - legacyStart);
+        StringAssert.Contains(legacy, "pkgmgr.exe");
+        StringAssert.Contains(legacy, "/iu:IIS-WebServerRole;IIS-WebServer;");
+        StringAssert.Contains(legacy, "aspnet_regiis.exe");
+        StringAssert.Contains(legacy, "& $aspnetRegiis -ir");
+        StringAssert.Contains(legacy, "$framework64=Join-Path $env:windir");
         Assert.IsFalse(script.Contains("[Environment]::Is64BitOperatingSystem", StringComparison.Ordinal));
-        StringAssert.Contains(script, "IIS-ASPNET45");
-        StringAssert.Contains(script, "NetFx3");
+        var modern = script.Substring(modernStart);
+        StringAssert.Contains(modern, "Enable-WindowsOptionalFeature -Online -FeatureName IIS-ASPNET45");
+        StringAssert.Contains(modern, "Enable-WindowsOptionalFeature -Online -FeatureName NetFx3");
         StringAssert.Contains(script, "RestartNeeded");
         StringAssert.Contains(script, "RewriteModule");
         StringAssert.Contains(script, "W3SVC");
         StringAssert.Contains(script, "WAS");
         StringAssert.Contains(script, "& $net start W3SVC");
-        Assert.IsTrue(script.IndexOf("  } else {", StringComparison.Ordinal) <
-            script.IndexOf("Enable-WindowsOptionalFeature", StringComparison.Ordinal),
+        Assert.IsFalse(script.Substring(0, modernStart).Contains("Enable-WindowsOptionalFeature", StringComparison.Ordinal),
             "Server 2008 的 IIS 7 分支不得执行较新的可选功能 PowerShell 命令。");
     }
 

@@ -12,8 +12,19 @@ namespace MCPanel
         public static double Clamp(double value, double minimum, double maximum) =>
             Math.Min(maximum, Math.Max(minimum, value));
 
-        public static int Clamp(int value, int minimum, int maximum) =>
-            Math.Min(maximum, Math.Max(minimum, value));
+        internal static async Task<T> WaitWithCancellation<T>(Task<T> task, CancellationToken cancellationToken)
+        {
+            var cancellation = new TaskCompletionSource<bool>();
+            using (cancellationToken.Register(() => cancellation.TrySetResult(true)))
+            {
+                if (task != await Task.WhenAny(task, cancellation.Task).ConfigureAwait(false))
+                {
+                    throw new OperationCanceledException(cancellationToken);
+                }
+            }
+
+            return await task.ConfigureAwait(false);
+        }
 
         public static string QuoteCommandLineArgument(string value)
         {
@@ -55,9 +66,6 @@ namespace MCPanel
     {
         public static Task<string> ReadAllTextAsync(string path, CancellationToken cancellationToken = default) =>
             Task.Run(() => File.ReadAllText(path), cancellationToken);
-
-        public static Task WriteAllTextAsync(string path, string contents, CancellationToken cancellationToken = default) =>
-            Task.Run(() => File.WriteAllText(path, contents), cancellationToken);
 
         public static Task WriteAllTextAsync(string path, string contents, Encoding encoding, CancellationToken cancellationToken = default) =>
             Task.Run(() => File.WriteAllText(path, contents, encoding), cancellationToken);
@@ -337,24 +345,10 @@ namespace System.IO
     internal static class LegacyIoExtensions
     {
         public static Task<string> ReadToEndAsync(this StreamReader reader, CancellationToken cancellationToken) =>
-            WaitWithCancellation(reader.ReadToEndAsync(), cancellationToken);
+            MCPanel.Compat.WaitWithCancellation(reader.ReadToEndAsync(), cancellationToken);
 
         public static Task WriteAsync(this Stream stream, byte[] buffer) =>
             stream.WriteAsync(buffer, 0, buffer.Length);
-
-        private static async Task<T> WaitWithCancellation<T>(Task<T> task, CancellationToken cancellationToken)
-        {
-            var cancellation = new TaskCompletionSource<bool>();
-            using (cancellationToken.Register(() => cancellation.TrySetResult(true)))
-            {
-                if (task != await Task.WhenAny(task, cancellation.Task).ConfigureAwait(false))
-                {
-                    throw new OperationCanceledException(cancellationToken);
-                }
-            }
-
-            return await task.ConfigureAwait(false);
-        }
     }
 }
 
@@ -363,24 +357,10 @@ namespace System.Net.Http
     internal static class LegacyHttpExtensions
     {
         public static Task<Stream> ReadAsStreamAsync(this HttpContent content, CancellationToken cancellationToken) =>
-            WaitWithCancellation(content.ReadAsStreamAsync(), cancellationToken);
+            MCPanel.Compat.WaitWithCancellation(content.ReadAsStreamAsync(), cancellationToken);
 
         public static Task<string> ReadAsStringAsync(this HttpContent content, CancellationToken cancellationToken) =>
-            WaitWithCancellation(content.ReadAsStringAsync(), cancellationToken);
-
-        private static async Task<T> WaitWithCancellation<T>(Task<T> task, CancellationToken cancellationToken)
-        {
-            var cancellation = new TaskCompletionSource<bool>();
-            using (cancellationToken.Register(() => cancellation.TrySetResult(true)))
-            {
-                if (task != await Task.WhenAny(task, cancellation.Task).ConfigureAwait(false))
-                {
-                    throw new OperationCanceledException(cancellationToken);
-                }
-            }
-
-            return await task.ConfigureAwait(false);
-        }
+            MCPanel.Compat.WaitWithCancellation(content.ReadAsStringAsync(), cancellationToken);
     }
 }
 

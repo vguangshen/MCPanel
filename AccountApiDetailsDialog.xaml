@@ -1,0 +1,70 @@
+<local:PanelModalWindow x:Class="MCPanel.AccountApiDetailsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MCPanel" Foreground="{DynamicResource DialogTextBrush}" FontSize="13">
+    <local:PanelModalWindow.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Resources/PanelDialogControls.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="Label" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource DialogMutedBrush}"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Margin" Value="0,0,0,5"/>
+            </Style>
+        </ResourceDictionary>
+    </local:PanelModalWindow.Resources>
+    <Border Style="{StaticResource PanelModalSurface}">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <DockPanel>
+                <Border Style="{StaticResource PanelModalIconBadge}" Margin="0,0,12,0">
+                    <local:PanelIcon Text="&#xE8D4;" FontSize="23" Foreground="{DynamicResource DialogTonalTextBrush}"
+                                     VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="账号 API 服务详情" Style="{StaticResource PanelModalTitle}"/>
+                    <TextBlock Text="{Binding HeaderHintText}" Style="{StaticResource PanelModalSubtitle}"/>
+                </StackPanel>
+            </DockPanel>
+            <ScrollViewer Grid.Row="1" Margin="0,16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <Border Style="{StaticResource PanelModalContentCard}">
+                        <UniformGrid Columns="3">
+                            <StackPanel>
+                                <TextBlock Text="运行方式" Style="{StaticResource Label}"/>
+                                <TextBlock Text="{Binding ServiceModeText}" FontWeight="SemiBold"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="服务状态" Style="{StaticResource Label}"/>
+                                <TextBlock Text="{Binding WindowsServiceText}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="上次刷新" Style="{StaticResource Label}"/>
+                                <TextBlock Text="{Binding CheckedAtText}" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </UniformGrid>
+                    </Border>
+                    <TextBlock Text="设备标识" Style="{StaticResource Label}" Margin="0,16,0,6"/>
+                    <TextBox Text="{Binding DeviceIdText,Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="设备标识"/>
+                    <TextBlock Text="数据目录" Style="{StaticResource Label}" Margin="0,14,0,6"/>
+                    <DockPanel>
+                        <Button x:Name="OpenRuntimeButton" DockPanel.Dock="Right" Content="打开目录" Click="OpenRuntime_Click"
+                                Style="{StaticResource BrowseDialogButton}" Margin="8,0,0,0"/>
+                        <TextBox Text="{Binding RuntimeDirectoryText,Mode=OneWay}" IsReadOnly="True"
+                                 ToolTip="{Binding RuntimeDirectoryText}" AutomationProperties.Name="数据目录"/>
+                    </DockPanel>
+                    <TextBlock Text="启用后，服务随 Windows 启动，退出面板后仍可运行。导入其他桥接设置前，请先停用账号 API。"
+                               Style="{StaticResource PanelModalSubtitle}" Margin="0,12,0,0"/>
+                </StackPanel>
+            </ScrollViewer>
+            <DockPanel Grid.Row="2">
+                <Button x:Name="ImportButton" DockPanel.Dock="Left" Content="导入桥接设置" Style="{StaticResource DialogButton}"
+                        Click="Import_Click" IsEnabled="{Binding CanImportSettings}" ToolTipService.ShowOnDisabled="True"
+                        ToolTip="停用账号 API 后，可导入 config.ini 中的监听和认证设置"/>
+                <Button Content="关闭" IsCancel="True" IsDefault="True" Click="Close_Click" Style="{StaticResource PrimaryDialogButton}"
+                        HorizontalAlignment="Right"/>
+            </DockPanel>
+        </Grid>
+    </Border>
+</local:PanelModalWindow>

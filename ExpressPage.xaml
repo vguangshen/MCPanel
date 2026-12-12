@@ -32,6 +32,14 @@
             <TextBlock x:Name="Feedback" Style="{StaticResource Hint}" MaxHeight="58" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
         </DockPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.MergedDictionaries>
+                        <ResourceDictionary Source="Resources/PanelScrollbars.xaml"/>
+                    </ResourceDictionary.MergedDictionaries>
+                    <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernVerticalScrollBar}"/>
+                </ResourceDictionary>
+            </ScrollViewer.Resources>
             <StackPanel Margin="1,1,3,3">
                 <Border Style="{DynamicResource Card}" Padding="16,14">
                     <StackPanel>
@@ -40,7 +48,7 @@
                                 <Button x:Name="Install" Content="一键安装" Click="Apply" Tag="install" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0"/>
                                 <Button Content="备份" Click="Backup" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0"/>
                                 <Button Content="恢复" Click="Restore" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0"/>
-                                <Button x:Name="Remove" Content="卸载" Click="Apply" Tag="remove" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0"/>
+                                <Button x:Name="Remove" Content="卸载" Click="Apply" Tag="remove" Style="{DynamicResource RoundedRectDangerButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0"/>
                             </StackPanel>
                             <WrapPanel VerticalAlignment="Center">
                                 <TextBlock Text="IIS Express Plus" Style="{DynamicResource CardTitle}" VerticalAlignment="Center"/>
@@ -112,7 +120,7 @@
                                 <DataTemplate>
                                     <Border BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,10,0,1">
                                         <DockPanel>
-                                            <Button DockPanel.Dock="Right" Content="移除" Click="DeleteSite" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                            <Button DockPanel.Dock="Right" Content="移除" Click="DeleteSite" Style="{DynamicResource RoundedRectDangerButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center"/>
                                             <Button DockPanel.Dock="Right" Content="编辑" Click="EditSite" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center"/>
                                             <Border Width="36" Height="36" Margin="0,0,12,0" CornerRadius="9" Background="{DynamicResource TonalBrush}"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stroke="{DynamicResource TonalTextBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,12 A10,10 0 1 0 22,12 A10,10 0 1 0 2,12 M2,12 H22 M12,2 C6,6 6,18 12,22 C18,18 18,6 12,2"/></Canvas></Viewbox></Border>
                                             <StackPanel>

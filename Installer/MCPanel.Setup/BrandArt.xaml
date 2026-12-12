@@ -86,7 +86,6 @@
     <Geometry x:Key="AlertGlyph">M12,6.5 L12,13.5 M12,17 L12,17.6</Geometry>
     <Geometry x:Key="WarnTriangle">M12,3 L22,20 L2,20 Z</Geometry>
     <Geometry x:Key="RuntimeGlyph">M4,5 L20,5 L20,10 L4,10 Z M4,14 L20,14 L20,19 L4,19 Z M7,7.5 L9,7.5 M7,16.5 L9,16.5</Geometry>
-    <Geometry x:Key="GlobeGlyph">M12,3 A9,9 0 1 1 11.99,3 Z M3,12 L21,12 M12,3 Q7,12 12,21 M12,3 Q17,12 12,21</Geometry>
     <Geometry x:Key="ServiceGlyph">M12,8.5 A3.5,3.5 0 1 1 11.99,8.5 Z M12,2.5 L12,5 M12,19 L12,21.5 M2.5,12 L5,12 M19,12 L21.5,12 M5.3,5.3 L7,7 M17,17 L18.7,18.7 M5.3,18.7 L7,17 M17,7 L18.7,5.3</Geometry>
     <Geometry x:Key="ShieldGlyph">M12,2.5 L20,5.5 L20,11.5 Q20,18 12,21.5 Q4,18 4,11.5 L4,5.5 Z</Geometry>
     <Geometry x:Key="DatabaseGlyph">M4,6 Q4,3 12,3 Q20,3 20,6 L20,18 Q20,21 12,21 Q4,21 4,18 Z M4,6 Q4,9 12,9 Q20,9 20,6 M4,12 Q4,15 12,15 Q20,15 20,12</Geometry>

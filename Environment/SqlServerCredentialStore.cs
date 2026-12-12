@@ -110,16 +110,6 @@ public static class SqlServerCredentialStore
             c => c.Password,
             (c, password) => c with { Password = password });
 
-    public static string FormatForDisplay()
-    {
-        var credentials = Load();
-        return $"默认端口：{credentials.Port}{Environment.NewLine}" +
-               $"SQL Server 实例：{credentials.InstanceName}{Environment.NewLine}" +
-               $"SQL Server 账号：{credentials.UserName}{Environment.NewLine}" +
-               $"SQL Server 密码：{credentials.Password}{Environment.NewLine}{Environment.NewLine}" +
-               "以上信息已复制到剪贴板。";
-    }
-
     public static string FormatForClipboard()
     {
         var credentials = Load();
@@ -127,16 +117,6 @@ public static class SqlServerCredentialStore
                $"Instance={credentials.InstanceName}{Environment.NewLine}" +
                $"User={credentials.UserName}{Environment.NewLine}" +
                $"Password={credentials.Password}";
-    }
-
-    public static string FormatForTooltip()
-    {
-        var credentials = Load();
-        return $"SQL Server 默认信息{Environment.NewLine}" +
-               $"地址：{GetServerTarget(credentials)}{Environment.NewLine}" +
-               $"实例：{credentials.InstanceName}{Environment.NewLine}" +
-               $"账号：{credentials.UserName}{Environment.NewLine}" +
-               $"密码：{credentials.Password}";
     }
 
     private static SqlServerDefaultCredentials LoadPersistedCredentials()

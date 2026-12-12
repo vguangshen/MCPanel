@@ -69,9 +69,17 @@ if ($UninstallRoot) {
 } else {
     # Render every designed page for the preview artifact.
     $pages = Join-Path $output 'pages'
+    $renderStarted = [DateTime]::UtcNow
     $render = Start-Process -FilePath $InstallerFile -ArgumentList @('--render-preview', ('"' + $pages + '"')) -PassThru
     if (!$render.WaitForExit(60000)) { $render.Kill(); throw 'Design preview rendering timed out.' }
-    if ($render.ExitCode -ne 0 -or @(Get-ChildItem -LiteralPath $pages -Filter '*.png').Count -lt 10) { throw 'Design preview rendering failed.' }
+    if ($render.ExitCode -ne 0) { throw ('Design preview rendering failed: ' + $render.ExitCode) }
+    foreach ($name in @('01-welcome', '01b-options', '02-installing', '02b-compact', '03-installed',
+                         '03b-summary', '04-failed', '05-uninstall-confirm', '06-uninstalling', '07-uninstalled')) {
+        $frame = Get-Item -LiteralPath (Join-Path $pages ($name + '.png')) -ErrorAction SilentlyContinue
+        if (!$frame -or $frame.Length -eq 0 -or $frame.LastWriteTimeUtc -lt $renderStarted) {
+            throw ('Missing, empty or stale installer preview: ' + $name)
+        }
+    }
     Write-Host 'Passed: every installer and uninstaller page renders from vector XAML.'
     $process = Start-Process -FilePath $InstallerFile -ArgumentList @(('/DIR="' + $InstallDirectory + '"')) -PassThru
 }

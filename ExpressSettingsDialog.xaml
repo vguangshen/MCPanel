@@ -46,7 +46,7 @@
                             <StackPanel>
                                 <DockPanel>
                                     <Button Content="新增应用" DockPanel.Dock="Right" Click="NewApp"/>
-                                    <Button x:Name="RemoveApp" Content="移除应用" DockPanel.Dock="Right" Click="DeleteApp"/>
+                                    <Button x:Name="RemoveApp" Content="移除应用" Style="{StaticResource DangerDialogButton}" MinWidth="88" Margin="8,0,0,0" DockPanel.Dock="Right" Click="DeleteApp"/>
                                     <TextBlock Text="应用程序" FontWeight="SemiBold" Margin="0,0,12,0"/>
                                     <ComboBox x:Name="Apps" ItemsSource="{Binding Applications}" AutomationProperties.Name="选择应用">
                                         <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Path}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate>
@@ -54,7 +54,7 @@
                                 </DockPanel>
                                 <StackPanel DataContext="{Binding SelectedItem,ElementName=Apps}">
                                     <DockPanel Margin="0,10,0,0">
-                                        <Button DockPanel.Dock="Right" Click="Browse" Content="浏览"/>
+                                        <Button DockPanel.Dock="Right" Click="Browse" Content="浏览" Style="{StaticResource BrowseDialogButton}" Margin="8,0,0,0"/>
                                         <TextBlock DockPanel.Dock="Left" Text="应用目录" Margin="0,0,12,0"/>
                                         <TextBox Text="{Binding Folder,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="应用目录"/>
                                     </DockPanel>
@@ -85,8 +85,8 @@
                                         <ItemsControl.ItemTemplate><DataTemplate>
                                             <DockPanel Margin="0,8,0,0">
                                                 <TextBox Width="104" Text="{Binding Path,UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" AutomationProperties.Name="虚拟路径"/>
-                                                <Button Content="移除" Click="DeleteDirectory" DockPanel.Dock="Right"/>
-                                                <Button Content="浏览" Click="Browse" DockPanel.Dock="Right"/>
+                                                <Button Content="移除" Style="{StaticResource DangerDialogButton}" MinWidth="88" Margin="8,0,0,0" Click="DeleteDirectory" DockPanel.Dock="Right"/>
+                                                <Button Content="浏览" Style="{StaticResource BrowseDialogButton}" Margin="8,0,0,0" Click="Browse" DockPanel.Dock="Right"/>
                                                 <TextBox Text="{Binding Folder,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="虚拟目录"/>
                                             </DockPanel>
                                         </DataTemplate></ItemsControl.ItemTemplate>

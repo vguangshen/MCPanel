@@ -80,6 +80,9 @@ internal static class PanelThemeService
         }
     }
 
+    internal static void ApplyLocal(bool dark, ResourceDictionary resources) =>
+        ApplyTo(resources, dark, allowCreate: true);
+
     private static void ApplyTo(ResourceDictionary resources, bool dark, bool allowCreate)
     {
         ApplyTo(resources, dark, allowCreate, new HashSet<ResourceDictionary>());

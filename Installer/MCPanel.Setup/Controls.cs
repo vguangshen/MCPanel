@@ -68,8 +68,6 @@ namespace MCPanel.Setup
         private readonly RotateTransform _spin;
         private readonly Path _check;
         private readonly TextBlock _title;
-        private readonly TextBlock _hint;
-        private readonly Rectangle _connector;
         private readonly Rectangle _connectorFill;
         private StepState _state = StepState.Pending;
 
@@ -115,7 +113,7 @@ namespace MCPanel.Setup
 
             if (!last)
             {
-                _connector = new Rectangle { Width = 2, Fill = PendingRing, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(10, 26, 0, 2), RadiusX = 1, RadiusY = 1 };
+                var connector = new Rectangle { Width = 2, Fill = PendingRing, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(10, 26, 0, 2), RadiusX = 1, RadiusY = 1 };
                 _connectorFill = new Rectangle
                 {
                     Width = 2,
@@ -127,22 +125,20 @@ namespace MCPanel.Setup
                     RenderTransformOrigin = new Point(0.5, 0),
                     RenderTransform = new ScaleTransform(1, 0)
                 };
-                Children.Add(_connector);
+                Children.Add(connector);
                 Children.Add(_connectorFill);
             }
 
             var text = new StackPanel();
             SetColumn(text, 1);
             _title = new TextBlock { Text = title, FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = PendingTitle };
-            _hint = new TextBlock { Text = hint, FontSize = 11.5, Foreground = PendingTitle, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+            var hintText = new TextBlock { Text = hint, FontSize = 11.5, Foreground = PendingTitle, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
             text.Children.Add(_title);
-            text.Children.Add(_hint);
+            text.Children.Add(hintText);
             Children.Add(text);
         }
 
         public StepState State => _state;
-
-        public void SetHint(string hint) => _hint.Text = hint;
 
         public void SetState(StepState state, bool animate = true)
         {

@@ -31,9 +31,6 @@ namespace MCPanel.Setup
         public string UninstallRoot { get; private set; }
         public string PreviewDirectory { get; private set; }
 
-        /// <summary>Set when an uninstaller copied itself out of the install folder.</summary>
-        public bool Relocated { get; private set; }
-
         public bool Unattended => VerySilent || Silent;
 
         public static SetupOptions Parse(IList<string> arguments)
@@ -100,9 +97,6 @@ namespace MCPanel.Setup
                         {
                             options.UninstallRoot = arguments[++index];
                         }
-                        break;
-                    case "RELOCATED":
-                        options.Relocated = true;
                         break;
                     case "RENDER-PREVIEW":
                         options.Mode = SetupMode.RenderPreview;

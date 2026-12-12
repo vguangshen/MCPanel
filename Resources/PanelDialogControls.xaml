@@ -5,6 +5,18 @@
         <ResourceDictionary Source="PanelScrollbars.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
+    <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernVerticalScrollBar}">
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Height" Value="18" />
+                <Setter Property="Margin" Value="0,3,0,0" />
+                <Setter Property="Template" Value="{StaticResource ModernHorizontalScrollBarTemplate}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <Style x:Key="DialogButton" TargetType="Button">
         <Setter Property="Height" Value="36" />
         <Setter Property="MinWidth" Value="88" />
@@ -52,6 +64,7 @@
     </Style>
 
     <Style x:Key="PrimaryDialogButton" TargetType="Button" BasedOn="{StaticResource DialogPrimaryButton}">
+        <Setter Property="Margin" Value="8,0,0,0" />
         <Setter Property="MinWidth" Value="118" />
     </Style>
 
@@ -63,14 +76,8 @@
         <Setter Property="BorderBrush" Value="{DynamicResource DialogDangerBrush}" />
     </Style>
 
-    <Style x:Key="GhostDialogButton" TargetType="Button" BasedOn="{StaticResource DialogButton}">
-        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-    </Style>
-
     <Style x:Key="BrowseDialogButton" TargetType="Button">
-        <Setter Property="Width" Value="72" />
+        <Setter Property="MinWidth" Value="72" />
         <Setter Property="Height" Value="36" />
         <Setter Property="Padding" Value="12,0" />
         <Setter Property="Margin" Value="0" />
@@ -180,7 +187,6 @@
                         <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6"
                             MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}" Padding="2">
                             <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                <ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource ModernVerticalScrollBar}" /></ScrollViewer.Resources>
                                 <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
                             </ScrollViewer>
                         </Border>

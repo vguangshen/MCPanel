@@ -70,15 +70,6 @@ public static class MySqlCredentialStore
     public static void Save(MySqlDefaultCredentials credentials) =>
         ProtectedCredentialFile.Save(CredentialFile, credentials, c => c.Password, (c, password) => c with { Password = password });
 
-    public static string FormatForDisplay()
-    {
-        var credentials = Load();
-        return $"默认端口：{credentials.Port}{Environment.NewLine}" +
-               $"MySQL 账号：{credentials.UserName}{Environment.NewLine}" +
-               $"MySQL 密码：{credentials.Password}{Environment.NewLine}{Environment.NewLine}" +
-               "以上信息已复制到剪贴板。";
-    }
-
     public static string FormatForClipboard()
     {
         var credentials = Load();
@@ -86,16 +77,6 @@ public static class MySqlCredentialStore
                $"Port={credentials.Port}{Environment.NewLine}" +
                $"User={credentials.UserName}{Environment.NewLine}" +
                $"Password={credentials.Password}";
-    }
-
-    public static string FormatForTooltip()
-    {
-        var credentials = Load();
-        return $"MySQL 默认信息{Environment.NewLine}" +
-               $"地址：{credentials.Host}{Environment.NewLine}" +
-               $"端口：{credentials.Port}{Environment.NewLine}" +
-               $"账号：{credentials.UserName}{Environment.NewLine}" +
-               $"密码：{credentials.Password}";
     }
 
     private static string CredentialFile => Path.Combine(ComponentPaths.RuntimeStateRoot, "mysql-default.json");

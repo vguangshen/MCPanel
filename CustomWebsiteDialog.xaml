@@ -54,12 +54,12 @@
                             </StackPanel>
                         </Grid>
                         <Grid Margin="0,13,0,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="86"/></Grid.ColumnDefinitions>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <StackPanel Margin="0,0,10,0">
                                 <TextBlock Text="网站根目录" Foreground="{DynamicResource DialogMutedBrush}" Margin="0,0,0,5"/>
                                 <TextBox x:Name="PhysicalPathBox"/>
                             </StackPanel>
-                            <Button Grid.Column="1" Content="浏览" VerticalAlignment="Bottom" Margin="0" Click="BrowseRoot_Click"/>
+                            <Button Grid.Column="1" Content="浏览" Style="{StaticResource BrowseDialogButton}" VerticalAlignment="Bottom" Margin="0" Click="BrowseRoot_Click"/>
                         </Grid>
                         <StackPanel Margin="0,13,0,0">
                             <TextBlock Text="域名（可留空；多个域名用逗号、空格或换行分隔）" Foreground="{DynamicResource DialogMutedBrush}" Margin="0,0,0,5"/>
@@ -83,12 +83,12 @@
                         </Grid>
                         <CheckBox x:Name="SslBox" Content="启用 HTTPS（使用 PFX/P12 证书）" Margin="0,17,0,0" Checked="SslOptionChanged" Unchecked="SslOptionChanged"/>
                         <Grid Margin="0,10,0,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="86"/><ColumnDefinition Width="130"/></Grid.ColumnDefinitions>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="130"/></Grid.ColumnDefinitions>
                             <StackPanel Margin="0,0,10,0">
                                 <TextBlock Text="PFX/P12 证书（编辑时可留空以复用已导入证书）" Foreground="{DynamicResource DialogMutedBrush}" Margin="0,0,0,5"/>
                                 <TextBox x:Name="PfxPathBox"/>
                             </StackPanel>
-                            <Button Grid.Column="1" Content="浏览" VerticalAlignment="Bottom" Margin="0,0,10,0" Click="BrowsePfx_Click"/>
+                            <Button Grid.Column="1" Content="浏览" Style="{StaticResource BrowseDialogButton}" VerticalAlignment="Bottom" Margin="0,0,10,0" Click="BrowsePfx_Click"/>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="HTTPS 端口" Foreground="{DynamicResource DialogMutedBrush}" Margin="0,0,0,5"/>
                                 <TextBox x:Name="HttpsPortBox"/>

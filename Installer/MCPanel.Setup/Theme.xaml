@@ -3,21 +3,14 @@
 
     <!-- Palette: MCGoPanel orange family, shared with the panel (#D9480F). -->
     <Color x:Key="BrandColor">#D9480F</Color>
-    <Color x:Key="BrandDeepColor">#9A3412</Color>
-    <Color x:Key="NavyColor">#431407</Color>
-    <Color x:Key="CyanColor">#FFB020</Color>
-    <Color x:Key="SkyColor">#FFC98A</Color>
 
     <SolidColorBrush x:Key="BrandBrush" Color="{StaticResource BrandColor}" />
     <SolidColorBrush x:Key="TextBrush" Color="#0F1B2D" />
     <SolidColorBrush x:Key="MutedBrush" Color="#5B6B82" />
     <SolidColorBrush x:Key="FaintBrush" Color="#8A98AD" />
     <SolidColorBrush x:Key="LineBrush" Color="#EDE4DD" />
-    <SolidColorBrush x:Key="SoftBrush" Color="#FBF7F4" />
-    <SolidColorBrush x:Key="TrackBrush" Color="#F5ECE5" />
     <SolidColorBrush x:Key="SuccessBrush" Color="#11935A" />
     <SolidColorBrush x:Key="SuccessSoftBrush" Color="#E5F6EE" />
-    <SolidColorBrush x:Key="WarningBrush" Color="#B45F06" />
     <SolidColorBrush x:Key="WarningSoftBrush" Color="#FFF4E5" />
     <SolidColorBrush x:Key="DangerBrush" Color="#D93025" />
     <SolidColorBrush x:Key="DangerSoftBrush" Color="#FDECEC" />

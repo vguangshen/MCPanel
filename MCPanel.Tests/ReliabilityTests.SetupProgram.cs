@@ -4,6 +4,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Xml.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SetupConfig = setup::MCPanel.Setup.SetupConfig;
@@ -37,6 +38,30 @@ public sealed partial class ReliabilityTests
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(SetupConfigJson));
         return SetupConfig.Load(stream);
+    }
+
+    [TestMethod]
+    public void SetupHonorsCancellationBeforeAndDuringDeploymentHandoff()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            using var cancellation = new CancellationTokenSource();
+            var reports = 0;
+            var engine = new InstallEngine(LoadSetupConfig(), new SetupLog(Path.Combine(root, "setup.log")), progress =>
+            {
+                Assert.AreEqual(setup::MCPanel.Setup.InstallStage.Deploy, progress.Stage);
+                reports++;
+                cancellation.Cancel();
+            });
+            Assert.ThrowsException<OperationCanceledException>(() => engine.BeginDeployment(new CancellationToken(true)));
+            Assert.AreEqual(0, reports, "运行库安装期间取消后不应进入部署阶段。");
+            Assert.ThrowsException<OperationCanceledException>(() => engine.BeginDeployment(cancellation.Token));
+            Assert.AreEqual(1, reports, "禁用取消按钮前收到的最后一次取消也必须生效。");
+            engine.BeginDeployment(CancellationToken.None);
+            Assert.AreEqual(2, reports);
+        }
+        finally { DeleteTemporaryTree(root); }
     }
 
     [TestMethod]

@@ -102,9 +102,12 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void LegacyTomcatProductRestoreCommandIsCleanupOnly()
+    public void LegacyTomcatProductRestoreArgumentIsRecognizedForCleanup()
     {
         Assert.IsTrue(TomcatProductStartupManager.IsRestoreRequest(new[] { "--restore-tomcat-products" }));
+        Assert.IsTrue(TomcatProductStartupManager.IsRestoreRequest(new[] { "--RESTORE-TOMCAT-PRODUCTS" }));
         Assert.IsFalse(TomcatProductStartupManager.IsRestoreRequest(Array.Empty<string>()));
+        Assert.IsFalse(TomcatProductStartupManager.IsRestoreRequest(new[] { "--tray" }));
+        Assert.IsFalse(TomcatProductStartupManager.IsRestoreRequest(new[] { "--restore-tomcat-products=1" }));
     }
 }

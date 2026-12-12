@@ -61,7 +61,10 @@ public sealed partial class ReliabilityTests
                 Assert.IsTrue(ring.ActualHeight < host.ActualHeight);
 
                 // The numeric badge inherits the button font, not the icon font.
-                var badge = FindVisualChildren<TextBlock>(button).Single(text => text.Text != null && text.Text.All(char.IsDigit));
+                var badge = FindVisualChildren<TextBlock>(button).Single(text =>
+                    text.GetBindingExpression(TextBlock.TextProperty)?.ParentBinding.Path?.Path == "InstallationProgress.ActiveQueueCount");
+                var progress = ((MainViewModel)window.DataContext).InstallationProgress;
+                Assert.AreEqual(progress.ActiveQueueCount.ToString(), badge.Text, "角标应显示当前任务数，不能因绑定失效而显示为空。");
                 StringAssert.StartsWith(badge.FontFamily.Source, "Segoe UI");
 
                 var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(1280, 820, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);

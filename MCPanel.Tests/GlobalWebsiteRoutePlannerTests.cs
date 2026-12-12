@@ -49,7 +49,9 @@ public sealed class GlobalWebsiteRoutePlannerTests
         Assert.AreEqual(3, plan.Rules.Count);
         Assert.AreSame(original, plan.Rules[0]);
         Assert.IsFalse(original.SslEnabled);
-        Assert.IsTrue(plan.Rules.Where(GlobalWebsiteRoutePlanner.IsManagedRule).All(r =>
+        var managed = plan.Rules.Where(GlobalWebsiteRoutePlanner.IsManagedRule).ToArray();
+        Assert.AreEqual(2, managed.Length, "Both product routes must be managed independently of the existing IP rule.");
+        Assert.IsTrue(managed.All(r =>
             r.SslEnabled && r.HttpsPort == 443 && r.SslCertificatePath == plan.Settings.CertificatePath));
         Assert.AreEqual("https://itmc.example.com/YT00127/", plan.PublishedRoutes.Single(r => r.ProductId == "YT00127").Url);
         Assert.IsNull(plan.FrpProxyToml);

@@ -43,16 +43,12 @@ namespace MCPanel.Setup
         public SetupFailedException(string phase, Exception inner)
             : base(phase + "：" + inner.Message, inner)
         {
-            Phase = phase;
         }
-
-        public string Phase { get; }
     }
 
     /// <summary>
-    /// The installation transaction. Everything that can fail runs before the
-    /// first program file changes; deployment itself is backed up and rolled
-    /// back file by file, so a failure leaves the previous program working.
+    /// Program file deployment has its own rollback. System registration,
+    /// directory permissions and service setup follow it and can fail separately.
     /// </summary>
     internal sealed class InstallEngine
     {
@@ -74,7 +70,6 @@ namespace MCPanel.Setup
         private readonly SetupLog _log;
         private readonly Action<InstallProgress> _report;
         private string _phase = string.Empty;
-        private InstallStage _stage;
 
         public InstallEngine(SetupConfig config, SetupLog log, Action<InstallProgress> report)
         {
@@ -292,15 +287,17 @@ namespace MCPanel.Setup
                 Begin(InstallStage.Prepare, "安装必备运行库", 0.58, needDotNet || needVisualCpp ? "正在静默安装 Microsoft 运行库" : "运行库已满足要求");
                 if (needDotNet)
                 {
+                    cancellation.ThrowIfCancellationRequested();
                     result.RestartRequired |= RunPrerequisite(_config.DotNet, dotNetInstaller, isDotNet: true);
                 }
 
                 if (needVisualCpp)
                 {
+                    cancellation.ThrowIfCancellationRequested();
                     result.RestartRequired |= RunPrerequisite(_config.VisualCpp, visualCppInstaller, isDotNet: false);
                 }
 
-                Begin(InstallStage.Deploy, "安装主程序", 0.70, "以事务方式部署程序文件，失败会自动回滚");
+                BeginDeployment(cancellation);
                 transactionRoot = DeployProgram(root, payload);
 
                 Begin(InstallStage.Register, "注册系统入口", 0.88, "写入卸载入口与快捷方式");
@@ -354,10 +351,17 @@ namespace MCPanel.Setup
             }
         }
 
+        internal void BeginDeployment(CancellationToken cancellation)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            Begin(InstallStage.Deploy, "安装主程序", 0.70, "正在备份并替换主程序文件");
+            // The UI closes the cancellation window synchronously in the progress callback.
+            cancellation.ThrowIfCancellationRequested();
+        }
+
         private void Begin(InstallStage stage, string phase, double overall, string detail)
         {
             _phase = phase;
-            _stage = stage;
             _log.Write("Phase: " + phase);
             Report(stage, overall, phase, detail);
         }

@@ -124,27 +124,61 @@ internal static class PanelBootServices
             (host != "+" && Uri.CheckHostName(host.Trim('[', ']')) == UriHostNameType.Unknown))
             throw new InvalidDataException("账号 API 监听地址或端口无效。");
 
+        var sid = ServiceSid(Api);
         var url = $"url=http://{host}:{port}/";
-        var netsh = Path.Combine(Environment.SystemDirectory, "netsh.exe");
-        var sid = ServiceSid(Api).Value;
-        var existing = ProcessRunner.RunSynchronously(netsh, "http show urlacl " + url, Root,
-            captureOutput: true, timeout: TimeSpan.FromSeconds(15));
-        if (existing.StandardOutput.Contains("(A;;GX;;;" + sid + ")", StringComparison.OrdinalIgnoreCase)) return;
+        var existing = ProcessRunner.RunSynchronously(Path.Combine(Environment.SystemDirectory, "netsh.exe"),
+            "http show urlacl " + url, Root, captureOutput: true, timeout: TimeSpan.FromSeconds(15));
+        var reserved = existing.StandardOutput.Contains("(A;;GX;;;" + sid.Value + ")", StringComparison.OrdinalIgnoreCase);
+        var remote = !ServerOptions.IsLoopback(address);
+        if (reserved && (!remote || HasApiFirewallRule(port))) return;
 
-        // Older versions reserved the wildcard prefix for the interactive operator.
-        using var identity = WindowsIdentity.GetCurrent();
-        var oldAcl = "D:(A;;GX;;;" + identity.User?.Value + ")";
-        if (existing.StandardOutput.TrimEnd().EndsWith(oldAcl, StringComparison.OrdinalIgnoreCase))
-        {
-            var remove = ProcessRunner.RunSynchronously(netsh, "http delete urlacl " + url, Root,
-                elevated: true, timeout: TimeSpan.FromSeconds(30));
-            if (remove.ExitCode != 0) throw new InvalidOperationException("无法迁移账号 API 的旧监听授权。");
-        }
-
-        var result = ProcessRunner.RunSynchronously(netsh, "http add urlacl " + url + " sddl=D:(A;;GX;;;" + sid + ")",
-            Root, elevated: true, timeout: TimeSpan.FromSeconds(30));
+        // Provision the service account and its named firewall rule together.
+        // Never replace a URL reservation belonging to another application.
+        var script = BuildListenerSetupScript(host, port, sid, reserved);
+        ProcessRunner.EnsureSupportedWindowsPowerShell();
+        var result = ProcessRunner.RunSynchronously(ProcessRunner.NativeWindowsPowerShellPath(),
+            "-NoProfile -NonInteractive -Command " + Compat.QuoteCommandLineArgument(script),
+            Root, elevated: true, timeout: TimeSpan.FromMinutes(1));
         if (result.ExitCode != 0)
-            throw new InvalidOperationException($"无法为账号 API 服务保留 {host}:{port}，请检查此地址的 HTTP.sys 授权。");
+            throw new InvalidOperationException(result.ExitCode == 2
+                ? $"无法为账号 API 服务保留 {host}:{port}，请检查此地址的 HTTP.sys 授权。"
+                : $"账号 API 端口 {port} 的防火墙规则配置失败，请检查管理员权限和 Windows 防火墙服务。");
+    }
+
+    private const string ApiRuleName = "MCPanel Account API";
+
+    private static bool HasApiFirewallRule(int port)
+    {
+        try
+        {
+            dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2", true)!);
+            dynamic rule = policy.Rules.Item(ApiRuleName);
+            return rule.Enabled && rule.Direction == 1 && rule.Action == 1 && rule.Protocol == 6 &&
+                rule.LocalPorts == port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        catch (Exception error) when (error is FileNotFoundException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    internal static string BuildListenerSetupScript(string host, int port, SecurityIdentifier sid, bool reserved)
+    {
+        var script = new System.Text.StringBuilder().AppendLine("$ErrorActionPreference = 'Stop'");
+        if (!reserved)
+        {
+            var url = $"url=http://{host}:{port}/".Replace("'", "''");
+            script.AppendLine($"& (Join-Path $env:SystemRoot 'System32\\netsh.exe') http add urlacl '{url}' 'sddl=D:(A;;GX;;;{sid.Value})'");
+            script.AppendLine("if ($LASTEXITCODE -ne 0) { exit 2 }");
+        }
+        if (!ServerOptions.IsLoopback(host))
+        {
+            script.AppendLine(WindowsFirewallScript.Functions);
+            script.AppendLine($"Set-McPanelFirewallPort '{ApiRuleName}' 'TCP' {port}");
+            script.AppendLine($"$rule = (New-Object -ComObject HNetCfg.FwPolicy2).Rules.Item('{ApiRuleName}')");
+            script.AppendLine($"if (!$rule.Enabled -or $rule.Protocol -ne 6 -or $rule.LocalPorts -ne '{port}') {{ exit 3 }}");
+        }
+        return script.AppendLine("exit 0").ToString();
     }
 
     internal static bool ApiRunning => OwnsApi && ManagedWindowsServiceController.IsRunning(Api);

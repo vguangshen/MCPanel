@@ -84,7 +84,7 @@ public sealed partial class ReliabilityTests
                 SaveNginxPreview(dialog, "compact");
             }
             catch (Exception error) { failure = error; }
-            finally { dialog?.Close(); }
+            finally { dialog?.Close(); Dispatcher.CurrentDispatcher.InvokeShutdown(); }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();

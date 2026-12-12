@@ -274,13 +274,6 @@ internal sealed class ProductInstallQueueService : IDisposable
         return true;
     }
 
-    public bool? TogglePause()
-    {
-        var item = Items.FirstOrDefault(candidate =>
-            candidate.State == ProductInstallQueueStatus.Running);
-        return item is null ? null : TogglePause(item.QueueId);
-    }
-
     public bool? TogglePause(string queueId)
     {
         ThrowIfDisposed();

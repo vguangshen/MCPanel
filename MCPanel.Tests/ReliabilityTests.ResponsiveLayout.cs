@@ -36,8 +36,13 @@ public sealed partial class ReliabilityTests
                     var expectedColumns = width == 600d ? 1 : width == 760d ? 2 : 3;
                     Assert.AreEqual(width == 600d ? 2 : expectedColumns, model.EnvironmentColumnCount);
                     Assert.AreEqual(expectedColumns, model.HomeServiceColumnCount);
-                    Assert.IsTrue(model.VisibleProductRows.All(row =>
-                        expectedColumns >= 2 || row.SecondColumnWidth.Value == 0d));
+                    Assert.IsTrue(model.VisibleProductRows.Count > 0, "软件列表应包含测试产品。");
+                    Assert.AreEqual(expectedColumns, model.VisibleProductRows[0].Items.Count, $"{width} DIP 下首行软件数量不符。");
+                    foreach (var row in model.VisibleProductRows)
+                    {
+                        Assert.AreEqual(expectedColumns >= 2 ? 1d : 0d, row.SecondColumnWidth.Value);
+                        Assert.AreEqual(expectedColumns >= 3 ? 1d : 0d, row.ThirdColumnWidth.Value);
+                    }
 
                     // Page toolbars have no title to wrap under, so the search
                     // boxes stay on one row and keep a usable width at every size.
@@ -67,50 +72,38 @@ public sealed partial class ReliabilityTests
     [TestMethod]
     public void AccountPageReflowsAndRecoversAcrossRepeatedResize()
     {
-        Exception? failure = null;
-        using var completed = new ManualResetEventSlim();
-        var thread = new Thread(() =>
+        RunAccountApiUiTest((window, page, root) =>
         {
-            MainWindow? window = null;
-            try
+            page.ApplySnapshot(AccountUiSnapshot(root, secondDatabaseHealthy: false));
+            foreach (var width in new[] { 1280d, 1024d, 600d, 1024d, 600d, 1280d })
             {
-                window = CreateUiTestWindow();
-                window.Show();
-                var account = (AccountApiPage)window.FindName("AccountApiPageControl");
-                foreach (var width in new[] { 1440d, 1024d, 1280d, 1024d, 1440d })
+                window.Width = width;
+                window.Height = width == 600d ? 632d : 720d;
+                var scroll = page.PageScroll;
+                scroll.ScrollToTop();
+                RenderAccountUi(window);
+                var columns = width == 600d ? 1 : 2;
+                Assert.AreEqual(columns, page.ConnectionGrid.ColumnDefinitions.Count, $"连接卡片应在 {width} DIP 下排成 {columns} 列。");
+                Assert.AreEqual(columns, page.DiagnosticsGrid.ColumnDefinitions.Count, $"诊断卡片应在 {width} DIP 下排成 {columns} 列。");
+                Assert.IsTrue(scroll.ViewportWidth > 0 && scroll.ExtentWidth <= scroll.ViewportWidth + 1d,
+                    $"{width} DIP 下账号 API 不应产生横向溢出。");
+                foreach (var action in new FrameworkElement[] { page.ServiceToggle, page.PortButton,
+                             page.DetectButton, page.SecretToggleButton, page.DetailsButton })
                 {
-                    window.Width = width;
-                    window.Height = 720d;
-                    account.Visibility = Visibility.Visible;
-                    window.UpdateLayout();
-                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                    window.UpdateLayout();
-
-                    var metrics = (Grid)account.FindName("MetricsGrid");
-                    var connection = (Grid)account.FindName("ConnectionGrid");
-                    var diagnostics = (Grid)account.FindName("DiagnosticsGrid");
-                    var scroll = (ScrollViewer)account.FindName("PageScroll");
-                    Assert.IsTrue(metrics.ColumnDefinitions.Count >= 2 && metrics.ColumnDefinitions.Count <= 4);
-                    Assert.IsTrue(connection.ColumnDefinitions.Count >= 1 && connection.ColumnDefinitions.Count <= 2);
-                    Assert.IsTrue(diagnostics.ColumnDefinitions.Count >= 1 && diagnostics.ColumnDefinitions.Count <= 2);
-                    Assert.IsTrue(scroll.ExtentWidth <= scroll.ViewportWidth + 1d,
-                        "账号 API 不应产生横向溢出。");
-                    scroll.ScrollToBottom();
-                    window.UpdateLayout();
-                    var bottomCard = (FrameworkElement)diagnostics.Children[1];
-                    var bottom = bottomCard.TransformToAncestor(scroll)
-                        .Transform(new Point(0d, bottomCard.ActualHeight));
-                    Assert.IsTrue(bottom.Y <= scroll.ActualHeight + 1d,
-                        "日志卡片底部必须可以通过纵向滚动到达。");
+                    Assert.IsTrue(action.IsVisible && action.ActualWidth > 0 && action.ActualHeight > 0, action.Name);
+                    var bounds = action.TransformToAncestor(page).TransformBounds(new Rect(action.RenderSize));
+                    Assert.IsTrue(bounds.Left >= -1 && bounds.Right <= page.ActualWidth + 1,
+                        $"{width} DIP 下 {action.Name} 不应被页面边缘裁切。");
                 }
+
+                scroll.ScrollToBottom();
+                RenderAccountUi(window);
+                var log = page.LogCard;
+                var bottom = log.TransformToAncestor(scroll).Transform(new Point(0d, log.ActualHeight));
+                Assert.IsTrue(log.IsVisible && bottom.Y > 0d && bottom.Y <= scroll.ActualHeight + 1d,
+                    $"{width} DIP 下日志卡片底部必须可以通过纵向滚动到达。");
             }
-            catch (Exception ex) { failure = ex; }
-            finally { window?.Close(); completed.Set(); }
         });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.IsTrue(completed.Wait(TimeSpan.FromSeconds(30)), "页面重排测试超时。");
-        if (failure is not null) Assert.Fail(failure.ToString());
     }
 
     [TestMethod]
@@ -184,7 +177,7 @@ public sealed partial class ReliabilityTests
             finally
             {
                 window?.Close();
-                completed.Set();
+                Dispatcher.CurrentDispatcher.InvokeShutdown(); completed.Set();
             }
         });
 
@@ -295,7 +288,7 @@ public sealed partial class ReliabilityTests
             finally
             {
                 window?.Close();
-                completed.Set();
+                Dispatcher.CurrentDispatcher.InvokeShutdown(); completed.Set();
             }
         });
 
@@ -388,7 +381,7 @@ public sealed partial class ReliabilityTests
             finally
             {
                 window?.Close();
-                completed.Set();
+                Dispatcher.CurrentDispatcher.InvokeShutdown(); completed.Set();
             }
         });
 

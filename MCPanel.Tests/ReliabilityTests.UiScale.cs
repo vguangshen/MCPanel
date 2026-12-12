@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
+using System.Xml.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MCPanel.Tests;
@@ -106,16 +107,22 @@ public sealed partial class ReliabilityTests
         // WPF already draws a Popup with its placement target's scale. Adding the
         // interface scale again made menus and drop-downs twice as large and
         // pushed them off the window on large screens.
-        foreach (var file in new[] { "MainWindow.xaml", "LogViewerPage.xaml", "Resources/PanelTheme.xaml", "Resources/PanelDialogControls.xaml" })
+        var popups = RepositorySource.ApplicationFiles("*.xaml")
+            .SelectMany(file => XDocument.Load(file).Descendants()
+                .Where(element => element.Name.LocalName == "Popup")
+                .Select(element => (file, element))).ToArray();
+        Assert.IsTrue(popups.Length > 0, "No application popup templates found.");
+        foreach (var (file, popup) in popups)
         {
-            var xaml = ReadRepositoryFile(file);
-            var popups = xaml.Split(new[] { "<Popup" }, StringSplitOptions.None).Skip(1)
-                .Select(part => part.Substring(0, part.IndexOf("</Popup>", StringComparison.Ordinal)));
-            Assert.IsFalse(popups.Any(popup => popup.Contains("UiScaleTransform")), file + ": popup content must not add the interface scale.");
+            Assert.IsFalse(popup.DescendantsAndSelf().Attributes().Any(a => a.Value.Contains("UiScaleTransform")),
+                file + ": popup content must not add the interface scale.");
         }
 
-        StringAssert.Contains(ReadRepositoryFile("Resources/PanelTheme.xaml"),
-            "<Style TargetType=\"ToolTip\">", "Tool tips do not inherit the scale and keep their own.");
+        var theme = XDocument.Parse(ReadRepositoryFile("Resources/PanelTheme.xaml"));
+        var tooltip = theme.Descendants().Single(e => e.Name.LocalName == "Style" && (string?)e.Attribute("TargetType") == "ToolTip");
+        Assert.IsTrue(tooltip.Elements().Any(e => e.Name.LocalName == "Setter" &&
+            (string?)e.Attribute("Property") == "LayoutTransform" && (string?)e.Attribute("Value") == "{DynamicResource UiScaleTransform}"),
+            "Tool tips do not inherit the scale and keep their own.");
 
         RunWebsiteUiTest(() =>
         {

@@ -184,13 +184,13 @@
                     <StackPanel x:Name="FailureContent">
                         <TextBlock Style="{StaticResource Eyebrow}" Text="MCGoPanel" Foreground="{StaticResource DangerBrush}" />
                         <TextBlock x:Name="FailureHeading" Style="{StaticResource Heading}" Text="安装未完成" Margin="0,8,0,0" />
-                        <TextBlock x:Name="FailureBody" Style="{StaticResource Body}" Margin="0,8,0,0" Text="原程序未修改，可以安全重试。" />
+                        <TextBlock x:Name="FailureBody" Style="{StaticResource Body}" Margin="0,8,0,0" />
                         <Border Background="{StaticResource DangerSoftBrush}" CornerRadius="14" Padding="16,12" Margin="0,22,0,0">
                             <TextBox x:Name="FailureMessage" IsReadOnly="True" BorderThickness="0" Background="Transparent" TextWrapping="Wrap"
                                      FontSize="13" Foreground="#8E1C14" MaxHeight="92" VerticalScrollBarVisibility="Auto"
                                      AutomationProperties.AutomationId="FailureMessage" />
                         </Border>
-                        <Button x:Name="OpenLogButton" Style="{StaticResource LinkButton}" Content="打开安装日志" Margin="2,12,0,0" HorizontalAlignment="Left" Click="OnOpenLog" />
+                        <Button x:Name="OpenLogButton" Style="{StaticResource LinkButton}" Content="打开日志" Margin="2,12,0,0" HorizontalAlignment="Left" Click="OnOpenLog" />
                     </StackPanel>
                     <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
                         <Button Style="{StaticResource SecondaryButton}" Content="关闭" Click="OnFinish" AutomationProperties.AutomationId="FailureCloseButton" />

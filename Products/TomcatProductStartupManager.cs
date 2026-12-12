@@ -1,6 +1,4 @@
 using Microsoft.Win32;
-using System.IO;
-using System.Text;
 
 namespace MCPanel;
 
@@ -13,7 +11,7 @@ namespace MCPanel;
 /// </summary>
 internal static class TomcatProductStartupManager
 {
-    internal const string RestoreArgument = "--restore-tomcat-products";
+    private const string RestoreArgument = "--restore-tomcat-products";
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValueName = "MCPanelTomcatProducts";
 
@@ -32,13 +30,6 @@ internal static class TomcatProductStartupManager
         }
     }
 
-    public static void EnsureRegistered()
-    {
-        // Kept for source compatibility with older call sites. 1.3.6 no longer
-        // registers individual product instances for logon startup.
-        RemoveRegistration();
-    }
-
     public static void RemoveRegistration()
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
@@ -49,9 +40,6 @@ internal static class TomcatProductStartupManager
         }
     }
 
-    internal static string BuildStartupCommand(string executable) =>
-        $"\"{Path.GetFullPath(executable)}\" {RestoreArgument}";
-
     public static Task<int> RestoreAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -60,7 +48,7 @@ internal static class TomcatProductStartupManager
         return Task.FromResult(0);
     }
 
-    internal static void WriteLog(string message, Exception? exception)
+    private static void WriteLog(string message, Exception? exception)
     {
         // Startup migration diagnostics must never break Windows logon; PanelLog never throws.
         PanelLog.Write(PanelLog.WorkLog("tomcat-autostart.log"), message, exception);

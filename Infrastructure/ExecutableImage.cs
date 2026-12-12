@@ -24,7 +24,7 @@ internal static class ExecutableImage
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// True only for an existing, non-reparse-point file with an MZ + PE
+    /// True only for an existing file with an MZ + PE
     /// header for an executable (not a DLL) image this OS can run. Never throws.
     /// </summary>
     public static bool IsRunnableWin32Executable(string? path)
@@ -110,6 +110,4 @@ internal static class ExecutableImage
                (characteristics & DllFlag) == 0 &&
                (magic == 0x10B || magic == 0x20B);
     }
-
-    internal static void ClearCache() => Cache.Clear();
 }

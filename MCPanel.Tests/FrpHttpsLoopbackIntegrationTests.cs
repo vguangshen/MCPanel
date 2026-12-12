@@ -295,7 +295,7 @@ public sealed class FrpHttpsLoopbackIntegrationTests
         {
             gen.AddExtension(X509Extensions.SubjectAlternativeName, false,
                 new GeneralNames(new GeneralName(GeneralName.DnsName, name)));
-            gen.AddExtension(X509Extensions.ExtendedKeyUsage, false, new ExtendedKeyUsage(KeyPurposeID.IdKPServerAuth));
+            gen.AddExtension(X509Extensions.ExtendedKeyUsage, false, new ExtendedKeyUsage(KeyPurposeID.id_kp_serverAuth));
         }
         return gen.Generate(new Asn1SignatureFactory("SHA256WITHRSA", (caKeys ?? keys).Private));
     }

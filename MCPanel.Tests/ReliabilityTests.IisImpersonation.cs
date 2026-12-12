@@ -32,9 +32,11 @@ public sealed partial class ReliabilityTests
         Assert.IsTrue(WebDirectorySecurity.NeedsMigration(true, true, false));
         Assert.IsFalse(WebDirectorySecurity.NeedsMigration(true, true, true));
         var installer = ReadRepositoryFile("Environment/EnvironmentInstaller.Iis.cs");
+        var install = installer.IndexOf("await RunElevatedPowerShellAsync", StringComparison.Ordinal);
         var grant = installer.IndexOf("WebDirectorySecurity.RepairPermissions(requireIis: true)", StringComparison.Ordinal);
-        Assert.IsTrue(grant > installer.IndexOf("await RunElevatedPowerShellAsync", StringComparison.Ordinal));
-        Assert.IsTrue(grant < installer.IndexOf("PathUtil.TryDeleteFile(repairMarker)", StringComparison.Ordinal));
+        var clear = installer.IndexOf("PathUtil.TryDeleteFile(repairMarker)", StringComparison.Ordinal);
+        Assert.IsTrue(install >= 0 && grant > install && clear > grant,
+            "IIS 安装脚本执行后必须检查网站目录权限，成功后才能清除配置修复标记。");
     }
 
     [TestMethod]
