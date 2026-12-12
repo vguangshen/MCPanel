@@ -145,9 +145,13 @@
                                 <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
                             <DockPanel MinHeight="32">
-                                <Border DockPanel.Dock="Right" Background="{DynamicResource TonalBrush}" CornerRadius="6" Padding="9,4">
+                                <!-- Centered, not stretched: the DockPanel is 32px tall (MinHeight), so a
+                                     stretched badge grew to the row height with its text pinned to the top. -->
+                                <Border DockPanel.Dock="Right" Background="{DynamicResource TonalBrush}" CornerRadius="6" Padding="9,4"
+                                        VerticalAlignment="Center">
                                     <TextBlock x:Name="AccessScope" Text="{Binding AccessScopeText}" FontSize="12"
-                                               Foreground="{DynamicResource TonalTextBrush}" FontWeight="SemiBold"/>
+                                               Foreground="{DynamicResource TonalTextBrush}" FontWeight="SemiBold"
+                                               VerticalAlignment="Center"/>
                                 </Border>
                                 <local:PanelIcon Text="&#xE968;" Style="{StaticResource SectionIcon}"/>
                                 <TextBlock Text="{Binding AddressLabel}" Style="{DynamicResource CardTitle}" VerticalAlignment="Center"/>

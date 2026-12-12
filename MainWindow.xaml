@@ -90,8 +90,9 @@
                 <Grid x:Name="NavRail" Grid.Column="1" HorizontalAlignment="Center">
                     <StackPanel x:Name="NavItemsPanel" Orientation="Horizontal" KeyboardNavigation.DirectionalNavigation="Cycle">
                     <RadioButton x:Name="HomeNavButton" Style="{StaticResource NavItem}" Content="首页" Tag="&#xE80F;" IsChecked="True" Checked="Nav_Checked" CommandParameter="Home" />
-                    <RadioButton Style="{StaticResource NavItem}" Content="网站" Tag="&#xE7F4;" Checked="Nav_Checked" CommandParameter="Sites" />
-                    <RadioButton Style="{StaticResource NavItem}" Content="产品管理" Tag="&#xE8B7;" Checked="Nav_Checked" CommandParameter="Products" />
+                    <!-- 产品管理 is no longer a tab: it opens from the 网站 toolbar and stays
+                         under the 网站 tab (clicking 网站 again returns to the site list). -->
+                    <RadioButton x:Name="SitesNavButton" Style="{StaticResource NavItem}" Content="网站" Tag="&#xE7F4;" Checked="Nav_Checked" Click="SitesNav_Click" CommandParameter="Sites" />
                     <RadioButton Style="{StaticResource NavItem}" Content="环境" Tag="&#xE7F8;" Checked="Nav_Checked" CommandParameter="Environment" />
                     <RadioButton Style="{StaticResource NavItem}" Content="IIS Plus" Tag="&#xE9D9;" Checked="Nav_Checked" CommandParameter="Express" />
                     <RadioButton Style="{StaticResource NavItem}" Content="账号 API" Tag="&#xE8D4;" Checked="Nav_Checked" CommandParameter="AccountApi" />
@@ -250,19 +251,35 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <!-- Toolbar (the page name is already in the top navigation):
-                         search with the download queue, store status, refresh. -->
+                    <!-- Toolbar: back to 网站 (this page opens from there), search with the
+                         download queue, store status, refresh. -->
                     <Border
                             Style="{StaticResource PageToolbar}">
                         <Grid>
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
                                 <!-- The search column takes the space up to 480; the spacer keeps the rest. -->
                                 <ColumnDefinition Width="1000*" MaxWidth="480" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Grid x:Name="ProductsSearchHost" Grid.Column="0">
+                            <Button x:Name="ProductsBackButton" Grid.Column="0" Style="{StaticResource ToolbarMenuButton}"
+                                    Margin="0,0,10,0" VerticalAlignment="Center"
+                                    ToolTip="返回网站列表" AutomationProperties.Name="返回网站"
+                                    Click="ProductsBack_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <local:PanelIcon Text="&#xE7AD;" FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="网站" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                    <!-- Breadcrumb tail; dropped on narrow windows to keep the search usable. -->
+                                    <StackPanel x:Name="ProductsBackCrumb" Orientation="Horizontal">
+                                        <local:PanelIcon Text="&#xE76C;" FontSize="9" Margin="8,1,0,0" VerticalAlignment="Center" Opacity="0.7" />
+                                        <TextBlock Text="产品管理" VerticalAlignment="Center" Margin="8,0,0,0" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextBrush}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Button>
+                            <Grid x:Name="ProductsSearchHost" Grid.Column="1">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="64" />
@@ -368,10 +385,10 @@
                                     </Button>
                                 </Grid>
                             </Grid>
-                            <TextBlock x:Name="ProductStoreStatusText" Grid.Column="2" Text="{Binding ProductStoreStatus}" ToolTip="{Binding ProductStoreStatus}"
+                            <TextBlock x:Name="ProductStoreStatusText" Grid.Column="3" Text="{Binding ProductStoreStatus}" ToolTip="{Binding ProductStoreStatus}"
                                        Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center"
                                        MaxWidth="260" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" />
-                            <Button x:Name="RefreshProductsButton" Grid.Column="3" Content="刷新在线列表" Style="{StaticResource TonalButton}" Margin="12,0,0,0"
+                            <Button x:Name="RefreshProductsButton" Grid.Column="4" Content="刷新在线列表" Style="{StaticResource TonalButton}" Margin="12,0,0,0"
                                     ToolTip="{Binding ProductStoreStatus}" Click="RefreshProducts_Click" />
                         </Grid>
                     </Border>
@@ -730,7 +747,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <!-- Toolbar (the page name is already in the top navigation):
-                         search · platform filter · count · 绑定平台 menu, one row. -->
+                         search · platform filter · count · 产品管理 · 绑定平台 menu, one row. -->
                     <Border Style="{StaticResource PageToolbar}" Margin="0">
                         <Grid>
                             <Grid.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
@@ -741,6 +758,7 @@
                                 <ColumnDefinition Width="1000*" MaxWidth="420" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Grid x:Name="WebsiteSearchHost" Grid.Column="0" VerticalAlignment="Center"
@@ -768,7 +786,27 @@
                             </ComboBox>
                             <TextBlock Grid.Column="2" Text="{Binding WebsiteSearchCountText}" Foreground="{DynamicResource MutedBrush}"
                                        FontSize="12" Margin="12,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            <Button x:Name="BindPlatformButton" Grid.Column="3" Style="{StaticResource ToolbarMenuButton}"
+                            <!-- 产品管理 entry: the online product library opens from here. Filled so
+                                 it reads as the page's main action; a badge shows running queue tasks. -->
+                            <Button x:Name="OpenProductsButton" Grid.Column="3" Style="{StaticResource ToolbarPrimaryButton}"
+                                    Margin="12,0,0,0" VerticalAlignment="Center"
+                                    AutomationProperties.Name="产品管理" ToolTip="打开产品管理：浏览在线产品库，下载、安装和更新产品"
+                                    Click="OpenProducts_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <local:PanelIcon Text="&#xE719;" FontSize="15" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="OpenProductsLabel" Text="产品管理" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                    <Border MinWidth="18" Height="18" Margin="8,0,0,0" Padding="5,0" CornerRadius="9"
+                                            Background="White" VerticalAlignment="Center"
+                                            ToolTip="{Binding InstallationProgress.ActiveQueueCount, StringFormat=下载与安装队列中有 {0} 个任务}"
+                                            Visibility="{Binding InstallationProgress.HasActiveQueue, Converter={StaticResource BooleanToVisibility}}">
+                                        <TextBlock Text="{Binding InstallationProgress.ActiveQueueCount}" FontSize="10.5" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource PrimaryBrush}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <local:PanelIcon x:Name="OpenProductsChevron" Text="&#xE76C;" FontSize="10" Margin="10,1,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="BindPlatformButton" Grid.Column="4" Style="{StaticResource ToolbarMenuButton}"
                                     Margin="12,0,0,0" VerticalAlignment="Center"
                                     AutomationProperties.Name="绑定平台" ToolTip="手动绑定已下载到本机的 Java 或 .NET 平台"
                                     Click="BindPlatformMenu_Click">
@@ -779,7 +817,7 @@
                                 </StackPanel>
                             </Button>
                             <!-- Right-aligned under the button (PlatformBindingMenu_Placement). -->
-                            <Popup x:Name="PlatformBindingMenu" Grid.Column="3" Placement="Custom" PlacementTarget="{Binding ElementName=BindPlatformButton}"
+                            <Popup x:Name="PlatformBindingMenu" Grid.Column="4" Placement="Custom" PlacementTarget="{Binding ElementName=BindPlatformButton}"
                                    StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
                                    Opened="PlatformBindingMenu_Opened" Closed="PlatformBindingMenu_Closed">
                                 <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
@@ -872,17 +910,23 @@
                                        FontSize="22"
                                        FontWeight="SemiBold"
                                        HorizontalAlignment="Center" />
-                            <TextBlock Text="使用右上角“绑定平台”绑定已下载的平台，或先在产品管理中安装产品。也可以添加自定义 IIS 网站。"
+                            <TextBlock Text="先在“产品管理”中安装产品，或使用右上角“绑定平台”绑定已下载的平台。也可以添加自定义 IIS 网站。"
                                        Foreground="{DynamicResource MutedBrush}"
                                        FontSize="13"
                                        TextAlignment="Center"
                                        TextWrapping="Wrap"
                                        Margin="0,8,0,18" />
-                            <Button Content="新建 IIS 网站"
-                                    Style="{StaticResource WebsitePrimaryActionButton}"
-                                    HorizontalAlignment="Center"
-                                    MinWidth="132"
-                                    Click="CustomWebsiteCreate_Click" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <Button Content="打开产品管理"
+                                        Style="{StaticResource WebsitePrimaryActionButton}"
+                                        MinWidth="132"
+                                        Click="OpenProducts_Click" />
+                                <Button Content="新建 IIS 网站"
+                                        Style="{StaticResource WebsiteActionButton}"
+                                        MinWidth="132"
+                                        Margin="10,0,0,0"
+                                        Click="CustomWebsiteCreate_Click" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -1006,11 +1050,11 @@
                                        Foreground="{DynamicResource MutedBrush}" FontSize="12" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
-                            <Border CornerRadius="13" Padding="10,5"
+                            <Border CornerRadius="13" Padding="10,5" VerticalAlignment="Center"
                                     Background="{DynamicResource TonalBrush}">
                                 <TextBlock Text="{Binding InstallationProgress.StageText}"
                                            Foreground="{DynamicResource TonalTextBrush}"
-                                           FontSize="12" FontWeight="SemiBold" />
+                                           FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
                             </Border>
                             <Button Content="隐藏"
                                     MinWidth="54"

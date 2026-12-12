@@ -47,8 +47,7 @@ public sealed partial class ReliabilityTests
                 Assert.IsFalse(done.IsFailed);
                 Assert.IsFalse(cancelled.IsFailed);
 
-                System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<RadioButton>(((StackPanel)window.FindName("NavItemsPanel")).Children),
-                    b => (b.CommandParameter as string) == "Products").IsChecked = true;
+                window.ShowProductsPage();
                 typeof(MainWindow).GetMethod("OpenDownloadQueueFlyout", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
                 progress.ShowCompletedQueue = true;
                 for (var i = 0; i < 15; i++) { window.UpdateLayout(); WaitOnDispatcher(System.Threading.Tasks.Task.Delay(20)); }

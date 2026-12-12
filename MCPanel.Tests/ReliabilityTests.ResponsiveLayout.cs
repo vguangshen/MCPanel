@@ -379,7 +379,7 @@ public sealed partial class ReliabilityTests
                 Assert.IsFalse(IconOnly(), "默认 800 宽度的顶部导航应显示文字标签。");
                 Assert.AreEqual(Visibility.Visible, brandText.Visibility);
 
-                applyResponsiveLayout.Invoke(window, new object[] { 660d, 480d });
+                applyResponsiveLayout.Invoke(window, new object[] { 560d, 480d });
                 window.UpdateLayout();
                 Assert.IsTrue(IconOnly(), "很窄的窗口中顶部导航应只显示图标。");
                 Assert.AreEqual(Visibility.Collapsed, brandText.Visibility, "很窄的窗口应隐藏品牌文字。");

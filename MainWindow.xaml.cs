@@ -511,6 +511,41 @@ public partial class MainWindow : Window
             return;
         }
 
+        ActivatePage(page, button);
+    }
+
+    /// <summary>
+    /// 产品管理 has no tab of its own: it opens from the 网站 toolbar and keeps
+    /// the 网站 tab highlighted while it is shown.
+    /// </summary>
+    internal void ShowProductsPage()
+    {
+        if (SitesNavButton.IsChecked != true)
+        {
+            SitesNavButton.IsChecked = true;
+        }
+
+        ActivatePage("Products", SitesNavButton);
+    }
+
+    private void ShowSitesPage() => ActivatePage("Sites", SitesNavButton);
+
+    private void OpenProducts_Click(object sender, RoutedEventArgs e) => ShowProductsPage();
+
+    private void ProductsBack_Click(object sender, RoutedEventArgs e) => ShowSitesPage();
+
+    // Checked does not fire again for an already selected tab, so a click on
+    // 网站 while 产品管理 is shown returns to the site list here.
+    private void SitesNav_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProductsPage.Visibility == Visibility.Visible)
+        {
+            ShowSitesPage();
+        }
+    }
+
+    private void ActivatePage(string page, RadioButton button)
+    {
         FrameworkElement activePage = page switch
         {
             "Home" => HomePage,

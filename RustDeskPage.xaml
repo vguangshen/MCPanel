@@ -119,6 +119,61 @@
                 </StackPanel>
             </Border>
 
+            <!-- 链接远程: whoever opens the link or scans the QR code connects in the
+                 browser with nothing to type. Device ID + fixed password above keep
+                 working for the RustDesk client. -->
+            <Border x:Name="RemoteLinkCard" Style="{DynamicResource Card}" Padding="18,16" Margin="0,12,0,0" Visibility="{Binding InstalledVisibility}">
+                <StackPanel>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding LinkExpiryText}" Style="{StaticResource RemoteCaption}" VerticalAlignment="Center"
+                                   Visibility="{Binding LinkVisibility}"/>
+                        <TextBlock Text="链接远程" Style="{DynamicResource CardTitle}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock Text="{Binding LinkHint}" Style="{StaticResource RemoteCaption}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                    <!-- No link yet: pick how long it stays valid, then generate. -->
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0" Visibility="{Binding NoLinkVisibility}">
+                        <ComboBox x:Name="LinkValidityBox" Width="120" Height="32" VerticalContentAlignment="Center"
+                                  SelectedIndex="1" AutomationProperties.Name="链接有效期" IsEnabled="{Binding CanCreateLink}">
+                            <ComboBoxItem Content="1 小时" Tag="1"/>
+                            <ComboBoxItem Content="8 小时" Tag="8"/>
+                            <ComboBoxItem Content="24 小时" Tag="24"/>
+                            <ComboBoxItem Content="7 天" Tag="168"/>
+                        </ComboBox>
+                        <Button Content="生成链接和二维码" Style="{DynamicResource RoundedRectButton}" Height="32" FontSize="13" Padding="14,0" Margin="10,0,0,0"
+                                Click="CreateLink_Click" IsEnabled="{Binding CanCreateLink}"/>
+                    </StackPanel>
+
+                    <!-- Active link: QR code beside the link and its actions. -->
+                    <Grid Margin="0,14,0,0" Visibility="{Binding LinkVisibility}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <Border Width="168" Height="168" Padding="6" CornerRadius="8" Background="White"
+                                BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="1">
+                            <Image Source="{Binding LinkQrImage}" Stretch="Uniform" SnapsToDevicePixels="True"
+                                   AutomationProperties.Name="远程链接二维码"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="远程链接" Style="{StaticResource RemoteCaption}"/>
+                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource CardLineBrush}"
+                                    BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,6,0,0">
+                                <TextBlock Text="{Binding LinkUrl}" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource TextBrush}"
+                                           TextWrapping="Wrap" AutomationProperties.Name="远程链接"/>
+                            </Border>
+                            <TextBlock Text="对方用手机扫码，或在浏览器打开链接即可远程本机，无需安装软件或输入密码。请只发给信任的人。"
+                                       Style="{StaticResource RemoteCaption}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button Content="复制链接" Style="{DynamicResource RoundedRectButton}" Height="32" FontSize="13" Padding="14,0"
+                                        Click="CopyLink_Click"/>
+                                <Button Content="重新生成" Style="{DynamicResource RoundedRectTonalButton}" Height="32" FontSize="13" Padding="12,0" Margin="8,0,0,0"
+                                        Click="RecreateLink_Click" IsEnabled="{Binding CanCreateLink}" ToolTip="生成新链接，旧链接立即失效"/>
+                                <Button Content="结束链接" Style="{DynamicResource RoundedRectDangerButton}" Height="32" FontSize="13" Padding="12,0" Margin="8,0,0,0"
+                                        Click="EndLink_Click" IsEnabled="{Binding CanManage}" ToolTip="链接立即失效，通过链接进行的远程会断开"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <Border Style="{DynamicResource Card}" Margin="0,12,0,0" Padding="18,14">
                 <StackPanel>
                     <DockPanel>

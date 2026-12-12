@@ -218,12 +218,16 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// The products toolbar keeps its search box usable on narrow windows by
-    /// dropping the store status text there (the refresh button's tool tip
-    /// still shows it).
+    /// The products and sites toolbars keep their search boxes usable on
+    /// narrow windows: the products toolbar drops the store status text (the
+    /// refresh button's tool tip still shows it) and the "› 产品管理" crumb of
+    /// its back button; the sites toolbar drops the 产品管理 button's chevron.
     /// </summary>
     private void ApplyProductsHeaderDensity(double width)
     {
-        ProductStoreStatusText.Visibility = width < ProductsStatusTextBreakpoint ? Visibility.Collapsed : Visibility.Visible;
+        var narrow = width < ProductsStatusTextBreakpoint;
+        ProductStoreStatusText.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        ProductsBackCrumb.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        OpenProductsChevron.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
     }
 }

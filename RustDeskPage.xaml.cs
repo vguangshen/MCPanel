@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace MCPanel;
@@ -23,6 +24,8 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
     private string _errorText = string.Empty;
     private int _progressValue;
     private bool _progressVisible;
+    private RustDeskRemoteLink? _link;
+    private ImageSource? _linkQr;
 
     public RustDeskPage()
     {
@@ -106,6 +109,23 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
 
     public string CheckedAtText => _snapshot is null ? string.Empty : "检查时间 " + _snapshot.CheckedAt.ToString("HH:mm:ss");
 
+    // --- 链接远程 -------------------------------------------------------------
+    public bool HasLink => IsInstalled && _link != null;
+    public bool WebUrlConfigured => RustDeskService.WebUrl().Length > 0;
+    public bool CanCreateLink => CanManage && WebUrlConfigured && _snapshot?.ServiceRunning == true;
+    public Visibility LinkVisibility => Show(HasLink);
+    public Visibility NoLinkVisibility => Show(!HasLink);
+    public string LinkUrl => _link?.Url ?? string.Empty;
+    public ImageSource? LinkQrImage => _linkQr;
+    public string LinkExpiryText => _link is null ? string.Empty : FormatLinkExpiry(_link.ExpiresAtUtc, DateTime.UtcNow);
+    public string LinkHint => !WebUrlConfigured
+        ? $"尚未配置网页远程地址（MCPanel.exe.config 中的 {RustDeskService.WebUrlSettingKey}），暂时只能用设备 ID 和固定密码连接。"
+        : _snapshot?.ServiceRunning != true
+            ? "服务未运行，启动服务后才能生成链接。"
+            : HasLink
+                ? "链接有效期内，对方打开链接即可直接远程，不需要输入任何信息。"
+                : "生成链接后，对方打开链接或扫描二维码即可在浏览器里远程本机，不需要输入账号、密码或密钥。";
+
     public string OperationStatusText { get => _operationStatusText; private set => SetProperty(ref _operationStatusText, value); }
     public string OperationHintText { get => _operationHintText; private set => SetProperty(ref _operationHintText, value); }
     public string ErrorText { get => _errorText; private set => SetProperty(ref _errorText, value); }
@@ -160,7 +180,69 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
         _snapshot = snapshot;
         _password = snapshot.HasPassword ? password : string.Empty;
         if (!HasPassword) _passwordVisible = false;
+        SetLink(snapshot.Installed ? _service.ReadActiveLink() : null);
         OnPropertyChanged(string.Empty);
+    }
+
+    private void SetLink(RustDeskRemoteLink? link)
+    {
+        if (link?.Url == _link?.Url && link?.ExpiresAtUtc == _link?.ExpiresAtUtc) return;
+        _link = link;
+        _linkQr = link is null ? null : QrCodeRenderer.Create(link.Url);
+    }
+
+    /// <summary>"有效期至 12-12 18:30（剩余 3 小时 20 分）".</summary>
+    internal static string FormatLinkExpiry(DateTime expiresAtUtc, DateTime nowUtc)
+    {
+        var left = expiresAtUtc - nowUtc;
+        if (left <= TimeSpan.Zero) return "已过期";
+        var remaining = left.TotalDays >= 1 ? $"{(int)left.TotalDays} 天 {left.Hours} 小时"
+            : left.TotalHours >= 1 ? $"{(int)left.TotalHours} 小时 {left.Minutes} 分"
+            : $"{Math.Max(1, (int)Math.Ceiling(left.TotalMinutes))} 分钟";
+        return $"有效期至 {expiresAtUtc.ToLocalTime():MM-dd HH:mm}（剩余 {remaining}）";
+    }
+
+    private TimeSpan SelectedLinkValidity() =>
+        LinkValidityBox.SelectedItem is ComboBoxItem { Tag: string tag } && int.TryParse(tag, out var hours)
+            ? TimeSpan.FromHours(hours)
+            : TimeSpan.FromHours(8);
+
+    private async void CreateLink_Click(object sender, RoutedEventArgs e) => await CreateLinkAsync();
+
+    private async void RecreateLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (!PanelDialogService.Confirm(Window.GetWindow(this), DialogTitle,
+                "将生成新的链接和二维码，旧链接立即失效，通过旧链接进行的远程会断开。是否继续？")) return;
+        await CreateLinkAsync();
+    }
+
+    private Task CreateLinkAsync()
+    {
+        var validity = SelectedLinkValidity();
+        return RunOperationAsync("正在生成远程链接…", async token =>
+            {
+                var link = await _service.CreateLinkAsync(validity, token);
+                SetLink(link);
+            },
+            "远程链接已生成", "把二维码给对方扫，或点击“复制链接”发给对方。");
+    }
+
+    private async void EndLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (!PanelDialogService.Confirm(Window.GetWindow(this), DialogTitle,
+                "结束后链接和二维码立即失效，通过链接进行的远程会断开。是否继续？")) return;
+        await RunOperationAsync("正在结束远程链接…", async token =>
+            {
+                await _service.EndLinkAsync(token);
+                SetLink(null);
+            },
+            "远程链接已结束", "需要时可以重新生成。");
+    }
+
+    private void CopyLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (_link is null) return;
+        TryCopy(_link.Url, "远程链接已复制", sensitive: true);
     }
 
     private async Task RunOperationAsync(string status, Func<CancellationToken, Task> action, string successText, string successHint)
@@ -334,7 +416,7 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
             Clipboard.SetText(text);
             if (sensitive) ClipboardSafety.ScheduleClear(text);
             OperationStatusText = status;
-            OperationHintText = sensitive ? "剪贴板中的密码会在一段时间后自动清除。" : string.Empty;
+            OperationHintText = sensitive ? "剪贴板中的密码或链接会在一段时间后自动清除。" : string.Empty;
         }
         catch (Exception error)
         {
