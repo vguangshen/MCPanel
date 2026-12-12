@@ -12,6 +12,11 @@ internal readonly record struct AccountApiAddress(string Host, bool IsPublic)
 {
     private enum Scope { Unusable, Local, Public }
 
+    internal bool IsIPv6 => Host.IndexOf(':') >= 0;
+
+    internal static bool IsWildcard(string host) =>
+        host.Trim().Trim('[', ']') is "*" or "+" or "0.0.0.0" or "::";
+
     internal readonly record struct Candidate(
         IPAddress Address,
         bool HasGateway = false,
@@ -34,7 +39,7 @@ internal readonly record struct AccountApiAddress(string Host, bool IsPublic)
         var host = (bindAddress ?? string.Empty).Trim().Trim('[', ']');
         var fallback = new AccountApiAddress("127.0.0.1", false);
         if (host.Length == 0) return fallback;
-        if (host is not ("*" or "+" or "0.0.0.0" or "::"))
+        if (!IsWildcard(host))
             return new AccountApiAddress(host, IPAddress.TryParse(host, out var ip) && Classify(ip) == Scope.Public);
 
         // Enumeration can fail after a lazy address source has been returned.
@@ -50,9 +55,14 @@ internal readonly record struct AccountApiAddress(string Host, bool IsPublic)
     {
         return addresses
             .Where(IsUsable)
+            .Select(item => item.Address.IsIPv4MappedToIPv6
+                ? item with { Address = item.Address.MapToIPv4() } : item)
             .Select(item => new { Item = item, Scope = Classify(item.Address) })
             .Where(entry => entry.Scope != Scope.Unusable)
-            .OrderByDescending(entry => entry.Scope)
+            // A cloud desktop can have global IPv6 alongside its only usable LAN IPv4.
+            // Prefer IPv4 first, even when only the IPv6 interface has a gateway.
+            .OrderByDescending(entry => entry.Item.Address.AddressFamily == AddressFamily.InterNetwork)
+            .ThenByDescending(entry => entry.Scope)
             .ThenByDescending(entry => entry.Item.HasGateway)
             // Cloud VMs and Hyper-V hosts may have only a virtual network adapter.
             // Treat the name as a tie-breaker, never as evidence of reachability.
@@ -61,7 +71,6 @@ internal readonly record struct AccountApiAddress(string Host, bool IsPublic)
             .ThenByDescending(entry => entry.Item.Type is NetworkInterfaceType.Ethernet
                 or NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.GigabitEthernet
                 or NetworkInterfaceType.FastEthernetFx or NetworkInterfaceType.FastEthernetT)
-            .ThenByDescending(entry => entry.Item.Address.AddressFamily == AddressFamily.InterNetwork)
             .ThenBy(entry => entry.Item.Address.ToString(), StringComparer.Ordinal)
             .Select(entry => new AccountApiAddress(entry.Item.Address.ToString(), entry.Scope == Scope.Public))
             .DefaultIfEmpty(fallback)

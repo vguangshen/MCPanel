@@ -75,18 +75,42 @@ public sealed partial class ReliabilityTests
             SelectAccountAddress(new Candidate(IPAddress.Parse(address), HasGateway: true)));
     }
 
+    [DataTestMethod]
+    [DataRow("0.0.0.0", "10.22.5.8")]
+    [DataRow("::", "172.22.18.17")]
+    [DataRow("[::]", "192.168.2.4")]
+    [DataRow("+", "100.64.0.3")]
+    [DataRow("*", "10.0.0.42")]
+    public void AccountApiCloudDesktopPrefersLocalIpv4OverGlobalIpv6(string listener, string ipv4)
+    {
+        var v6 = new Candidate(IPAddress.Parse("2409:1234:5678::1"), HasGateway: true);
+        var lan = new Candidate(IPAddress.Parse(ipv4), Adapter: "Hyper-V Virtual Ethernet Adapter");
+        var expected = new AccountApiAddress(ipv4, false);
+        Assert.AreEqual(expected, AccountApiAddress.Resolve(listener, () => new[] { v6, lan }));
+        Assert.AreEqual(expected, AccountApiAddress.Resolve(listener, () => new[] { lan, v6 }));
+        var external = new Candidate(IPAddress.Parse("1.0.0.1"));
+        Assert.AreEqual(new AccountApiAddress("1.0.0.1", true),
+            AccountApiAddress.Resolve(listener, () => new[] { v6, lan, external }));
+    }
+
     [TestMethod]
-    public void AccountApiFormatsPublicIpv6AndDistinguishesItFromUniqueLocal()
+    public void AccountApiNormalizesMappedIpv4BeforeComparingAddressFamilies()
+    {
+        var mapped = new Candidate(IPAddress.Parse("::ffff:10.1.2.3"));
+        var v6 = new Candidate(IPAddress.Parse("2409:1234::1"), HasGateway: true);
+        Assert.AreEqual(new AccountApiAddress("10.1.2.3", false), SelectAccountAddress(v6, mapped));
+    }
+
+    [TestMethod]
+    public void AccountApiKeepsBracketedIpv6WhenNoUsableIpv4Exists()
     {
         var v6 = new Candidate(IPAddress.Parse("2606:4700:4700::1111"), HasGateway: true);
-        var lan = new Candidate(IPAddress.Parse("192.168.2.4"), HasGateway: true);
-        var selected = AccountApiAddress.Resolve("[::]", () => new[] { lan, v6 });
-        Assert.IsTrue(selected.IsPublic);
+        var linkLocal = new Candidate(IPAddress.Parse("169.254.1.2"));
+        var selected = AccountApiAddress.Resolve("[::]", () => new[] { linkLocal, v6 });
+        Assert.IsTrue(selected.IsIPv6);
         Assert.AreEqual("[2606:4700:4700::1111]", AccountApiConfiguration.FormatUriHost(selected.Host));
         Assert.AreEqual(new AccountApiAddress("fd12:3456::1", false),
             SelectAccountAddress(new Candidate(IPAddress.Parse("fd12:3456::1"))));
-        var v4 = new Candidate(IPAddress.Parse("1.0.0.1"), HasGateway: true);
-        Assert.AreEqual(new AccountApiAddress("1.0.0.1", true), SelectAccountAddress(v6, v4));
     }
 
     [DataTestMethod]

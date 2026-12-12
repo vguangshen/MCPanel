@@ -206,14 +206,19 @@ public partial class AccountApiPage : UserControl, INotifyPropertyChanged, IDisp
         EndpointText = AccountApiConfiguration.FormatUriHost(address.Host) + ":" + configuration.Port;
         var local = AccountApiManagerService.IsLoopbackAddress(effective);
         var fallback = local && !AccountApiManagerService.IsLoopbackAddress(configuration.BindAddress);
-        AccessScopeText = fallback ? "权限不足，已回退本机" : local ? "仅本机" :
-            address.IsPublic ? "公网 IP" : "本机 IP";
+        var wildcard = AccountApiAddress.IsWildcard(effective);
+        var noAdapter = wildcard && AccountApiManagerService.IsLoopbackAddress(address.Host);
+        AccessScopeText = fallback ? "权限不足，已回退本机" : local || noAdapter ? "仅本机" :
+            address.IsIPv6 ? "本机 IPv6" :
+            address.IsPublic ? "公网 IPv4" : "本机 IP";
         AddressHint = !snapshot.Enabled ? "服务未启用" :
             !snapshot.Reachable ? "等待服务响应" :
             fallback ? "请检查监听权限" :
             local ? "仅限本机访问" :
-            AccountApiManagerService.IsLoopbackAddress(address.Host) ? "未检测到可用网卡" :
-            address.IsPublic ? "公网连通性未验证" : "未检测到直连公网 IP";
+            noAdapter ? "未检测到可用网卡" :
+            address.IsIPv6 ? (wildcard ? "未检测到可用 IPv4" : "按配置监听 IPv6") :
+            address.IsPublic ? "公网连通性未验证" :
+            wildcard ? "未检测到直连公网 IPv4" : "按配置地址监听";
     }
 
     private static string BuildDatabaseSummary(AccountApiSnapshot snapshot)
