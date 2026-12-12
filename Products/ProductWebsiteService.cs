@@ -262,17 +262,17 @@ internal sealed class ProductWebsiteService
             if (tomcat.Port is <= 0 or > 65535)
             {
                 throw new InvalidOperationException(
-                    $"{productId} 的 Tomcat 端口配置无效，请先在产品管理中点击启动以自动修复绑定。");
+                    $"{productId} 的 Tomcat 端口配置无效，请检查 Tomcat 端口设置。");
             }
 
             return $"http://127.0.0.1:{tomcat.Port}/{tomcat.ProductId}/";
         }
 
         var iis = ProductDeploymentService.LoadIisDeploymentInfo(productId)
-            ?? throw new InvalidOperationException($"未找到 {productId} 的 IIS 或 Tomcat 部署信息，请先修复产品绑定。");
+            ?? throw new InvalidOperationException($"未找到 {productId} 的 IIS 或 Tomcat 部署信息，请检查网站部署配置。");
         if (iis.Port is <= 0 or > 65535)
         {
-            throw new InvalidOperationException($"{productId} 的 IIS 端口配置无效，请先修复产品绑定。");
+            throw new InvalidOperationException($"{productId} 的 IIS 端口配置无效，请检查网站部署配置。");
         }
 
         return $"http://127.0.0.1:{iis.Port}{iis.ApplicationPath.TrimEnd('/')}/";

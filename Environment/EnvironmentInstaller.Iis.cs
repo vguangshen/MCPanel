@@ -49,12 +49,14 @@ public sealed partial class EnvironmentInstaller
         AtomicFile.WriteAllText(repairMarker, "IIS 配置尚未完成，请执行修复配置。", Encoding.UTF8);
         progress(InstallingProgress(35, repairOnly ? "正在修复 IIS 配置..." : "正在启用 IIS 组件...", 8));
         await RunElevatedPowerShellAsync(script, progress, 10, 95, cancellationToken, requireExistingAdministrator: true);
+        progress(InstallingProgress(96, "正在检查 Web 目录和已有 IIS 软件的读写权限...", 96));
+        await Task.Run(() => WebDirectorySecurity.RepairPermissions(requireIis: true), cancellationToken);
         PathUtil.TryDeleteFile(repairMarker);
         EnvironmentRuntimeService.InvalidateIisModuleProbe();
         PathUtil.TryDeleteFile(IisInstallRestartMarkerPath);
         PathUtil.TryDeleteFile(IisPendingUninstallMarker);
         PathUtil.TryDeleteFile(IisUninstalledMarker);
-        progress(InstallingProgress(100, "IIS 安装和基础配置完成。"));
+        progress(InstallingProgress(100, "IIS 配置与网站目录授权完成。"));
     }
 
     internal static string BuildIisScript(string rewriteMsi, bool repairOnly = false)

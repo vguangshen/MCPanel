@@ -121,9 +121,8 @@ public partial class MainWindow
                         definition.JavaDocBase == existing.JavaDocBase && definition.Architecture == existing.Architecture &&
                         definition.DetectedArchitecture == existing.DetectedArchitecture && definition.IisRuntime == existing.IisRuntime)
                         return "平台名称已保存。";
-                    var result = await Task.Run(async () => java
-                        ? await _deploymentService.RepairTomcatBindingAsync(selectedProduct, definition.Path, token)
-                        : await _deploymentService.RepairIisBindingAsync(selectedProduct, definition.Path, token), token);
+                    var result = await Task.Run(() => ProductDeploymentService.BindLocalPlatformAsync(
+                        selectedProduct, definition.Path, java, token), token);
                     return result.Message;
                 }, token);
             };
@@ -330,6 +329,14 @@ private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) =>
         }
 
         TrackQueueTomcatRestart(item);
+        if (item.IsFailed && WebPermissionDiagnostic.IsDiagnostic(progress.Message))
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (IsVisible) PanelDialogService.ShowWarning(this, WebPermissionDiagnostic.Title,
+                    $"软件编号：{item.ProductId}\n{progress.Message}");
+            }));
+        }
     }
 
     private ProductItem? FindProduct(string productId) =>
@@ -718,27 +725,6 @@ private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) =>
         }
 
         ShellOpen.File(inetMgr);
-    }
-
-    internal async void InstalledProductRepair_Click(object sender, RoutedEventArgs e)
-    {
-        if (((FrameworkElement)sender).DataContext is not InstalledProductItem item)
-        {
-            return;
-        }
-
-        try
-        {
-            var result = item.IsTomcatDeployment
-                ? await _deploymentService.RepairTomcatBindingAsync(item.Product, item.InstallPath)
-                : await _deploymentService.RepairIisBindingAsync(item.Product, item.InstallPath);
-            item.RefreshRuntime();
-            MessageBox.Show(result.Message, "网站", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"修复{(item.IsTomcatDeployment ? " Tomcat" : " IIS")}绑定失败：{ex.Message}", "网站", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
     }
 
     internal async void InstalledProductDomain_Click(object sender, RoutedEventArgs e)

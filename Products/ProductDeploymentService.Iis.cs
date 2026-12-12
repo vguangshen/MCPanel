@@ -12,31 +12,6 @@ namespace MCPanel;
 // IIS deployment: site/application binding, application pool runtime and the IIS state records.
 public sealed partial class ProductDeploymentService
 {
-    public async Task<ProductDeploymentResult> RepairIisBindingAsync(ProductItem product, string installedPath, CancellationToken cancellationToken = default)
-    {
-        if (product.IsExternalPlatform)
-        {
-            await WebDirectorySecurity.EnsureManagedProductAccessAsync(installedPath, cancellationToken);
-            var externalResult = await DeployToIisAsync(product, installedPath, cancellationToken);
-            await NginxProductProxyService.TrySyncAsync(cancellationToken);
-            return externalResult;
-        }
-        if (!Directory.Exists(installedPath))
-        {
-            throw new DirectoryNotFoundException($"产品安装目录不存在：{installedPath}");
-        }
-
-        await WebDirectorySecurity.EnsureManagedProductAccessAsync(installedPath, cancellationToken);
-        var configuration = ProductConfigurationService.Apply(product, installedPath, installedPath, isTomcatProduct: false);
-        var result = await DeployToIisAsync(product, installedPath, cancellationToken);
-        if (configuration.Changed)
-        {
-            result = result with { Message = $"{result.Message}{Environment.NewLine}{configuration.Message}。" };
-        }
-        await NginxProductProxyService.TrySyncAsync(cancellationToken);
-        return result;
-    }
-
     public static IisProductDeploymentInfo? LoadIisDeploymentInfo(string productId)
     {
         ReconcileRuntimeDeploymentState();
@@ -160,7 +135,7 @@ public sealed partial class ProductDeploymentService
             await FileCompat.WriteAllTextAsync(indexFile, "<!doctype html><meta charset=\"utf-8\"><title>MCPanel</title><h1>MCPanel</h1>", new UTF8Encoding(false), cancellationToken);
         }
 
-        var script = Path.Combine(ComponentPaths.WorkRoot, $"bind-iis-{safeName}.ps1");
+        var script = Path.Combine(ComponentPaths.WorkRoot, $"bind-iis-{safeName}-{Guid.NewGuid():N}.ps1");
         Directory.CreateDirectory(Path.GetDirectoryName(script)!);
         var enable32Bit = !string.Equals(product.SysType?.Trim(), "64", StringComparison.OrdinalIgnoreCase);
         var managedPipelineMode = ResolveIisPipelineMode(product.RunEnvironment, managedRuntimeVersion);
@@ -260,7 +235,7 @@ public sealed partial class ProductDeploymentService
             cancellationToken: cancellationToken);
         if (result.ExitCode != 0)
         {
-            throw new InvalidOperationException($"IIS 配置脚本执行失败，退出码：{result.ExitCode}。");
+            throw WebPermissionDiagnostic.ScriptFailure(scriptPath, $"IIS 配置脚本执行失败，退出码：{result.ExitCode}。");
         }
     }
 

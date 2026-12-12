@@ -161,7 +161,7 @@ public sealed partial class EnvironmentRuntimeService
                 var tomcatPorts = TomcatRuntimeProbe.ReadHttpPorts(tomcatRoot).ToArray();
                 if (tomcatPorts.Length == 0)
                 {
-                    throw new InvalidDataException("Tomcat server.xml 中没有可用的 HTTP 端口。请先修复产品绑定。");
+                    throw new InvalidDataException("Tomcat server.xml 中没有可用的 HTTP 端口。请检查 Tomcat 连接器配置。");
                 }
 
                 if (TomcatProductInstanceManager.IsSharedTomcatRunning())

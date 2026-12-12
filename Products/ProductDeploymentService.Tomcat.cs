@@ -17,31 +17,6 @@ public sealed partial class ProductDeploymentService
     private static readonly SemaphoreSlim TomcatConfigurationLock = new(1, 1);
     private static readonly Mutex TomcatConfigurationMutex = new(false, "Local\\MCPanel.TomcatConfiguration.v1");
 
-    public async Task<ProductDeploymentResult> RepairTomcatBindingAsync(ProductItem product, string installedPath, CancellationToken cancellationToken = default)
-    {
-        if (product.IsExternalPlatform)
-        {
-            await WebDirectorySecurity.EnsureManagedProductAccessAsync(installedPath, cancellationToken);
-            var externalResult = await DeployToTomcatAsync(product, installedPath, installedPath, cancellationToken);
-            await NginxProductProxyService.TrySyncAsync(cancellationToken);
-            return externalResult;
-        }
-        if (!Directory.Exists(installedPath))
-        {
-            throw new DirectoryNotFoundException($"产品安装目录不存在：{installedPath}");
-        }
-
-        await WebDirectorySecurity.EnsureManagedProductAccessAsync(installedPath, cancellationToken);
-        var configuration = ProductConfigurationService.Apply(product, installedPath, installedPath, isTomcatProduct: true);
-        var result = await DeployToTomcatAsync(product, installedPath, installedPath, cancellationToken);
-        if (configuration.Changed)
-        {
-            result = result with { Message = $"{result.Message}{Environment.NewLine}{configuration.Message}。" };
-        }
-        await NginxProductProxyService.TrySyncAsync(cancellationToken);
-        return result;
-    }
-
     public static TomcatProductDeploymentInfo? LoadTomcatDeploymentInfo(string productId)
     {
         ReconcileRuntimeDeploymentState();

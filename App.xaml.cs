@@ -93,7 +93,9 @@ public partial class App : Application
             if (e.Args.Contains(WebDirectorySecurity.RepairArgument, StringComparer.OrdinalIgnoreCase))
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
-                Shutdown(WebDirectorySecurity.RunRepair());
+                Shutdown(WebDirectorySecurity.RunRepair(e.Args.SkipWhile(arg =>
+                    !string.Equals(arg, WebDirectorySecurity.RepairArgument, StringComparison.OrdinalIgnoreCase))
+                    .Skip(1).FirstOrDefault()));
                 return;
             }
             if (e.Args.Contains(InstallationCleanupWorker.Argument, StringComparer.OrdinalIgnoreCase))
@@ -404,8 +406,7 @@ public partial class App : Application
         {
             WriteLifecycleError("升级后网站目录权限修复失败", error);
             if (!_isExiting && !Dispatcher.HasShutdownStarted)
-                MessageBox.Show("MCGoPanel 未能完成网站目录权限修复。请以管理员身份重新打开 MCGoPanel 重试，"
-                    + "或在产品管理中修复绑定。\n\n" + error.Message, "网站目录权限", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("MCGoPanel 未能完成网站目录权限修复。请以管理员身份重新打开 MCGoPanel 重试。\n\n" + error.Message, "网站目录权限", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

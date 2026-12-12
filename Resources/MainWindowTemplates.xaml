@@ -403,7 +403,7 @@
                         </Grid.RowDefinitions>
                         <StackPanel>
                             <TextBlock Text="网站管理" Foreground="{DynamicResource TextBrush}" FontSize="13" FontWeight="SemiBold" />
-                            <TextBlock Text="打开、维护部署绑定，或从面板中移除该产品。"
+                            <TextBlock Text="管理网站、配置域名与 SSL，或从面板中移除该产品。"
                                        Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0"
                                        TextWrapping="Wrap" />
                         </StackPanel>
@@ -426,9 +426,6 @@
                                     VerticalAlignment="Center"
                                     Visibility="{Binding IsIisDeployment, Converter={StaticResource BooleanToVisibility}}"
                                     Click="InstalledProductIis_Click" />
-                            <Button Content="修复绑定" Style="{DynamicResource WebsiteActionButton}" Margin="0,0,8,0"
-                                    VerticalAlignment="Center"
-                                    Click="InstalledProductRepair_Click" />
                             <Button Content="编辑平台" Style="{DynamicResource WebsiteActionButton}" Margin="0,0,8,0"
                                     Visibility="{Binding Product.IsExternalPlatform, Converter={StaticResource BooleanToVisibility}}" Click="EditLocalPlatform_Click" />
                             <Button Content="域名与 SSL" Style="{DynamicResource WebsiteActionButton}" Margin="0,0,8,0"

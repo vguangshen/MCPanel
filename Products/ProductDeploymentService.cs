@@ -20,6 +20,17 @@ public sealed record TomcatProductDeploymentInfo(string ProductId, string Servic
 
 public sealed partial class ProductDeploymentService
 {
+    internal static async Task<ProductDeploymentResult> BindLocalPlatformAsync(ProductItem product,
+        string path, bool java, CancellationToken cancellationToken)
+    {
+        await WebDirectorySecurity.EnsureManagedProductAccessAsync(path, cancellationToken);
+        var result = java
+            ? await DeployToTomcatAsync(product, path, path, cancellationToken)
+            : await DeployToIisAsync(product, path, cancellationToken);
+        await NginxProductProxyService.TrySyncAsync(cancellationToken);
+        return result;
+    }
+
     public void PruneStaleDeploymentState()
     {
         var stateDirectory = ComponentPaths.ProductStateRoot;

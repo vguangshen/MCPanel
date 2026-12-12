@@ -791,7 +791,9 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
             iisCoreInstalledButNeedsRepair ? EnvironmentResultKind.Warning : EnvironmentResultKind.Failure,
             fullMessage,
             !string.IsNullOrWhiteSpace(logPath) && File.Exists(logPath) ? logPath : null);
-        if (dialogTitle is not null)
+        if (WebPermissionDiagnostic.IsDiagnostic(fullMessage))
+            PanelDialogService.ShowWarning(this, WebPermissionDiagnostic.Title, exception.Message);
+        else if (dialogTitle is not null)
         {
             ShowOperationFailureDialog(fullMessage, logPath, dialogTitle);
         }

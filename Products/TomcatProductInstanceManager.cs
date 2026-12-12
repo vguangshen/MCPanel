@@ -140,7 +140,7 @@ public sealed class TomcatProductInstanceManager
     public async Task<string> StartAsync(string productId, bool catalinaMode, CancellationToken cancellationToken = default)
     {
         var info = ProductDeploymentService.LoadTomcatDeploymentInfo(productId)
-            ?? throw new InvalidOperationException($"未找到 {productId} 的 Tomcat 部署信息，请先修复绑定。");
+            ?? throw new InvalidOperationException($"未找到 {productId} 的 Tomcat 部署信息，请检查 Tomcat 部署配置。");
         var tomcatHome = FindTomcatRoot()
             ?? throw new DirectoryNotFoundException("未找到 Tomcat 安装目录。");
 

@@ -114,7 +114,7 @@ public sealed partial class ReliabilityTests
             "YX030211", "v4.0", "Integrated", true, 8089);
         StringAssert.Contains(script, "/text:processModel.identityType");
         StringAssert.Contains(script, "IIS AppPool");
-        StringAssert.Contains(script, "AreAccessRulesProtected");
+        StringAssert.Contains(script, "Set-McPanelIisAcl $item");
         StringAssert.Contains(script, "ReparsePoint");
         var grant = script.IndexOf("Grant-McPanelIisProductAccess $managedWebRoot $appRoot $poolName $appcmd", StringComparison.Ordinal);
         var start = script.IndexOf("start apppool", StringComparison.Ordinal);

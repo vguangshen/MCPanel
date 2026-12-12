@@ -650,7 +650,7 @@ public sealed class CustomWebsiteService
         cancellationToken.ThrowIfCancellationRequested();
         if (process.ExitCode != 0)
         {
-            throw new InvalidOperationException($"IIS 网站管理脚本执行失败，退出码：{process.ExitCode}。");
+            throw WebPermissionDiagnostic.ScriptFailure(scriptFile, $"IIS 网站管理脚本执行失败，退出码：{process.ExitCode}。");
         }
     }
 

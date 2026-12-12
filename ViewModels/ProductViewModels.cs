@@ -157,7 +157,7 @@ public sealed class InstalledProductItem : ObservableObject
         if (IsTomcatDeployment)
         {
             SiteDisplayText = $"Tomcat / {ProductId}";
-            PoolDisplayText = "可通过管理菜单修复绑定";
+            PoolDisplayText = "未找到 Tomcat 部署信息";
             Url = string.Empty;
             return;
         }

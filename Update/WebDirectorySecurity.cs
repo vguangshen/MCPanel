@@ -11,8 +11,10 @@ namespace MCPanel;
 internal static class WebDirectorySecurity
 {
     internal const string RepairArgument = "--repair-managed-web-permissions";
-    // v3 also grants IUSR on IIS product folders (impersonating ASP.NET sites).
-    private const string MigrationFile = "web-permissions-v3.completed";
+    private const string MigrationFile = "web-permissions-v4.completed";
+    private static string IisMarkerPath => Path.Combine(ComponentPaths.StoreDataRoot, "iis-permissions-v4.completed");
+    private static string AppCmd => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+        "System32", "inetsrv", "appcmd.exe");
 
     /// <summary>IIS's anonymous user, which impersonating ASP.NET pages run file access as.</summary>
     internal static readonly SecurityIdentifier AnonymousIisUser = new("S-1-5-17");
@@ -60,12 +62,16 @@ internal static class WebDirectorySecurity
     }
 
     internal static void EnsureTreeAccess(string root, IEnumerable<SecurityIdentifier> accounts,
-        bool repairProtectedChildren)
+        bool repairProtectedChildren, bool iisProduct = false)
     {
         RejectReparseAncestors(root);
         var identities = accounts.Distinct().ToArray();
         var rootDirectory = new DirectoryInfo(root);
-        EnsureAcl(rootDirectory, identities, onlyIfProtected: false);
+        try { EnsureAcl(rootDirectory, identities, iisProduct); }
+        catch (UnauthorizedAccessException error) when (!WebPermissionDiagnostic.IsDiagnostic(error.Message))
+        {
+            throw new UnauthorizedAccessException(WebPermissionDiagnostic.Describe(root, null, 0, error.Message), error);
+        }
         if (!repairProtectedChildren) return;
 
         var pending = new Stack<DirectoryInfo>();
@@ -88,25 +94,30 @@ internal static class WebDirectorySecurity
                         if (directory.FullName.Equals(rootDirectory.FullName, StringComparison.OrdinalIgnoreCase) &&
                             item.Name.Equals(".downloads", StringComparison.OrdinalIgnoreCase))
                             continue;
-                        EnsureAcl(item, identities, onlyIfProtected: true);
+                        EnsureAcl(item, identities, iisProduct);
                         if (item is DirectoryInfo child) pending.Push(child);
                     }
                     catch (Exception error)
                     {
-                        failures.Add(new IOException("网站权限检查失败：" + item.FullName, error));
+                        failures.Add(AccessFailure(item.FullName, error));
                     }
                 }
             }
             catch (Exception error)
             {
-                failures.Add(new IOException("网站目录检查失败：" + directory.FullName, error));
+                failures.Add(AccessFailure(directory.FullName, error));
             }
         }
         if (failures.Count != 0)
             throw new AggregateException("部分网站目录权限未能修复。", failures);
     }
 
-    private static void EnsureAcl(FileSystemInfo item, SecurityIdentifier[] accounts, bool onlyIfProtected)
+    private static IOException AccessFailure(string path, Exception error) =>
+        new(error is UnauthorizedAccessException && !WebPermissionDiagnostic.IsDiagnostic(error.Message)
+            ? WebPermissionDiagnostic.Describe(path, null, 0, error.Message)
+            : "网站权限检查失败：" + path, error);
+
+    private static void EnsureAcl(FileSystemInfo item, SecurityIdentifier[] accounts, bool iisProduct)
     {
         var directory = item as DirectoryInfo;
         FileSystemSecurity security = directory is not null
@@ -115,28 +126,31 @@ internal static class WebDirectorySecurity
         var inheritance = directory is not null ? DirectoryInheritance : InheritanceFlags.None;
         var rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().ToArray();
 
-        // Respect explicit deny rules; do not claim successful repair if
-        // a required account is expressly denied write access.
-        const FileSystemRights write = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.Delete;
-        if (rules.Any(rule => rule.AccessControlType == AccessControlType.Deny &&
+        // An inherited grant cannot override a direct deny on a child.
+        var required = FileSystemRights.Modify;
+        if (iisProduct && directory is not null) required |= FileSystemRights.DeleteSubdirectoriesAndFiles;
+        foreach (var rule in rules)
+        {
+            if (rule.AccessControlType == AccessControlType.Deny &&
                 accounts.Contains((SecurityIdentifier)rule.IdentityReference) &&
                 (rule.PropagationFlags & PropagationFlags.InheritOnly) == 0 &&
-                (rule.FileSystemRights & write) != 0))
-            throw new UnauthorizedAccessException("存在拒绝运行账户写入的 ACL：" + item.FullName);
-
-        if (onlyIfProtected && !security.AreAccessRulesProtected) return;
+                (rule.FileSystemRights & required) != 0)
+                throw new UnauthorizedAccessException(WebPermissionDiagnostic.Describe(item.FullName,
+                    (SecurityIdentifier)rule.IdentityReference, rule.FileSystemRights & required,
+                    "Windows 访问控制规则明确拒绝了该账户的权限。"));
+        }
         var changed = false;
         foreach (var account in accounts)
         {
             var present = rules.Any(rule => rule.AccessControlType == AccessControlType.Allow &&
                 account.Equals(rule.IdentityReference) &&
-                (rule.FileSystemRights & FileSystemRights.Modify) == FileSystemRights.Modify &&
+                (rule.FileSystemRights & required) == required &&
                 (rule.InheritanceFlags & inheritance) == inheritance &&
                 rule.PropagationFlags == PropagationFlags.None);
             if (present) continue;
 
             security.AddAccessRule(new FileSystemAccessRule(account,
-                FileSystemRights.Modify | FileSystemRights.Synchronize, inheritance,
+                required | FileSystemRights.Synchronize, inheritance,
                 PropagationFlags.None, AccessControlType.Allow));
             changed = true;
         }
@@ -150,34 +164,87 @@ internal static class WebDirectorySecurity
             File.SetAccessControl(item.FullName, (FileSecurity)security);
     }
 
-    internal static void MarkMigrationComplete() => AtomicFile.WriteAllText(MarkerPath, "3");
+    internal static bool NeedsMigration(bool webComplete, bool hasIis, bool iisComplete) =>
+        !webComplete || (hasIis && !iisComplete);
 
-    internal static bool MigrationNeeded => !File.Exists(MarkerPath);
+    internal static bool MigrationNeeded =>
+        NeedsMigration(File.Exists(MarkerPath), File.Exists(AppCmd), File.Exists(IisMarkerPath));
 
-    internal static int RunRepair()
+    internal static int RunRepair(string? request = null)
     {
         if (!ProcessRunner.IsAdministrator()) return 5;
         try
         {
-            InstallDirectorySecurity.EnsureWebAccess(ComponentPaths.ApplicationRoot,
-                InstallDirectorySecurity.WebServiceAccounts(), repairProtectedChildren: true);
-            RepairExistingIisApplications();
-            MarkMigrationComplete();
-            PanelLog.Write(LogPath, "已检查 web 根目录、受保护子目录及 IIS 应用程序池权限。");
+            RepairPermissions(requireIis: false);
             return 0;
         }
         catch (Exception error)
         {
-            PanelLog.Write(LogPath, "修复 web 目录权限失败", error);
+            if (Guid.TryParseExact(request, "N", out var id))
+            {
+                try { AtomicFile.WriteAllText(ReportPath(id), error.Message); }
+                catch (Exception writeError) { PanelLog.Write(LogPath, "保存权限诊断失败", writeError); }
+            }
             return 1;
         }
     }
 
-    private static void RepairExistingIisApplications()
-    {
-        var appcmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "inetsrv", "appcmd.exe");
-        if (!File.Exists(appcmd)) return;
+    private static string ReportPath(Guid id) => PanelLog.WorkLog($"web-permissions-{id:N}.error");
 
+    internal static void RepairPermissions(bool requireIis)
+    {
+        try
+        {
+            if (!ProcessRunner.IsAdministrator())
+                throw new UnauthorizedAccessException("网站目录授权需要管理员权限。");
+            if (File.Exists(MarkerPath)) File.Delete(MarkerPath);
+            if (File.Exists(IisMarkerPath)) File.Delete(IisMarkerPath);
+            var failures = new List<Exception>();
+            try
+            {
+                InstallDirectorySecurity.EnsureWebAccess(ComponentPaths.ApplicationRoot,
+                    InstallDirectorySecurity.WebServiceAccounts(), repairProtectedChildren: true);
+                AtomicFile.WriteAllText(MarkerPath, "4");
+            }
+            catch (AggregateException error)
+            {
+                // A broken descendant must not prevent the other pools receiving their grants.
+                failures.Add(error);
+            }
+
+            var hasIis = File.Exists(AppCmd);
+            if (hasIis)
+            {
+                try
+                {
+                    RepairExistingIisApplications(AppCmd);
+                    AtomicFile.WriteAllText(IisMarkerPath, "4");
+                }
+                catch (Exception error) { failures.Add(error); }
+            }
+            else if (requireIis) failures.Add(new FileNotFoundException("未找到 IIS 配置工具。", AppCmd));
+            if (failures.Count > 0) throw new AggregateException(failures);
+            if (!hasIis)
+            {
+                PanelLog.Write(LogPath, "Web 目录已授权，检测到 IIS 后再检查站点权限。");
+                return;
+            }
+            PanelLog.Write(LogPath, "已检查 web 目录及 IIS 应用程序池、IIS_IUSRS 和 IUSR 权限。");
+        }
+        catch (Exception error)
+        {
+            PanelLog.Write(LogPath, "修复 web 目录权限失败", error);
+            var detail = WebPermissionDiagnostic.Detail(error);
+            throw new IOException($"网站目录授权失败：{detail} 请查看 StoreData\\Work\\web-permissions.log。", error);
+        }
+    }
+
+    internal static void EnsureIisProductAccess(string physical, SecurityIdentifier sid) =>
+        EnsureTreeAccess(physical, new[] { sid, AnonymousIisUser, InstallDirectorySecurity.IisUsers },
+            repairProtectedChildren: true, iisProduct: true);
+
+    private static void RepairExistingIisApplications(string appcmd)
+    {
         string Read(string arguments)
         {
             var result = ProcessRunner.RunSynchronously(appcmd, arguments, Path.GetDirectoryName(appcmd),
@@ -209,7 +276,7 @@ internal static class WebDirectorySecurity
                 var sid = InstallDirectorySecurity.ResolveServiceAccount(account)
                     ?? throw new IOException("无法识别 IIS 应用程序池账户：" + pool);
                 // The pool identity runs the site; IUSR is who an impersonating page writes as.
-                EnsureTreeAccess(physical, new[] { sid, AnonymousIisUser }, repairProtectedChildren: true);
+                EnsureIisProductAccess(physical, sid);
             }
             catch (Exception error)
             {
@@ -224,14 +291,19 @@ internal static class WebDirectorySecurity
     {
         if (ProcessRunner.IsAdministrator())
         {
-            if (await Task.Run(RunRepair, cancellationToken) == 0) return;
+            await Task.Run(() => RepairPermissions(requireIis: false), cancellationToken);
+            return;
         }
-        else
+        var id = Guid.NewGuid();
+        var report = ReportPath(id);
+        try
         {
             var result = await ProcessRunner.RunAsync(Path.Combine(ComponentPaths.ApplicationRoot, "MCPanel.exe"),
-                RepairArgument, ComponentPaths.ApplicationRoot, elevated: true, cancellationToken: cancellationToken);
+                $"{RepairArgument} {id:N}", ComponentPaths.ApplicationRoot, elevated: true, cancellationToken: cancellationToken);
             if (result.ExitCode == 0) return;
+            if (File.Exists(report)) throw new UnauthorizedAccessException(File.ReadAllText(report));
         }
+        finally { PathUtil.TryDeleteFile(report); }
         throw new UnauthorizedAccessException("修复网站目录权限失败，请查看 StoreData\\Work\\web-permissions.log。");
     }
 
@@ -256,6 +328,8 @@ internal static class WebDirectorySecurity
         catch (Exception error)
         {
             PanelLog.Write(LogPath, "修复产品目录权限失败：" + path, error);
+            var detail = WebPermissionDiagnostic.Detail(error);
+            if (WebPermissionDiagnostic.IsDiagnostic(detail)) throw new UnauthorizedAccessException(detail, error);
             throw;
         }
     }

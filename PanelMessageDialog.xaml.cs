@@ -37,7 +37,19 @@ public sealed partial class PanelMessageDialog : PanelModalWindow
             _ => (Brush)FindResource("DialogPrimaryBrush")
         };
 
-        BuildButtons(buttons);
+        if (buttons == MessageBoxButton.OK && WebPermissionDiagnostic.IsDiagnostic(message))
+        {
+            Title = TitleText.Text = WebPermissionDiagnostic.Title;
+            AddDiagnosticAction("打开目录", () =>
+            {
+                var directory = WebPermissionDiagnostic.Folder(message)
+                    ?? throw new System.IO.DirectoryNotFoundException("未找到可打开的受管软件目录。");
+                ShellOpen.Folder(directory);
+            });
+            AddDiagnosticAction("查看日志", () => ShellOpen.File(WebPermissionDiagnostic.LogPath));
+            AddButton("关闭", MessageBoxResult.OK, primary: true, isDefault: true);
+        }
+        else BuildButtons(buttons);
     }
 
     public MessageBoxResult Result { get; private set; } = MessageBoxResult.Cancel;
@@ -45,6 +57,20 @@ public sealed partial class PanelMessageDialog : PanelModalWindow
     public void ApplyTheme(bool dark)
     {
         PanelThemeService.Apply(dark, Resources);
+    }
+
+    private void AddDiagnosticAction(string label, Action action)
+    {
+        var button = new Button
+        {
+            Content = label, Style = (Style)FindResource("DialogButton"), Margin = new Thickness(8, 0, 0, 0)
+        };
+        button.Click += (_, _) =>
+        {
+            try { action(); }
+            catch (Exception error) { PanelDialogService.ShowWarning(this, label, error.Message); }
+        };
+        ButtonsPanel.Children.Add(button);
     }
 
     private void BuildButtons(MessageBoxButton buttons)

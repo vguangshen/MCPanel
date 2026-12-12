@@ -3,7 +3,7 @@ namespace MCPanel;
 /// <summary>
 /// Shared by both elevated IIS binding paths. Grants Modify, only within the
 /// managed site's own directory and keeping existing ACLs, to the actual pool
-/// identity and to IUSR (S-1-5-17). Legacy ASP.NET products often impersonate
+/// identity, IIS_IUSRS and IUSR (S-1-5-17). Legacy ASP.NET products often impersonate
 /// (&lt;identity impersonate="true"/&gt;), so their setup pages write web.config
 /// as the anonymous user IUSR rather than the pool identity; IUSR used to
 /// write through "Authenticated Users" inherited from the drive, which the
@@ -20,6 +20,18 @@ internal static class ManagedIisPermissionsScript
             if ($path.Equals($downloads, [StringComparison]::OrdinalIgnoreCase) -or
                 $path.StartsWith($downloads + '\', [StringComparison]::OrdinalIgnoreCase)) { return }
 
+            $failure = @{ Path = $path; Account = ''; Mask = 0 }
+            trap {
+                $reason = $_.Exception.Message
+                try {
+                    $report = [IO.File]::Open($PSCommandPath + '.acl-error', [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+                    try {
+                        $data = [Text.Encoding]::UTF8.GetBytes((@($failure.Path, $failure.Account, $failure.Mask, $reason) -join "`n"))
+                        $report.Write($data, 0, $data.Length)
+                    } finally { $report.Dispose() }
+                } catch { }
+                throw $reason
+            }
             $directory = Get-Item -LiteralPath $path -Force -ErrorAction Stop
             if (!$directory.PSIsContainer) { throw ('网站目录不存在：' + $path) }
             for ($ancestor = $directory; $ancestor; $ancestor = $ancestor.Parent) {
@@ -47,48 +59,61 @@ internal static class ManagedIisPermissionsScript
                 default { throw ('未知的 IIS 应用程序池身份：' + $identityType) }
             }
 
-            $sids = @($sid, 'S-1-5-17') | Select-Object -Unique
-            function Set-McPanelIisAcl($item, $sid) {
+            $accounts = foreach ($value in (@($sid, 'S-1-5-17', 'S-1-5-32-568') | Select-Object -Unique)) {
+                New-Object System.Security.Principal.SecurityIdentifier -ArgumentList $value
+            }
+            function Set-McPanelIisAcl($item) {
+                $failure.Path = $item.FullName
                 if (([IO.File]::GetAttributes($item.FullName) -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
                     throw ('拒绝修改重解析点权限：' + $item.FullName)
                 }
                 $acl = $item.GetAccessControl()
-                $identity = New-Object System.Security.Principal.SecurityIdentifier -ArgumentList $sid
-                $modify = [Security.AccessControl.FileSystemRights]::Modify
-                $inheritance = if ($item.PSIsContainer) {
-                    [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
-                } else { [Security.AccessControl.InheritanceFlags]::None }
-                $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
-                $write = [Security.AccessControl.FileSystemRights]::WriteData -bor [Security.AccessControl.FileSystemRights]::AppendData -bor [Security.AccessControl.FileSystemRights]::Delete
-                $denied = @($rules | Where-Object {
-                    $_.IdentityReference.Equals($identity) -and
-                    $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Deny -and
-                    ($_.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -eq 0 -and
-                    ($_.FileSystemRights -band $write) -ne 0
-                }).Count -gt 0
-                if ($denied) { throw ('存在拒绝应用池写入的 ACL：' + $item.FullName) }
-                $present = @($rules | Where-Object {
-                    $_.IdentityReference.Equals($identity) -and
-                    $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
-                    ($_.FileSystemRights -band $modify) -eq $modify -and
-                    ($_.InheritanceFlags -band $inheritance) -eq $inheritance -and
-                    $_.PropagationFlags -eq [Security.AccessControl.PropagationFlags]::None
-                }).Count -gt 0
-                if ($present) { return }
-                $rights = if ($item.PSIsContainer) { '(OI)(CI)M' } else { 'M' }
-                $grant = '*' + $sid + ':' + $rights
-                & icacls.exe $item.FullName /grant $grant /L | Out-Host
-                if ($LASTEXITCODE -ne 0) { throw ('IIS 网站目录授权失败：' + $item.FullName + ' (icacls ' + $LASTEXITCODE + ')') }
+                $required = [Security.AccessControl.FileSystemRights]::Modify
+                $inheritance = [Security.AccessControl.InheritanceFlags]::None
+                if ($item -is [IO.DirectoryInfo]) {
+                    $required = $required -bor [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles
+                    $inheritance = [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
+                }
+                $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+                $changed = $false
+                foreach ($identity in $accounts) {
+                    $present = $false
+                    foreach ($rule in $rules) {
+                        if (!$rule.IdentityReference.Equals($identity)) { continue }
+                        if ($rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Deny) {
+                            if (($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -eq 0 -and
+                                ($rule.FileSystemRights -band $required) -ne 0) {
+                                $failure.Account = $identity.Value
+                                $failure.Mask = [int]($rule.FileSystemRights -band $required)
+                                throw 'Windows 访问控制规则明确拒绝了该账户的权限。'
+                            }
+                        } elseif (($rule.FileSystemRights -band $required) -eq $required -and
+                            ($rule.InheritanceFlags -band $inheritance) -eq $inheritance -and
+                            $rule.PropagationFlags -eq [Security.AccessControl.PropagationFlags]::None) {
+                            $present = $true
+                        }
+                    }
+                    if (!$present) {
+                        $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule -ArgumentList $identity,$required,$inheritance,([Security.AccessControl.PropagationFlags]::None),([Security.AccessControl.AccessControlType]::Allow)))
+                        $changed = $true
+                    }
+                }
+                if (!$changed) { return }
+                if (([IO.File]::GetAttributes($item.FullName) -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                    throw ('拒绝修改重解析点权限：' + $item.FullName)
+                }
+                $item.SetAccessControl($acl)
             }
-            foreach ($grantSid in $sids) { Set-McPanelIisAcl $directory $grantSid }
+            Set-McPanelIisAcl $directory
             $pending = New-Object 'System.Collections.Generic.Stack[System.IO.DirectoryInfo]'
             $pending.Push($directory)
             while ($pending.Count -gt 0) {
                 $current = $pending.Pop()
                 if (([IO.File]::GetAttributes($current.FullName) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+                $failure.Path = $current.FullName
                 foreach ($item in (Get-ChildItem -LiteralPath $current.FullName -Force -ErrorAction Stop)) {
                     if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-                    if ($item.GetAccessControl().AreAccessRulesProtected) { foreach ($grantSid in $sids) { Set-McPanelIisAcl $item $grantSid } }
+                    Set-McPanelIisAcl $item
                     if ($item.PSIsContainer) { $pending.Push($item) }
                 }
             }

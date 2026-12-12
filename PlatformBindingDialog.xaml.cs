@@ -105,6 +105,9 @@ public partial class PlatformBindingDialog : PanelModalWindow
                 ? ex.Message
                 : ex.GetBaseException().Message;
             EnvironmentOperationDiagnostics.RecordFailure("平台绑定", name, ex);
+            var detail = WebPermissionDiagnostic.Detail(ex);
+            if (!_closed && WebPermissionDiagnostic.IsDiagnostic(detail))
+                PanelDialogService.ShowWarning(this, WebPermissionDiagnostic.Title, detail);
         }
         finally
         {

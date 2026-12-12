@@ -121,9 +121,6 @@ public partial class MainWindowTemplates : ResourceDictionary
     private void InstalledProductIis_Click(object sender, RoutedEventArgs e) =>
         GetOwner(sender)?.InstalledProductIis_Click(sender, e);
 
-    private void InstalledProductRepair_Click(object sender, RoutedEventArgs e) =>
-        GetOwner(sender)?.InstalledProductRepair_Click(sender, e);
-
     private void InstalledProductDomain_Click(object sender, RoutedEventArgs e) =>
         GetOwner(sender)?.InstalledProductDomain_Click(sender, e);
 
