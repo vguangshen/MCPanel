@@ -40,6 +40,37 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+            <!-- Small icon action beside the password (修改 / 重置): quiet until hovered. -->
+            <Style x:Key="PasswordIconButton" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Width" Value="30" />
+                <Setter Property="Height" Value="30" />
+                <Setter Property="FontSize" Value="15" />
+                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="8">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Root" Property="Background" Value="{DynamicResource TonalBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TonalTextBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Root" Property="Opacity" Value="0.72" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Foreground" Value="{DynamicResource DisabledTextBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <!-- One option of the 有效期 segmented control: the one in force is filled. -->
             <Style x:Key="LinkValiditySegment" TargetType="RadioButton">
                 <Setter Property="Height" Value="26" />
@@ -171,7 +202,21 @@
                                 <Button DockPanel.Dock="Right" Content="复制" Style="{StaticResource RemoteLinkButton}" Click="CopyPassword_Click" IsEnabled="{Binding HasPassword}" AutomationProperties.Name="复制固定密码"/>
                                 <TextBlock Text="固定密码" Style="{StaticResource RemoteCaption}" VerticalAlignment="Center"/>
                             </DockPanel>
-                            <TextBlock Text="{Binding PasswordDisplayText}" FontFamily="Consolas" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.Name="固定密码"/>
+                            <!-- The password, with its two actions as icons under 复制. -->
+                            <DockPanel Margin="0,6,0,0">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                    <Button Style="{StaticResource PasswordIconButton}" Click="CustomPassword_Click" IsEnabled="{Binding CanManage}"
+                                            ToolTip="修改密码" AutomationProperties.Name="修改密码">
+                                        <local:PanelIcon Text="&#xE70F;" FontSize="15"/>
+                                    </Button>
+                                    <Button Style="{StaticResource PasswordIconButton}" Click="ResetPassword_Click" IsEnabled="{Binding CanManage}" Margin="2,0,0,0"
+                                            ToolTip="重置为新的 6 位数字密码" AutomationProperties.Name="重置密码">
+                                        <local:PanelIcon Text="&#xE72C;" FontSize="15"/>
+                                    </Button>
+                                </StackPanel>
+                                <TextBlock Text="{Binding PasswordDisplayText}" FontFamily="Consolas" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.Name="固定密码"/>
+                            </DockPanel>
                         </StackPanel>
                     </Grid>
                     <DockPanel Margin="0,16,0,0">
@@ -328,9 +373,7 @@
                     <Border Height="1" Background="{DynamicResource CardLineBrush}" Margin="0,14,0,12"/>
                     <TextBlock Visibility="{Binding MissingVisibility}" Style="{StaticResource RemoteCaption}" TextWrapping="Wrap" Text="安装需要管理员授权。服务随系统启动，安装后可在这里查看设备 ID 和固定密码。"/>
                     <WrapPanel Visibility="{Binding InstalledVisibility}">
-                        <Button Content="修改密码" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Click="CustomPassword_Click" IsEnabled="{Binding CanManage}"/>
-                        <Button Content="重置密码" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="8,0,0,0" Click="ResetPassword_Click" IsEnabled="{Binding CanManage}"/>
-                        <Button Content="重新安装" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="8,0,0,0" Click="Install_Click" IsEnabled="{Binding CanInstall}"/>
+                        <Button Content="重新安装" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Click="Install_Click" IsEnabled="{Binding CanInstall}"/>
                         <Button x:Name="UninstallButton" Content="卸载" Style="{DynamicResource RoundedRectDangerButton}" Height="30" Padding="11,0" FontSize="12" Margin="8,0,0,0" Click="Uninstall_Click" IsEnabled="{Binding CanManage}"/>
                     </WrapPanel>
                 </StackPanel>
