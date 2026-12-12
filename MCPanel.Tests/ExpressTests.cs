@@ -15,7 +15,7 @@ namespace MCPanel.Tests;
 public sealed partial class ReliabilityTests
 {
     [TestMethod]
-    public void ExpressNavigationOpensInlineEditor()
+    public void ExpressNavigationOpensModalEditor()
     {
         RunWebsiteUiTest(() =>
         {
@@ -35,22 +35,87 @@ public sealed partial class ReliabilityTests
                 window.UpdateLayout();
                 var page = (ExpressPage)window.FindName("ExpressPageControl");
                 Assert.IsTrue(page.IsVisible);
-                FindVisualChildren<Button>(page).Single(b => Equals(b.Content, "新增网站"))
-                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-                window.UpdateLayout();
-                Assert.AreEqual("/", ((ExpressApp)((ComboBox)page.FindName("Apps")).SelectedItem).Path);
+                Assert.IsFalse(FindVisualChildren<TextBox>(page).Any());
+                var sites = (ItemsControl)page.FindName("Sites");
+                var before = sites.Items.Count;
                 SaveVectorIconPreview(window, 800, 632, "express");
-                var choices = (ComboBox)page.FindName("Candidates");
-                choices.ItemsSource = new[] { new ExpressCandidate(
-                    new ExpressSite { Name = "导入测试", ImportKey = "test-site", LocalOnly = true }, "applicationhost.config", "") };
-                choices.SelectedIndex = 0;
-                var import = FindVisualChildren<Button>(page).Single(b => Equals(b.Content, "全部导入"));
-                import.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                void Open(string action, Action<ExpressSettingsDialog> check)
+                {
+                    Exception? failure = null;
+                    window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() =>
+                    {
+                        var editor = window.OwnedWindows.OfType<ExpressSettingsDialog>().Single();
+                        try { editor.UpdateLayout(); check(editor); }
+                        catch (Exception error) { failure = error; }
+                        finally { if (editor.IsVisible) editor.Close(); }
+                    }));
+                    FindVisualChildren<Button>(page).Single(b => b.Content.ToString()!.StartsWith(action, StringComparison.Ordinal))
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if (failure != null) throw failure;
+                    window.UpdateLayout();
+                }
+                Open("新增网站", editor =>
+                {
+                    Assert.AreEqual("/", ((ExpressApp)((ComboBox)editor.FindName("Apps")).SelectedItem).Path);
+                    SaveVectorIconPreview(editor, 800, 632, "express-editor");
+                    ((TextBox)editor.FindName("SiteName")).Text = "取消新增";
+                });
+                Assert.AreEqual(before, sites.Items.Count);
+                Open("导入网站", editor =>
+                {
+                    var choices = (ComboBox)editor.FindName("Candidates");
+                    var example = new ExpressSite { Name = "培训平台", Port = 18080, ImportKey = "test-site", LocalOnly = true };
+                    example.Applications[0].Folder = @"D:\Web\Training";
+                    choices.ItemsSource = new[] { new ExpressCandidate(
+                        example, "applicationhost.config", "") };
+                    choices.SelectedIndex = 0;
+                    var import = (Button)editor.FindName("All");
+                    import.IsEnabled = true;
+                    import.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                });
+                Assert.AreEqual(before + 1, sites.Items.Count);
+                Assert.IsTrue(FindVisualChildren<TextBlock>(page).Any(t => t.Text == "培训平台"));
+                SaveVectorIconPreview(window, 800, 632, "express-sites");
+                Open("回收设置", editor =>
+                {
+                    Assert.AreEqual(3, FindVisualChildren<TextBox>((StackPanel)editor.FindName("PolicyForm")).Count());
+                    SaveVectorIconPreview(editor, 800, 632, "express-policy");
+                });
+                Open("编辑", editor =>
+                {
+                    Assert.AreEqual("培训平台", ((TextBox)editor.FindName("SiteName")).Text);
+                    Assert.AreEqual(0, ((ComboBox)editor.FindName("Access")).SelectedIndex);
+                    ((TextBox)editor.FindName("SiteName")).Text = "取消编辑";
+                });
+                Assert.IsTrue(FindVisualChildren<TextBlock>(page).Any(t => t.Text == "培训平台"));
+                var folder = CreateTemporaryDirectory();
+                try
+                {
+                    Open("编辑", editor =>
+                    {
+                        var input = FindVisualChildren<TextBox>(editor).Single(b =>
+                            System.Windows.Automation.AutomationProperties.GetName(b) == "应用目录");
+                        input.Text = folder;
+                        ((TextBox)editor.FindName("SiteName")).Text = "培训平台演示";
+                        ((Button)editor.FindName("Confirm")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Assert.IsTrue(editor.DialogResult == true, ((TextBlock)editor.FindName("Error")).Text);
+                    });
+                    Assert.IsTrue(FindVisualChildren<TextBlock>(page).Any(t => t.Text == "培训平台演示"));
+                }
+                finally { DeleteTemporaryTree(folder); }
+                PanelThemeService.Apply(false, window.Resources);
+                page.DisplayServiceState(true, true, false, true);
+                ((TextBlock)page.FindName("Feedback")).Text = "应用配置时会重启 IIS Express Plus。";
+                var random = new Random(7);
+                for (int i = 0; i < 35; i++)
+                    page.DisplaySamples(new[] { new ExpressSample("x64-v4.0-Integrated", 1234,
+                        random.Next(5, 50), 120 + i + random.Next(12), random.Next(15), "运行中") });
                 window.UpdateLayout();
-                var imported = (ExpressSite)((ComboBox)page.FindName("Sites")).SelectedItem;
-                Assert.AreEqual("导入测试", imported.Name);
-                Assert.IsTrue(imported.LocalOnly);
+                Assert.AreEqual(30, ((System.Windows.Shapes.Polyline)page.FindName("CpuTrend")).Points.Count);
+                SaveVectorIconPreview(window, 800, 632, "express-metrics");
+                window.Width = 600;
+                window.UpdateLayout();
+                SaveVectorIconPreview(window, 600, 632, "express-narrow");
             }
             finally { window.Close(); }
         });

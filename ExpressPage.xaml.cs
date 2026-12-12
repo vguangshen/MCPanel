@@ -19,14 +19,10 @@ public partial class ExpressPage : UserControl
     public ExpressPage()
     {
         InitializeComponent();
-        Bits.ItemsSource = new[] { 64, 32 };
-        Versions.ItemsSource = new[] { "v4.0", "v2.0", "None" };
-        Modes.ItemsSource = new[] { "Integrated", "Classic" };
-        Sites.SelectionChanged += (_, _) => Dispatcher.BeginInvoke(new Action(() => Apps.SelectedIndex = 0));
         _timer.Tick += (_, _) => Refresh();
         IsVisibleChanged += (_, _) =>
         {
-            if (!IsVisible) { _timer.Stop(); return; }
+            if (!IsVisible) { _timer.Stop(); ClearSamples(); return; }
             if (!_loaded) Reload(this, new RoutedEventArgs());
             else Discover();
             Refresh();
@@ -36,11 +32,23 @@ public partial class ExpressPage : UserControl
 
     private void ShowSettings(ExpressConfiguration value)
     {
-        DataContext = _settings = value;
-        Sites.SelectedIndex = 0;
-        Apps.SelectedIndex = 0;
+        _settings = value;
         _loaded = true;
+        UpdateOverview();
         Discover();
+    }
+
+    private sealed record SiteRow(ExpressSite Site, string Name, string Details, string Folder);
+
+    private void UpdateOverview()
+    {
+        SiteCount.Text = $"网站  ·  {_settings.Sites.Count}";
+        Empty.Visibility = _settings.Sites.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Sites.ItemsSource = _settings.Sites.Select(s => new SiteRow(s, s.Name,
+            $"{(s.Port == 0 ? "自动分配端口" : "端口 " + s.Port)}   ·   {(s.LocalOnly ? "仅本机" : s.Publish ? "全局域名 /" + s.Name + "/" : "允许外部访问")}   ·   {s.Applications.Count} 个应用",
+            s.Applications.FirstOrDefault(a => a.Path == "/")?.Folder ?? "未设置根目录")).ToArray();
+        var recycle = _settings.RecycleMinutes == 0 ? "未启用定时回收" : $"每 {_settings.RecycleMinutes} 分钟回收";
+        Policy.Text = $"单进程上限 {_settings.MemoryMb} MB   ·   每 {_settings.HealthSeconds} 秒探测   ·   {recycle}";
     }
 
     private void Reload(object sender, RoutedEventArgs e)
@@ -55,67 +63,51 @@ public partial class ExpressPage : UserControl
         catch (Exception error) { Feedback.Text = error.Message; }
     }
 
-    private readonly List<string> _extraSources = new();
     private int _scanVersion;
-
     private async void Discover()
     {
-        int version = ++_scanVersion;
-        Discovery.Visibility = Visibility.Collapsed;
-        Candidates.ItemsSource = null;
+        var version = ++_scanVersion;
+        Import.Content = "导入网站";
         try
         {
             var paths = ExpressSiteDiscovery.Locations(ComponentPaths.ApplicationRoot,
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)).Concat(_extraSources).ToArray();
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)).ToArray();
             var snapshot = Parse(_settings.Serialize());
             var result = await Task.Run(() => ExpressSiteDiscovery.Scan(paths, snapshot, SystemProbe.GetActiveTcpPorts()));
-            if (version != _scanVersion) return;
-            Candidates.ItemsSource = result.Candidates;
-            Candidates.SelectedIndex = 0;
-            var count = result.Candidates.Count;
-            Discovery.Visibility = count + result.Warnings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            CandidateRow.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            DiscoveryHint.Text = count > 0
-                ? $"发现 {count} 个 IIS Express 网站。导入后默认仅本机访问，保留原文件，不迁移身份验证等高级设置。"
-                : "发现无法直接导入的网站。";
-            var notes = result.Warnings.Concat(result.Candidates.Where(c => c.Note != "").Select(c => c.Site.Name + "：" + c.Note)).ToArray();
-            Skipped.Header = $"查看配置提示（{notes.Length}）";
-            Skipped.Visibility = notes.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            SkipDetails.Text = string.Join(Environment.NewLine, notes);
+            if (version == _scanVersion && result.Candidates.Count > 0)
+                Import.Content = $"导入网站 ({result.Candidates.Count})";
         }
         catch (Exception error) { if (version == _scanVersion) Feedback.Text = error.Message; }
     }
 
-    private void ChooseConfig(object sender, RoutedEventArgs e)
+    private void Edit(ExpressEditor mode, int index = -1)
     {
-        var dialog = new OpenFileDialog { Filter = "IIS Express 配置|*.config", FileName = "applicationhost.config" };
-        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
-        if (MySqlOwnership.IsSameOrUnder(dialog.FileName, Root))
-        {
-            Feedback.Text = "请选择原版 IIS Express 的配置文件，不能导入 Plus 自动生成的配置。";
-            return;
-        }
-        _extraSources.Add(dialog.FileName);
-        Discover();
+        if (_busy) return;
+        var owner = (MainWindow)Window.GetWindow(this);
+        var dialog = new ExpressSettingsDialog(_settings, mode, index) { Owner = owner };
+        PanelThemeService.Apply(owner.IsDarkThemeActive, dialog.Resources);
+        if (dialog.ShowDialog() != true) return;
+        var count = dialog.Draft.Sites.Count - _settings.Sites.Count;
+        ShowSettings(dialog.Draft);
+        Feedback.Text = (mode == ExpressEditor.Import ? $"已载入 {count} 个网站。" : "配置已修改。") + "安装或保存并应用后生效。";
     }
 
-    private void ImportSites(object sender, RoutedEventArgs e)
+    private void NewSite(object sender, RoutedEventArgs e) => Edit(ExpressEditor.Site);
+    private void EditPolicy(object sender, RoutedEventArgs e) => Edit(ExpressEditor.Policy);
+    private void ImportSites(object sender, RoutedEventArgs e) => Edit(ExpressEditor.Import);
+    private void EditSite(object sender, RoutedEventArgs e)
     {
-        if (Candidates.SelectedItem is not ExpressCandidate selected) return;
-        var items = sender is Button { Tag: "all" } ? Candidates.Items.Cast<ExpressCandidate>().ToArray() : new[] { selected };
-        var imported = new List<ExpressSite>();
-        foreach (var item in items)
-        {
-            if (_settings.Sites.Any(s => s.ImportKey == item.Site.ImportKey ||
-                string.Equals(s.Name, item.Site.Name, StringComparison.OrdinalIgnoreCase))) continue;
-            if (_settings.Ports.Contains(item.Site.Port)) item.Site.Port = 0;
-            _settings.Sites.Add(item.Site);
-            imported.Add(item.Site);
-        }
-        if (imported.Count > 0) Sites.SelectedItem = imported[0];
-        var bindingNotice = items.Any(c => c.Note.Contains("绑定")) ? "仅迁移 HTTP 端口。" : "";
-        Feedback.Text = $"已载入 {imported.Count} 个网站，{imported.Count(s => s.Port == 0)} 个将自动分配端口。{bindingNotice}核对后安装或保存并应用。";
+        if (sender is Button { DataContext: SiteRow row }) Edit(ExpressEditor.Site, _settings.Sites.IndexOf(row.Site));
+    }
+
+    private void DeleteSite(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: SiteRow row } ||
+            !PanelDialogService.Confirm(Window.GetWindow(this), "移除网站", $"从配置中移除“{row.Name}”？网站文件将保留。")) return;
+        _settings.Sites.Remove(row.Site);
+        UpdateOverview();
         Discover();
+        Feedback.Text = "已从配置中移除网站，保存并应用后生效。";
     }
 
     private void Refresh()
@@ -126,12 +118,10 @@ public partial class ExpressPage : UserControl
             var installed = ExpressInstaller.Installed;
             var running = installed && ExpressInstaller.Running;
             var detected = !installed && ExpressInstaller.Detected;
-            Install.Content = installed || detected ? "一键修复" : "一键安装";
-            Remove.IsEnabled = ExpressInstaller.Managed;
-            State.Text = "IIS Express Plus   ·   " + (running ? "运行中" : installed ? "已停止" : detected ? "待修复" : "未安装");
-            Processes.ItemsSource = null;
+            DisplayServiceState(installed, running, detected, ExpressInstaller.Managed);
             if (!running)
             {
+                ClearSamples();
                 Summary.Text = detected ? "已发现本地 IIS Express。点击一键修复补齐服务，校验通过后无需下载。"
                     : installed ? "一键修复将检查本地文件并重新启动服务。"
                     : "安装时从微软下载 IIS Express 10，使用独立的 Windows 服务账户。";
@@ -139,83 +129,59 @@ public partial class ExpressPage : UserControl
             }
             if (!File.Exists(Status) || DateTime.UtcNow - File.GetLastWriteTimeUtc(Status) > TimeSpan.FromSeconds(12))
             {
+                ClearSamples();
                 Summary.Text = "正在等待进程采样…";
                 return;
             }
             var samples = JsonSerializer.Deserialize<ExpressSample[]>(File.ReadAllText(Status))!;
-            Summary.Text = $"{samples.Count(s => s.Pid != 0)} 个进程     CPU {samples.Sum(s => s.Cpu):F1}%     内存 {samples.Sum(s => s.Memory)} MB     执行中请求 {samples.Sum(s => s.Requests)}";
-            Processes.ItemsSource = samples.Select(s => $"{s.Group}    PID {s.Pid}    CPU {s.Cpu:F1}%    {s.Memory} MB    {s.Requests} 个请求    {s.State}").ToArray();
+            DisplaySamples(samples);
         }
-        catch (Exception error) { Summary.Text = error.Message; }
+        catch (Exception error) { ClearSamples(); Summary.Text = error.Message; }
     }
 
-    private void NewSite(object sender, RoutedEventArgs e)
+    internal void DisplayServiceState(bool installed, bool running, bool detected, bool managed)
     {
-        var index = 1;
-        while (_settings.Sites.Any(s => s.Name == "site" + index)) index++;
-        var site = new ExpressSite { Name = "site" + index };
-        _settings.Sites.Add(site);
-        Sites.SelectedItem = site;
+        Install.Content = installed || detected ? "一键修复" : "一键安装";
+        Remove.IsEnabled = managed;
+        State.Text = running ? "运行中" : installed ? "已停止" : detected ? "待修复" : "未安装";
+        StateDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,
+            running ? "MemoryBrush" : detected ? "WarningTextBrush" : "MutedBrush");
     }
 
-    private void DeleteSite(object sender, RoutedEventArgs e)
+    private readonly Queue<double[]> _history = new();
+
+    private void ClearSamples()
     {
-        if (Sites.SelectedItem is ExpressSite site) _settings.Sites.Remove(site);
-        Sites.SelectedIndex = 0;
+        _history.Clear();
+        Workers.Text = Cpu.Text = Memory.Text = Requests.Text = "—";
+        WorkersTrend.Visibility = CpuTrend.Visibility = MemoryTrend.Visibility = RequestsTrend.Visibility = Visibility.Collapsed;
+        Processes.ItemsSource = null;
     }
 
-    private void NewApp(object sender, RoutedEventArgs e)
+    internal void DisplaySamples(ExpressSample[] samples)
     {
-        if (Sites.SelectedItem is not ExpressSite site) { Feedback.Text = "请先新增或选择网站。"; return; }
-        var app = new ExpressApp { Path = "/app" + site.Applications.Count };
-        site.Applications.Add(app);
-        Apps.SelectedItem = app;
-    }
-
-    private void DeleteApp(object sender, RoutedEventArgs e)
-    {
-        if (Sites.SelectedItem is ExpressSite site && Apps.SelectedItem is ExpressApp app)
+        var values = new double[] { samples.Count(s => s.Pid != 0), samples.Sum(s => s.Cpu),
+            samples.Sum(s => s.Memory), samples.Sum(s => s.Requests) };
+        Summary.Text = "全部工作进程合计，每 2 秒刷新一次。";
+        Workers.Text = values[0].ToString("0");
+        Cpu.Text = $"{values[1]:F1}%";
+        Memory.Text = $"{values[2]:0} MB";
+        Requests.Text = values[3].ToString("0");
+        Processes.ItemsSource = samples;
+        _history.Enqueue(values);
+        if (_history.Count > 30) _history.Dequeue();
+        if (_history.Count < 2) return;
+        var charts = new[] { WorkersTrend, CpuTrend, MemoryTrend, RequestsTrend };
+        for (var column = 0; column < charts.Length; column++)
         {
-            if (app.Path == "/") { Feedback.Text = "根应用需随网站一起移除。"; return; }
-            site.Applications.Remove(app);
-            Apps.SelectedIndex = 0;
+            var peak = Math.Max(1, _history.Max(row => row[column]));
+            charts[column].Points = new System.Windows.Media.PointCollection(_history.Select((row, index) =>
+                new Point(1 + index * 82d / (_history.Count - 1), 20 - row[column] * 18 / peak)));
+            charts[column].Visibility = Visibility.Visible;
         }
     }
 
-    private void NewDirectory(object sender, RoutedEventArgs e)
-    {
-        if (Apps.SelectedItem is ExpressApp app)
-            app.Directories.Add(new ExpressMount { Path = "/files" + (app.Directories.Count + 1) });
-    }
-
-    private void DeleteDirectory(object sender, RoutedEventArgs e)
-    {
-        if (Apps.SelectedItem is ExpressApp app && sender is Button { DataContext: ExpressMount mount })
-            app.Directories.Remove(mount);
-    }
-
-    private void Browse(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { DataContext: ExpressMount mount } button) return;
-        using var dialog = new System.Windows.Forms.FolderBrowserDialog { SelectedPath = mount.Folder };
-        if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
-        mount.Folder = dialog.SelectedPath;
-        var row = (DockPanel)button.Parent;
-        row.Children.OfType<TextBox>().Last().GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
-    }
-
-    private void CheckInputs()
-    {
-        bool Invalid(DependencyObject node)
-        {
-            if (Validation.GetHasError(node)) return true;
-            for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(node); i++)
-                if (Invalid(System.Windows.Media.VisualTreeHelper.GetChild(node, i))) return true;
-            return false;
-        }
-        if (Invalid(this)) throw new InvalidDataException("请检查端口、内存和时间，须填写整数。");
-        Parse(_settings.Serialize()).ValidateAndAssign(new(), _ => true);
-    }
+    private void CheckInputs() => Parse(_settings.Serialize()).ValidateAndAssign(new(), _ => true);
 
     private void Backup(object sender, RoutedEventArgs e)
     {

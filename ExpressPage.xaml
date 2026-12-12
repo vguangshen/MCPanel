@@ -4,141 +4,153 @@
     Foreground="{DynamicResource TextBrush}" FontSize="12">
     <UserControl.Resources>
         <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         </Style>
-        <Style TargetType="TextBox">
-            <Setter Property="Padding" Value="6,4"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-            <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource CardLineBrush}"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Height" Value="29"/>
-        </Style>
-        <Style x:Key="Hint" TargetType="TextBlock">
+        <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="Margin" Value="0,5,0,5"/>
         </Style>
-        <DataTemplate x:Key="SiteLabel"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/></DataTemplate>
-        <DataTemplate x:Key="AppLabel"><TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis"/></DataTemplate>
+        <Style TargetType="Polyline">
+            <Setter Property="Width" Value="84"/><Setter Property="Height" Value="21"/>
+            <Setter Property="Margin" Value="0,4,0,0"/><Setter Property="StrokeThickness" Value="1.6"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/><Setter Property="Visibility" Value="Collapsed"/>
+            <Setter Property="ToolTip" Value="最近 30 次采样，各项单独缩放"/>
+        </Style>
+        <Style x:Key="Number" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="Text" Value="—"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="19"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,3,0,0"/>
+        </Style>
     </UserControl.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Top" Style="{DynamicResource Card}" Padding="12,10" Margin="0,0,0,8">
-            <StackPanel>
-                <DockPanel>
-                    <WrapPanel DockPanel.Dock="Right">
-                        <Button x:Name="Install" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0" Content="一键安装" Click="Apply" Tag="install"/>
-                        <Button Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0" Content="备份" Click="Backup"/>
-                        <Button Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0" Content="恢复" Click="Restore"/>
-                        <Button x:Name="Remove" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0" Content="卸载" Click="Apply" Tag="remove"/>
-                    </WrapPanel>
-                    <TextBlock x:Name="State" Style="{DynamicResource CardTitle}" VerticalAlignment="Center" Text="IIS Express Plus"/>
-                </DockPanel>
-                <TextBlock x:Name="Summary" Margin="0,7,0,0" TextWrapping="Wrap"/>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="88">
-                    <ItemsControl x:Name="Processes">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding}" Style="{StaticResource Hint}"/>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
-            </StackPanel>
-        </Border>
-        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-            <Button DockPanel.Dock="Right" Content="保存并应用" Tag="save" Click="Apply" Style="{DynamicResource RoundedRectButton}" Padding="16,0" Height="32"/>
-            <Button DockPanel.Dock="Right" Content="重新载入" Click="Reload" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="8,0"/>
-            <TextBlock x:Name="Feedback" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button DockPanel.Dock="Right" Content="保存并应用" Tag="save" Click="Apply" Style="{DynamicResource RoundedRectButton}" Height="32" Padding="14,0" FontSize="12" Margin="6,0,0,0"/>
+            <Button DockPanel.Dock="Right" Content="重新载入" Click="Reload" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0"/>
+            <TextBlock x:Name="Feedback" Style="{StaticResource Hint}" MaxHeight="58" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
         </DockPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel>
-                <Border Style="{DynamicResource Card}" Padding="12,10" Margin="0,0,0,8">
+            <StackPanel Margin="1,1,3,3">
+                <Border Style="{DynamicResource Card}" Padding="16,14">
                     <StackPanel>
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="新增网站" Click="NewSite" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0"/>
-                            <Button DockPanel.Dock="Right" Content="移除" Click="DeleteSite" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0"/>
-                            <Button DockPanel.Dock="Right" Content="选择配置文件" Click="ChooseConfig" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12"/>
-                            <TextBlock Text="网站" Style="{DynamicResource CardTitle}" VerticalAlignment="Center"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="Install" Content="一键安装" Click="Apply" Tag="install" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0"/>
+                                <Button Content="备份" Click="Backup" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0"/>
+                                <Button Content="恢复" Click="Restore" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0"/>
+                                <Button x:Name="Remove" Content="卸载" Click="Apply" Tag="remove" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0"/>
+                            </StackPanel>
+                            <WrapPanel VerticalAlignment="Center">
+                                <TextBlock Text="IIS Express Plus" Style="{DynamicResource CardTitle}" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" Margin="10,0,0,0">
+                                    <Ellipse Width="8" Height="8" x:Name="StateDot" Margin="0,0,6,0"/>
+                                    <TextBlock x:Name="State"/>
+                                </StackPanel>
+                            </WrapPanel>
                         </DockPanel>
-                        <StackPanel x:Name="Discovery" Visibility="Collapsed" Margin="0,6,0,0">
-                            <DockPanel x:Name="CandidateRow">
-                                <Button DockPanel.Dock="Right" Content="全部导入" Click="ImportSites" Tag="all" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0"/>
-                                <Button DockPanel.Dock="Right" Content="导入所选" Click="ImportSites" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0"/>
-                                <ComboBox x:Name="Candidates" Style="{DynamicResource EnvironmentVersionComboBox}" ItemContainerStyle="{DynamicResource EnvironmentVersionComboBoxItem}" ToolTip="{Binding SelectedItem.Label,RelativeSource={RelativeSource Self}}">
-                                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate>
-                                </ComboBox>
-                            </DockPanel>
-                            <TextBlock x:Name="DiscoveryHint" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
-                            <Expander x:Name="Skipped" Header="查看未导入原因" Foreground="{DynamicResource TextBrush}">
-                                <ScrollViewer MaxHeight="105" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="SkipDetails" Style="{StaticResource Hint}"/></ScrollViewer>
-                            </Expander>
-                        </StackPanel>
-                        <TextBlock Text="选择网站后编辑。端口填 0 自动分配，勾选全局域名后使用 /站点名/ 访问。" Style="{StaticResource Hint}"/>
-                        <DockPanel>
-                            <ComboBox Style="{DynamicResource EnvironmentVersionComboBox}" ItemContainerStyle="{DynamicResource EnvironmentVersionComboBoxItem}" x:Name="Sites" Width="145" ItemTemplate="{StaticResource SiteLabel}" ItemsSource="{Binding Sites}" Margin="0,0,10,0"/>
-                            <DockPanel DataContext="{Binding SelectedItem, ElementName=Sites}">
-                                <CheckBox DockPanel.Dock="Right" Content="仅本机" IsChecked="{Binding LocalOnly}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0"/>
-                                <CheckBox DockPanel.Dock="Right" Content="全局域名" IsChecked="{Binding Publish}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="12,0,0,0"/>
-                                <TextBox DockPanel.Dock="Right" Width="68" Text="{Binding Port,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="网站端口"/>
-                                <TextBlock DockPanel.Dock="Right" Text="端口" Margin="10,0,6,0"/>
-                                <TextBox Text="{Binding Name,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="网站名称"/>
-                            </DockPanel>
-                        </DockPanel>
+                        <TextBlock x:Name="Summary" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
+                        <UniformGrid Columns="4" Margin="0,17,0,0">
+                        <Border BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="0,0,0,0">
+                            <StackPanel HorizontalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Stroke="#5087DB" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z"/></Canvas></Viewbox>
+                                    <TextBlock Text="工作进程" Style="{StaticResource Hint}" Margin="6,0,0,0"/>
+                                </StackPanel>
+                                <TextBlock x:Name="Workers" Style="{StaticResource Number}"/>
+                                <Polyline x:Name="WorkersTrend" Stroke="#5087DB"/>
+                            </StackPanel>
+                        </Border>
+                        <Border BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="1,0,0,0">
+                            <StackPanel HorizontalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Stroke="#9873DB" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M5,5 H19 V19 H5 Z M9,9 H15 V15 H9 Z M9,2 V5 M15,2 V5 M9,19 V22 M15,19 V22 M2,9 H5 M2,15 H5 M19,9 H22 M19,15 H22"/></Canvas></Viewbox>
+                                    <TextBlock Text="CPU" Style="{StaticResource Hint}" Margin="6,0,0,0"/>
+                                </StackPanel>
+                                <TextBlock x:Name="Cpu" Style="{StaticResource Number}"/>
+                                <Polyline x:Name="CpuTrend" Stroke="#9873DB"/>
+                            </StackPanel>
+                        </Border>
+                        <Border BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="1,0,0,0">
+                            <StackPanel HorizontalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Stroke="#28A787" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,6 H22 V17 H2 Z M6,10 V13 M10,10 V13 M14,10 V13 M18,10 V13 M5,17 V20 M9,17 V20 M15,17 V20 M19,17 V20"/></Canvas></Viewbox>
+                                    <TextBlock Text="内存" Style="{StaticResource Hint}" Margin="6,0,0,0"/>
+                                </StackPanel>
+                                <TextBlock x:Name="Memory" Style="{StaticResource Number}"/>
+                                <Polyline x:Name="MemoryTrend" Stroke="#28A787"/>
+                            </StackPanel>
+                        </Border>
+                        <Border BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="1,0,0,0">
+                            <StackPanel HorizontalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Stroke="#DA8A34" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,12 H7 L10,3 L14,21 L17,12 H22"/></Canvas></Viewbox>
+                                    <TextBlock Text="执行中请求" Style="{StaticResource Hint}" Margin="6,0,0,0"/>
+                                </StackPanel>
+                                <TextBlock x:Name="Requests" Style="{StaticResource Number}"/>
+                                <Polyline x:Name="RequestsTrend" Stroke="#DA8A34"/>
+                            </StackPanel>
+                        </Border>
+                        </UniformGrid>
                     </StackPanel>
                 </Border>
-                <Border Style="{DynamicResource Card}" Padding="12,10" Margin="0,0,0,8">
+                <Border Style="{DynamicResource Card}" Padding="16,13" Margin="0,10,0,0">
                     <StackPanel>
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="新增应用" Click="NewApp" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0"/>
-                            <Button DockPanel.Dock="Right" Content="移除" Click="DeleteApp" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0"/>
-                            <TextBlock Text="应用程序" Style="{DynamicResource CardTitle}" VerticalAlignment="Center"/>
+                            <Button DockPanel.Dock="Right" Content="新增网站" Click="NewSite" Style="{DynamicResource RoundedRectButton}" Height="32" Padding="14,0" FontSize="12" Margin="6,0,0,0"/>
+                            <Button DockPanel.Dock="Right" x:Name="Import" Content="导入网站" Click="ImportSites" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0"/>
+                            <TextBlock x:Name="SiteCount" Style="{DynamicResource CardTitle}" VerticalAlignment="Center"/>
                         </DockPanel>
-                        <TextBlock Style="{StaticResource Hint}" Text="每个网站需保留根应用 /。相同位数、CLR 和管道的应用共享一个进程。None 表示无托管代码。"/>
-                        <DockPanel>
-                            <ComboBox Style="{DynamicResource EnvironmentVersionComboBox}" ItemContainerStyle="{DynamicResource EnvironmentVersionComboBoxItem}" x:Name="Apps" Width="145" Margin="0,0,10,0" ItemsSource="{Binding SelectedItem.Applications,ElementName=Sites}" ItemTemplate="{StaticResource AppLabel}"/>
-                            <DockPanel DataContext="{Binding SelectedItem,ElementName=Apps}">
-                                <ComboBox Style="{DynamicResource EnvironmentVersionComboBox}" ItemContainerStyle="{DynamicResource EnvironmentVersionComboBoxItem}" DockPanel.Dock="Right" Margin="5,0,0,0" Width="118" x:Name="Modes" SelectedItem="{Binding Pipeline}" AutomationProperties.Name="管道"/>
-                                <ComboBox Style="{DynamicResource EnvironmentVersionComboBox}" ItemContainerStyle="{DynamicResource EnvironmentVersionComboBoxItem}" DockPanel.Dock="Right" Margin="5,0,0,0" Width="88" x:Name="Versions" SelectedItem="{Binding Clr}" AutomationProperties.Name="CLR"/>
-                                <ComboBox Style="{DynamicResource EnvironmentVersionComboBox}" ItemContainerStyle="{DynamicResource EnvironmentVersionComboBoxItem}" DockPanel.Dock="Right" Margin="5,0,0,0" Width="70" x:Name="Bits" SelectedItem="{Binding Bits}" AutomationProperties.Name="位数"/>
-                                <TextBox Text="{Binding Path,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="应用路径"/>
-                            </DockPanel>
-                        </DockPanel>
-                        <DockPanel Margin="0,6,0,8" DataContext="{Binding SelectedItem,ElementName=Apps}">
-                            <Button DockPanel.Dock="Right" Content="浏览" Click="Browse" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0"/>
-                            <TextBox AutomationProperties.Name="应用目录" Text="{Binding Folder,UpdateSourceTrigger=PropertyChanged}"/>
-                        </DockPanel>
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="新增虚拟目录" Click="NewDirectory" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0"/>
-                            <TextBlock Text="虚拟目录" FontWeight="SemiBold"/>
-                        </DockPanel>
-                        <ItemsControl ItemsSource="{Binding SelectedItem.Directories,ElementName=Apps}">
+                        <StackPanel x:Name="Empty" Margin="0,17,0,12">
+                            <Border HorizontalAlignment="Center" CornerRadius="12" Background="{DynamicResource TonalBrush}" Padding="10"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stroke="{DynamicResource TonalTextBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,12 A10,10 0 1 0 22,12 A10,10 0 1 0 2,12 M2,12 H22 M12,2 C6,6 6,18 12,22 C18,18 18,6 12,2"/></Canvas></Viewbox></Border>
+                            <TextBlock Text="还没有网站" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="14" Margin="0,8,0,4"/>
+                            <TextBlock Text="新增网站，或从已有的 IIS Express 配置中导入。" Style="{StaticResource Hint}" TextAlignment="Center"/>
+                        </StackPanel>
+                        <ItemsControl x:Name="Sites">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <DockPanel Margin="0,5,0,0">
-                                        <TextBox Width="145" Margin="0,0,10,0" Text="{Binding Path,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="虚拟路径"/>
-                                        <Button DockPanel.Dock="Right" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0" Content="移除" Click="DeleteDirectory"/>
-                                        <Button DockPanel.Dock="Right" Style="{DynamicResource RoundedRectTonalButton}" Height="29" Padding="10,0" FontSize="12" Margin="4,0,0,0" Content="浏览" Click="Browse"/>
-                                        <TextBox Text="{Binding Folder,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="虚拟目录"/>
-                                    </DockPanel>
+                                    <Border BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,10,0,1">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="移除" Click="DeleteSite" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                            <Button DockPanel.Dock="Right" Content="编辑" Click="EditSite" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                            <Border Width="36" Height="36" Margin="0,0,12,0" CornerRadius="9" Background="{DynamicResource TonalBrush}"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stroke="{DynamicResource TonalTextBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,12 A10,10 0 1 0 22,12 A10,10 0 1 0 2,12 M2,12 H22 M12,2 C6,6 6,18 12,22 C18,18 18,6 12,2"/></Canvas></Viewbox></Border>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                                                <TextBlock Text="{Binding Details}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                                <TextBlock Text="{Binding Folder}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Folder}" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>
                 </Border>
-                <Border Style="{DynamicResource Card}" Padding="12,10">
+                <Border Style="{DynamicResource Card}" Padding="16,13" Margin="0,10,0,0">
                     <StackPanel>
-                        <TextBlock Text="进程回收" Style="{DynamicResource CardTitle}"/>
-                        <WrapPanel Margin="0,8,0,0">
-                            <TextBlock Text="单进程内存上限 (MB)"/>
-                            <TextBox Width="68" Text="{Binding MemoryMb,UpdateSourceTrigger=PropertyChanged}" Margin="6,0,16,0"/>
-                            <TextBlock Text="探测间隔 (秒)"/>
-                            <TextBox Width="52" Text="{Binding HealthSeconds,UpdateSourceTrigger=PropertyChanged}" Margin="6,0,16,0"/>
-                            <TextBlock Text="定时回收 (分钟)"/>
-                            <TextBox Width="68" Text="{Binding RecycleMinutes,UpdateSourceTrigger=PropertyChanged}" Margin="6,0,0,0"/>
-                        </WrapPanel>
-                        <TextBlock Style="{StaticResource Hint}" Text="进程退出、连续三次探测失败或内存超限时自动重启。定时回收填 0 关闭。"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="回收设置" Click="EditPolicy" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="6,0,0,0"/>
+                            <TextBlock Text="进程管理" Style="{DynamicResource CardTitle}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBlock x:Name="Policy" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
+                        <ItemsControl x:Name="Processes">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardLineBrush}" Margin="0,10,0,0" Padding="0,9,0,0">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Foreground="{DynamicResource TonalTextBrush}"/>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Group}" FontWeight="SemiBold"/>
+                                                <TextBlock Style="{StaticResource Hint}" Margin="0,3,0,0">
+                                                    <Run Text="PID "/><Run Text="{Binding Pid,Mode=OneWay}"/><Run Text="   ·   CPU "/><Run Text="{Binding Cpu,Mode=OneWay,StringFormat=F1}"/><Run Text="%   ·   "/><Run Text="{Binding Memory,Mode=OneWay}"/><Run Text=" MB   ·   "/><Run Text="{Binding Requests,Mode=OneWay}"/><Run Text=" 个请求"/>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </Border>
             </StackPanel>

@@ -13,9 +13,9 @@
     <NoWarn>$(NoWarn);SYSLIB0039</NoWarn>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
-    <Version>1.4.32</Version>
-    <FileVersion>1.4.32.0</FileVersion>
-    <AssemblyVersion>1.4.32.0</AssemblyVersion>
+    <Version>1.4.33</Version>
+    <FileVersion>1.4.33.0</FileVersion>
+    <AssemblyVersion>1.4.33.0</AssemblyVersion>
     <Product>MCGoPanel</Product>
     <AssemblyTitle>MCGoPanel</AssemblyTitle>
   </PropertyGroup>
