@@ -59,7 +59,7 @@ internal static class TomcatConsoleWindowManager
         }
     }
 
-    private static string? TryReadCommandLine(int processId)
+    internal static string? TryReadCommandLine(int processId)
     {
         try
         {

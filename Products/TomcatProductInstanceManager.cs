@@ -178,10 +178,13 @@ public sealed class TomcatProductInstanceManager
 
             if (catalinaMode)
             {
-                var process = StartCatalinaConsole(tomcatHome, instanceRoot, productId);
-                SaveInstanceProcessId(instanceRoot, info.Port, process.Id);
+                ClearInstanceProcessId(instanceRoot);
+                using var console = StartCatalinaConsole(tomcatHome, instanceRoot, productId);
                 WriteInstanceRunMode(instanceRoot, "Catalina");
-                WriteOperationLog(productId, $"Catalina 方式启动，端口 {info.Port}，PID {process.Id}。");
+                // The CMD stays open even when Java fails immediately. It must
+                // never be recorded as a running application in tomcat.pid.
+                SaveInstanceProcessId(instanceRoot, info.Port);
+                WriteOperationLog(productId, $"Catalina 方式启动，端口 {info.Port}，CMD PID {console.Id}，Java PID {ReadInstanceProcessId(instanceRoot)?.ToString() ?? "未识别"}。");
                 return $"已打开 {productId} 的 Catalina 窗口，仅加载该应用，端口 {info.Port}。";
             }
 
@@ -265,6 +268,7 @@ public sealed class TomcatProductInstanceManager
 
             if (!SystemProbe.IsTcpPortListening(info.Port))
             {
+                CloseProductConsole(instanceRoot);
                 ClearInstanceProcessId(instanceRoot);
                 ClearInstanceRunMode(instanceRoot);
                 return $"{productId} 当前未运行。";
@@ -774,7 +778,16 @@ public sealed class TomcatProductInstanceManager
             }
 
             WriteOperationLog(Path.GetFileName(instanceRoot), message);
+            return;
         }
+
+        CloseProductConsole(instanceRoot);
+    }
+
+    private static void CloseProductConsole(string instanceRoot)
+    {
+        if (string.Equals(ReadInstanceRunMode(instanceRoot), "Catalina", StringComparison.OrdinalIgnoreCase))
+            ProductCatalinaConsole.CloseForInstance(instanceRoot);
     }
 
     private static async Task StopCatalinaBaseAsync(
@@ -890,8 +903,8 @@ public sealed class TomcatProductInstanceManager
         EnvironmentInstaller.NormalizeTomcatJvmPropertiesFile(
             instanceRoot,
             useInstanceLocalErrorFile: true);
-        var startInfo = BuildTomcatJavaStartInfo(tomcatHome, instanceRoot, redirectOutput: false);
-        return Process.Start(startInfo)
+        var java = BuildTomcatJavaStartInfo(tomcatHome, instanceRoot, redirectOutput: false);
+        return Process.Start(ProductCatalinaConsole.CreateStartInfo(java, instanceRoot, productId))
             ?? throw new InvalidOperationException($"无法打开 {PathUtil.SafeProductName(productId)} 的 Tomcat Catalina 窗口。");
     }
 
@@ -939,11 +952,40 @@ public sealed class TomcatProductInstanceManager
         }
     }
 
-    private static bool ContainsJavaOptionPath(string commandLine, string option, string path)
+    internal static bool ContainsJavaOptionPath(string commandLine, string option, string path)
     {
         var normalizedPath = Path.GetFullPath(path).TrimEnd('\\');
-        return commandLine.Contains($"{option}=\"{normalizedPath}\"", StringComparison.OrdinalIgnoreCase) ||
-               commandLine.Contains($"{option}={normalizedPath} ", StringComparison.OrdinalIgnoreCase);
+        var expected = $"{option}={normalizedPath}";
+        var quotedOption = $"\"{expected}\"";
+        var quotedValue = $"{option}=\"{normalizedPath}\"";
+
+        // Match whole Windows arguments only. A JVM property may contain spaces and even
+        // text resembling another option. An odd run of backslashes escapes a quote.
+        var quoted = false;
+        var backslashes = 0;
+        var start = 0;
+        for (var i = 0; i <= commandLine.Length; i++)
+        {
+            if (i < commandLine.Length)
+            {
+                var ch = commandLine[i];
+                if (ch == '"' && backslashes % 2 == 0) quoted = !quoted;
+                backslashes = ch == '\\' ? backslashes + 1 : 0;
+                if (quoted || ch is not (' ' or '\t')) continue;
+            }
+
+            var length = i - start;
+            if (length == expected.Length || length == quotedOption.Length)
+            {
+                var argument = commandLine.Substring(start, length);
+                if (argument.Equals(expected, StringComparison.OrdinalIgnoreCase) ||
+                    argument.Equals(quotedOption, StringComparison.OrdinalIgnoreCase) ||
+                    argument.Equals(quotedValue, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            start = i + 1;
+        }
+        return false;
     }
 
     private static IReadOnlyList<int> GetListeningProcessIds(IEnumerable<int> ports)
@@ -1104,13 +1146,9 @@ public sealed class TomcatProductInstanceManager
         await Task.CompletedTask;
     }
 
-    private static void SaveInstanceProcessId(string instanceRoot, int expectedHttpPort, int? knownProcessId = null)
+    private static void SaveInstanceProcessId(string instanceRoot, int expectedHttpPort)
     {
-        var processId = knownProcessId.GetValueOrDefault();
-        if (processId <= 0)
-        {
-            processId = GetJavaProcessIdsForBase(instanceRoot).FirstOrDefault();
-        }
+        var processId = GetJavaProcessIdsForBase(instanceRoot).FirstOrDefault();
         if (processId <= 0)
         {
             processId = GetListeningProcessIds(new[] { expectedHttpPort })
