@@ -16,15 +16,10 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
     private bool _isBusy;
     private bool _isRefreshing;
     private bool _disposed;
-    private bool _inputsLoaded;
     private bool _passwordVisible;
     private string _password = string.Empty;
-    private string _idServerInput = string.Empty;
-    private string _relayServerInput = string.Empty;
-    private string _apiServerInput = string.Empty;
-    private string _keyInput = string.Empty;
-    private string _operationStatusText = "等待检查";
-    private string _operationHintText = "安装、改配置和启停服务都需要一次管理员授权（UAC）。";
+    private string _operationStatusText = string.Empty;
+    private string _operationHintText = string.Empty;
     private string _errorText = string.Empty;
     private int _progressValue;
     private bool _progressVisible;
@@ -41,83 +36,77 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
     public bool IsInstalled => _snapshot?.Installed == true;
     public bool IsBusy => _isBusy;
     public bool CanInteract => !_isBusy;
-    public bool CanInstall => !_isBusy && _inputsLoaded;
+    public bool CanInstall => !_isBusy && _snapshot != null;
     public bool CanManage => !_isBusy && IsInstalled;
-    public bool CanStart => CanManage && _snapshot?.ServiceRunning != true;
+    public bool CanStart => CanManage && _snapshot is { ServiceExists: true, ServiceRunning: false };
     public bool CanStop => CanManage && _snapshot?.ServiceRunning == true;
     public bool HasId => !string.IsNullOrWhiteSpace(_snapshot?.Id) && IsInstalled;
-    public bool HasPassword => IsInstalled && _snapshot?.HasPassword == true;
+    public bool HasPassword => IsInstalled && _password.Length > 0;
 
-    public string InstallButtonText => IsInstalled ? "重新安装" : "安装";
-    public string ApplyButtonText => _snapshot?.PublicFallback == true && !string.IsNullOrWhiteSpace(IdServerInput) ? "重试自建服务器" : IsInstalled ? "保存并应用到客户端" : "保存配置";
+    private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility InstalledVisibility => Show(IsInstalled);
+    public Visibility MissingVisibility => Show(!IsInstalled);
+    public Visibility StartVisibility => Show(IsInstalled && _snapshot is { ServiceExists: true, ServiceRunning: false });
+    public Visibility StopVisibility => Show(IsInstalled && _snapshot?.ServiceRunning == true);
+    public Visibility RetryVisibility => Show(_snapshot is { Installed: true, PublicFallback: true } &&
+        !_snapshot.Server.UsesPublicServer && RustDeskService.IsValidForInstallation(_snapshot.Server));
+    public Visibility FeedbackVisibility => Show(OperationStatusText.Length > 0 || ErrorText.Length > 0);
+    public Visibility HintVisibility => Show(OperationHintText.Length > 0);
+    public Visibility LegacyClientHintVisibility => Show(_snapshot?.LegacyClientInstalled == true);
 
-    public Visibility ActiveSessionVisibility => _snapshot?.SessionCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string ActiveSessionText => $"远程协助进行中  ·  {_snapshot?.SessionCount ?? 0} 个会话";
-
-    public string StatusKind => _snapshot is null ? "Checking"
-        : !_snapshot.Installed ? "Missing"
-        : !_snapshot.ServiceRunning ? "Stopped"
-        : _snapshot.SessionCount > 0 ? "Controlled" : "Running";
-
-    public string StatusText => _snapshot is null ? "检查中"
-        : !_snapshot.Installed ? "未安装"
-        : !_snapshot.ServiceExists ? "服务未注册"
-        : !_snapshot.ServiceRunning ? "服务已停止"
-        : _snapshot.SessionCount > 0 ? $"{_snapshot.SessionCount} 个远程会话"
-        : "服务运行中";
-
-    public string VersionText
+    public string StatusKind => _snapshot?.SessionCount > 0 ? "Controlled"
+        : _snapshot is { ServiceRunning: true, Online: true } ? "Running" : "Idle";
+    public string StatusText => _snapshot switch
     {
-        get
-        {
-            if (_snapshot is not { Installed: true }) return "点击“安装”部署客户端";
-            var version = "MCPanelRD " + (string.IsNullOrWhiteSpace(_snapshot.Version) ? "版本未知" : _snapshot.Version);
-            if (!_snapshot.ServiceRunning) return version;
-            var online = _snapshot.Online switch
-            {
-                true => "已连接 ID 服务器",
-                false => "未连接 ID 服务器",
-                null => "连接状态未知"
-            };
-            return online + " · " + version;
-        }
-    }
+        null => "检查中",
+        { Installed: false } => "未安装",
+        { ServiceExists: false } => "服务未注册",
+        { ServiceRunning: false } => "已停止",
+        { SessionCount: > 0 } => $"正在协助 · {_snapshot.SessionCount} 个会话",
+        { Online: true } => "在线",
+        { Online: false } => "离线",
+        _ => "服务运行中"
+    };
+    public string StatusHint => _snapshot switch
+    {
+        null => "正在读取本机服务状态…",
+        { Installed: false } => "允许可信人员通过 RustDesk 远程协助这台电脑。",
+        { ServiceExists: false } => "请重新安装以恢复服务。",
+        { ServiceRunning: false } => "启动服务后可接受远程连接。",
+        { SessionCount: > 0 } => "如未授权此次访问，请停止服务以断开所有连接。",
+        { Online: false } => "尚未连接到 ID 服务器，请检查网络。",
+        { Online: null } => "正在确认服务器连接状态。",
+        _ => "等待远程连接。接入和全部断开时会发送 Windows 通知。"
+    };
 
-    public Visibility LegacyClientHintVisibility => _snapshot?.LegacyClientInstalled == true ? Visibility.Visible : Visibility.Collapsed;
-
+    public string VersionText => IsInstalled ? "MCPanelRD " + _snapshot!.Version : "MCPanelRD";
     public string IdText => HasId ? FormatId(_snapshot!.Id) : "—";
-
-    public string IdHintText => !IsInstalled ? "安装后自动读取"
-        : HasId ? (_snapshot!.ServiceRunning ? "在 RustDesk 中输入此 ID 连接" : "上次读取的 ID，服务未运行")
-        : _snapshot!.ServiceRunning ? "正在等待服务分配 ID" : "启动服务后读取";
+    public string ShareHint => _snapshot?.ServiceRunning != true ? "服务已停止，当前显示上次读取的连接信息。"
+        : !HasId ? "正在等待服务分配设备 ID。"
+        : HasPassword ? "连接信息包含固定密码，请仅分享给可信人员。"
+        : "尚无可用的本机密码，可点击下方“重置密码”。";
 
     public string PasswordToggleText => _passwordVisible ? "隐藏" : "显示";
 
-    public string PasswordDisplayText => !HasPassword ? "未设置"
+    public string PasswordDisplayText => !HasPassword ? (_snapshot?.HasPassword == true ? "无法读取" : "未设置")
         : _passwordVisible && _password.Length > 0 ? _password
         : new string('•', 12);
 
     public string ServerSummaryText => _snapshot is null ? "—"
         : _snapshot.PublicFallback || _snapshot.Server.UsesPublicServer ? "RustDesk 公共服务器" : _snapshot.Server.IdServer;
 
-    public string ServerSourceText => _snapshot is null ? string.Empty
-        : _snapshot.PublicFallback ? "已回退 · 保留自建配置"
-        : _snapshot.ServerFromDeploymentDefaults
-            ? (_snapshot.Server.UsesPublicServer ? "尚未配置自建服务器" : "来自 MCPanel.exe.config 预置")
-            : _snapshot.LastAppliedAtUtc is { } applied
-                ? "已应用 " + applied.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
-                : "已保存，尚未应用到客户端";
-
-    public string RoutingHint => _snapshot?.PublicFallback == true
-        ? "自建配置无效或注册持续失败，已切换到公共服务器。下方保留原配置，可修改后重试。"
-        : "安装时优先使用本机配置。自建配置无效或持续离线时，自动切换至 RustDesk 公共服务器。";
+    public string RoutingHint => _snapshot switch
+    {
+        null => string.Empty,
+        { PublicFallback: true } => "自建服务器不可用，已自动切换至公共服务器。本机配置已保留。",
+        { Server.UsesPublicServer: true } => "当前使用公共服务器。",
+        { Installed: false } => "安装时自动读取本机配置，自建服务器不可用时使用公共服务器。",
+        { ServerFromDeploymentDefaults: true } => "本机预设 · 安装时自动应用",
+        _ => "已使用本机保存的配置"
+    };
 
     public string CheckedAtText => _snapshot is null ? string.Empty : "检查时间 " + _snapshot.CheckedAt.ToString("HH:mm:ss");
 
-    public string IdServerInput { get => _idServerInput; set => SetProperty(ref _idServerInput, value ?? string.Empty); }
-    public string RelayServerInput { get => _relayServerInput; set => SetProperty(ref _relayServerInput, value ?? string.Empty); }
-    public string ApiServerInput { get => _apiServerInput; set => SetProperty(ref _apiServerInput, value ?? string.Empty); }
-    public string KeyInput { get => _keyInput; set => SetProperty(ref _keyInput, value ?? string.Empty); }
     public string OperationStatusText { get => _operationStatusText; private set => SetProperty(ref _operationStatusText, value); }
     public string OperationHintText { get => _operationHintText; private set => SetProperty(ref _operationHintText, value); }
     public string ErrorText { get => _errorText; private set => SetProperty(ref _errorText, value); }
@@ -132,10 +121,13 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
         await RefreshPageAsync(forceIdRead: true);
     }
 
-    public void Deactivate() => _timer.Stop();
-
-    private RustDeskServerSettings CurrentInputs() =>
-        new(IdServerInput.Trim(), RelayServerInput.Trim(), ApiServerInput.Trim(), KeyInput.Trim());
+    public void Deactivate()
+    {
+        _timer.Stop();
+        _passwordVisible = false;
+        OnPropertyChanged(nameof(PasswordDisplayText));
+        OnPropertyChanged(nameof(PasswordToggleText));
+    }
 
     private async Task RefreshPageAsync(bool forceIdRead = false)
     {
@@ -145,7 +137,13 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
         {
             var snapshot = await _service.RefreshAsync(forceIdRead);
             if (_disposed || _isBusy) return;
-            ApplySnapshot(snapshot);
+            var password = string.Empty;
+            if (snapshot.HasPassword)
+            {
+                try { password = _service.ReadPassword(); }
+                catch (LocalSecretUnavailableException) { /* The password belongs to another Windows account. */ }
+            }
+            ApplySnapshot(snapshot, password);
         }
         catch (Exception error)
         {
@@ -158,46 +156,12 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
         }
     }
 
-    internal void ApplySnapshot(RustDeskSnapshot snapshot)
+    internal void ApplySnapshot(RustDeskSnapshot snapshot, string password = "")
     {
         _snapshot = snapshot;
-        if (!_inputsLoaded)
-        {
-            LoadInputs(snapshot.Server);
-        }
-
-        if (snapshot.HasPassword)
-        {
-            try
-            {
-                _password = _service.ReadPassword();
-            }
-            catch (LocalSecretUnavailableException)
-            {
-                _password = string.Empty;
-            }
-        }
-        else
-        {
-            _password = string.Empty;
-            _passwordVisible = false;
-        }
-
-        if (!_isBusy && _operationStatusText == "等待检查")
-        {
-            OperationStatusText = snapshot.Installed ? "MCPanelRD 已安装" : "MCPanelRD 尚未安装";
-        }
-
+        _password = snapshot.HasPassword ? password : string.Empty;
+        if (!HasPassword) _passwordVisible = false;
         OnPropertyChanged(string.Empty);
-    }
-
-    private void LoadInputs(RustDeskServerSettings server)
-    {
-        _inputsLoaded = true;
-        IdServerInput = server.IdServer;
-        RelayServerInput = server.RelayServer;
-        ApiServerInput = server.ApiServer;
-        KeyInput = server.Key;
     }
 
     private async Task RunOperationAsync(string status, Func<CancellationToken, Task> action, string successText, string successHint)
@@ -240,7 +204,8 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
 
     private async void Install_Click(object sender, RoutedEventArgs e)
     {
-        var server = CurrentInputs();
+        if (_snapshot == null) return;
+        var server = _snapshot.Server;
         if (IsInstalled &&
             !PanelDialogService.Confirm(Window.GetWindow(this), DialogTitle,
                 "将下载最新版并覆盖安装 MCPanelRD，当前远程连接可能会短暂中断。是否继续？"))
@@ -274,54 +239,14 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
         await RunOperationAsync("正在卸载 MCPanelRD…", _service.UninstallAsync, "MCPanelRD 已卸载", "需要时可随时重新安装。");
     }
 
-    private async void ApplyServer_Click(object sender, RoutedEventArgs e)
+    private async void RetryServer_Click(object sender, RoutedEventArgs e)
     {
-        var server = CurrentInputs();
-        try
-        {
-            RustDeskService.ValidateServer(server);
-        }
-        catch (ArgumentException error)
-        {
-            PanelDialogService.ShowWarning(Window.GetWindow(this), DialogTitle, error.Message);
-            return;
-        }
-
-        if (!RustDeskService.IsValidForInstallation(server))
-        {
-            PanelDialogService.ShowWarning(Window.GetWindow(this), DialogTitle, "请检查服务器地址、端口和 32 字节 Base64 公钥。");
-            return;
-        }
-
-        if (!IsInstalled)
-        {
-            try
-            {
-                _service.SaveServer(server);
-                OperationStatusText = "服务器配置已保存";
-                OperationHintText = "安装 MCPanelRD 时会自动写入这些配置。";
-                await RefreshPageAsync();
-            }
-            catch (Exception error)
-            {
-                ErrorText = error.Message;
-                OnPropertyChanged(nameof(ErrorVisibility));
-            }
-
-            return;
-        }
-
-        await RunOperationAsync("正在应用服务器配置…", token => _service.ApplyServerAsync(server, token),
-            "服务器配置已应用", "客户端会重新连接到新的 ID 服务器，设备 ID 一般保持不变。");
-    }
-
-    private void UsePreset_Click(object sender, RoutedEventArgs e) => LoadInputs(RustDeskService.DeploymentServer());
-
-    private void UsePublic_Click(object sender, RoutedEventArgs e) => LoadInputs(RustDeskServerSettings.Empty);
-
-    private void ResetInputs_Click(object sender, RoutedEventArgs e)
-    {
-        if (_snapshot is not null) LoadInputs(_snapshot.Server);
+        if (_snapshot == null || RetryVisibility != Visibility.Visible) return;
+        var server = _snapshot.Server;
+        if (_snapshot.SessionCount > 0 && !PanelDialogService.Confirm(Window.GetWindow(this), DialogTitle,
+            "切换服务器可能中断正在进行的远程协助，是否继续？")) return;
+        await RunOperationAsync("正在重试自建服务器…", token => _service.ApplyServerAsync(server, token),
+            "已重新应用本机配置", "请核对在线状态。");
     }
 
     private async void StartService_Click(object sender, RoutedEventArgs e) =>
@@ -442,33 +367,6 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
         }
     }
 
-    private void PageScroll_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var width = Math.Max(0d, e.NewSize.Width - SystemParameters.VerticalScrollBarWidth);
-        ArrangeCards(MetricsGrid, width < 600d ? 1 : width < 960d ? 2 : 4);
-        ArrangeCards(DetailsGrid, width < 860d ? 1 : 2);
-    }
-
-    private static void ArrangeCards(Grid grid, int columns)
-    {
-        var rows = (grid.Children.Count + columns - 1) / columns;
-        if (grid.ColumnDefinitions.Count == columns && grid.RowDefinitions.Count == rows) return;
-        grid.ColumnDefinitions.Clear();
-        grid.RowDefinitions.Clear();
-        for (var column = 0; column < columns; column++)
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1d, GridUnitType.Star) });
-        for (var row = 0; row < rows; row++)
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        for (var index = 0; index < grid.Children.Count; index++)
-        {
-            var card = (FrameworkElement)grid.Children[index];
-            Grid.SetRow(card, index / columns);
-            Grid.SetColumn(card, index % columns);
-            card.Margin = new Thickness(0d, 0d, index % columns < columns - 1 ? 8d : 0d,
-                index / columns < rows - 1 ? 8d : 0d);
-        }
-    }
-
     /// <summary>Groups a numeric ID as RustDesk shows it (123 456 789).</summary>
     internal static string FormatId(string id)
     {
@@ -491,7 +389,8 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
         if (EqualityComparer<T>.Default.Equals(field, value)) return false;
         field = value;
         OnPropertyChanged(propertyName);
-        if (propertyName == nameof(IdServerInput)) OnPropertyChanged(nameof(ApplyButtonText));
+        if (propertyName is nameof(OperationStatusText) or nameof(ErrorText)) OnPropertyChanged(nameof(FeedbackVisibility));
+        if (propertyName == nameof(OperationHintText)) OnPropertyChanged(nameof(HintVisibility));
         if (propertyName == nameof(ErrorText)) OnPropertyChanged(nameof(ErrorVisibility));
         return true;
     }

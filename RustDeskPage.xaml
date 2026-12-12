@@ -10,30 +10,9 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Resources/PanelScrollbars.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <Style x:Key="RemoteMetricValue" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="16" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-            </Style>
             <Style x:Key="RemoteCaption" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="12" />
                 <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-            </Style>
-            <Style x:Key="RemoteFieldLabel" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="11" />
-                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                <Setter Property="Margin" Value="0,8,0,3" />
-            </Style>
-            <Style x:Key="RemoteField" TargetType="TextBox">
-                <Setter Property="Background" Value="{DynamicResource InputBrush}" />
-                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-                <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}" />
-                <Setter Property="Height" Value="28" />
-                <Setter Property="Padding" Value="8,0" />
-                <Setter Property="VerticalContentAlignment" Value="Center" />
-                <Setter Property="FontSize" Value="11" />
             </Style>
             <Style x:Key="RemoteLinkButton" TargetType="Button">
                 <Setter Property="Height" Value="24" />
@@ -64,180 +43,111 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" SizeChanged="PageScroll_SizeChanged">
+    <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
         <ScrollViewer.Resources>
             <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernVerticalScrollBar}" />
         </ScrollViewer.Resources>
-        <Grid Margin="0" MinHeight="0">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <Border Grid.Row="0" Visibility="{Binding ActiveSessionVisibility}" Margin="0,0,0,8"
-                    Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource WarningTextBrush}"
-                    BorderThickness="3,0,0,0" CornerRadius="6" Padding="12,9">
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Style="{DynamicResource RoundedRectButton}" Height="30" Padding="14,0" Content="停止服务" IsEnabled="{Binding CanStop}" Click="StopService_Click" />
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{Binding ActiveSessionText}" FontWeight="SemiBold" Foreground="{DynamicResource WarningTextBrush}" />
-                        <TextBlock Text="如未授权此次访问，请停止服务以断开所有连接。" Style="{StaticResource RemoteCaption}" Margin="0,3,0,0" />
-                    </StackPanel>
-                </DockPanel>
-            </Border>
-            <!-- Metrics -->
-            <Grid x:Name="MetricsGrid" Grid.Row="1" Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Style="{DynamicResource Card}" Padding="12,8" Margin="0,0,6,0">
-                    <StackPanel>
-                        <DockPanel>
-                            <!-- The page has no title header any more: install / uninstall sit with the status. -->
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,-2,0,-4">
-                                <Button x:Name="InstallButton" Content="{Binding InstallButtonText}" Style="{DynamicResource RoundedRectButton}" Height="28" MinWidth="0" Padding="12,0" FontSize="12" Click="Install_Click" IsEnabled="{Binding CanInstall}" ToolTip="下载最新版 MCPanelRD，校验 SHA-256 后安装为 Windows 服务并写入服务器配置（需要一次管理员授权）。" />
-                                <Button x:Name="UninstallButton" Content="卸载" Style="{DynamicResource RoundedRectDangerButton}" Height="28" MinWidth="0" Padding="12,0" FontSize="12" Margin="6,0,0,0" Click="Uninstall_Click" IsEnabled="{Binding CanManage}" />
-                            </StackPanel>
-                            <TextBlock Text="运行状态" Style="{StaticResource RemoteCaption}" />
-                        </DockPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0">
-                                <Ellipse.Style>
-                                    <Style TargetType="Ellipse">
-                                        <Setter Property="Fill" Value="{DynamicResource MutedBrush}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding StatusKind}" Value="Running">
-                                                <Setter Property="Fill" Value="{DynamicResource MemoryBrush}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding StatusKind}" Value="Stopped">
-                                                <Setter Property="Fill" Value="{DynamicResource WarningTextBrush}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding StatusKind}" Value="Controlled">
-                                                <Setter Property="Fill" Value="{DynamicResource PrimaryBrush}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Ellipse.Style>
-                            </Ellipse>
-                            <TextBlock Text="{Binding StatusText}" Style="{StaticResource RemoteMetricValue}" />
+        <StackPanel MaxWidth="1060" Margin="0,0,0,4">
+            <Border Style="{DynamicResource Card}" Padding="18,15">
+                <StackPanel>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                            <Button Content="刷新" Style="{StaticResource RemoteLinkButton}" Margin="0,0,6,0" Click="Refresh_Click" IsEnabled="{Binding CanInteract}"/>
+                            <Button x:Name="InstallButton" Content="安装远程协助" Visibility="{Binding MissingVisibility}" Click="Install_Click" IsEnabled="{Binding CanInstall}" Style="{DynamicResource RoundedRectButton}" Height="34" Padding="15,0" FontSize="13"/>
+                            <Button Content="启动服务" Visibility="{Binding StartVisibility}" Click="StartService_Click" IsEnabled="{Binding CanStart}" Style="{DynamicResource RoundedRectButton}" Height="34" Padding="15,0" FontSize="13"/>
+                            <Button Content="停止服务" Visibility="{Binding StopVisibility}" Click="StopService_Click" IsEnabled="{Binding CanStop}" Style="{DynamicResource RoundedRectDangerButton}" Height="34" Padding="15,0" FontSize="13"/>
                         </StackPanel>
-                        <TextBlock Text="{Binding VersionText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </Border>
-                <Border Grid.Column="1" Style="{DynamicResource Card}" Padding="12,8" Margin="0,0,6,0">
-                    <StackPanel>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="设备 ID" Style="{StaticResource RemoteCaption}" VerticalAlignment="Center" />
-                            <Button Grid.Column="1" Content="复制" Style="{StaticResource RemoteLinkButton}" Height="22" Margin="6,-3,0,-3" Click="CopyId_Click" IsEnabled="{Binding HasId}" AutomationProperties.Name="复制 RustDesk 设备 ID" />
-                        </Grid>
-                        <TextBlock Text="{Binding IdText}" Style="{StaticResource RemoteMetricValue}" FontFamily="Consolas" FontSize="18" Margin="0,3,0,0" />
-                        <TextBlock Text="{Binding IdHintText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </Border>
-                <Border Grid.Column="2" Style="{DynamicResource Card}" Padding="12,8" Margin="0,0,6,0">
-                    <StackPanel>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="固定密码" Style="{StaticResource RemoteCaption}" VerticalAlignment="Center" />
-                            <Button Grid.Column="1" Content="{Binding PasswordToggleText}" Style="{StaticResource RemoteLinkButton}" Height="22" Margin="6,-3,0,-3" Click="TogglePassword_Click" IsEnabled="{Binding HasPassword}" />
-                            <Button Grid.Column="2" Content="复制" Style="{StaticResource RemoteLinkButton}" Height="22" Margin="2,-3,0,-3" Click="CopyPassword_Click" IsEnabled="{Binding HasPassword}" AutomationProperties.Name="复制 RustDesk 固定密码" />
-                        </Grid>
-                        <TextBlock Text="{Binding PasswordDisplayText}" Style="{StaticResource RemoteMetricValue}" FontFamily="Consolas" Margin="0,3,0,0" />
-                        <TextBlock Text="由 MCGoPanel 设置并加密保存在本机" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </Border>
-                <Border Grid.Column="3" Style="{DynamicResource Card}" Padding="12,8">
-                    <StackPanel>
-                        <TextBlock Text="连接服务器" Style="{StaticResource RemoteCaption}" />
-                        <TextBlock Text="{Binding ServerSummaryText}" Style="{StaticResource RemoteMetricValue}" Margin="0,3,0,0" ToolTip="{Binding ServerSummaryText}" />
-                        <TextBlock Text="{Binding ServerSourceText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </Border>
-            </Grid>
-
-            <!-- Configuration + control -->
-            <Grid x:Name="DetailsGrid" Grid.Row="2" Margin="0,0,0,4">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <Border Grid.Column="0" Style="{DynamicResource Card}" Padding="12,10" Margin="0,0,8,0">
-                    <StackPanel>
-                        <DockPanel LastChildFill="True">
-                            <Button DockPanel.Dock="Right" Content="使用官方" Style="{StaticResource RemoteLinkButton}" Height="24" Click="UsePublic_Click" IsEnabled="{Binding CanInteract}" ToolTip="清空自建配置，保存或安装后生效" />
-                            <Button DockPanel.Dock="Right" Content="本地预设" Style="{StaticResource RemoteLinkButton}" Height="24" Margin="0,0,6,0" Click="UsePreset_Click" IsEnabled="{Binding CanInteract}" ToolTip="重新载入 MCPanel.exe.config 中的服务器设置" />
-                            <TextBlock Text="自建服务器配置" Style="{DynamicResource CardTitle}" />
-                        </DockPanel>
-                        <TextBlock Text="{Binding RoutingHint}" Style="{StaticResource RemoteCaption}" FontSize="10" Margin="0,2,0,0" TextWrapping="Wrap" />
-                        <TextBlock Text="ID 服务器（hbbs，例如 rd.example.com 或 1.2.3.4）" Style="{StaticResource RemoteFieldLabel}" />
-                        <TextBox x:Name="IdServerBox" Style="{StaticResource RemoteField}" Text="{Binding IdServerInput, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanInteract}" AutomationProperties.Name="ID 服务器" />
-                        <TextBlock Text="中继服务器（hbbr，可留空，默认与 ID 服务器相同）" Style="{StaticResource RemoteFieldLabel}" />
-                        <TextBox Style="{StaticResource RemoteField}" Text="{Binding RelayServerInput, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanInteract}" AutomationProperties.Name="中继服务器" />
-                        <TextBlock Text="API 服务器（可留空，仅 RustDesk Server Pro 需要）" Style="{StaticResource RemoteFieldLabel}" />
-                        <TextBox Style="{StaticResource RemoteField}" Text="{Binding ApiServerInput, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanInteract}" AutomationProperties.Name="API 服务器" />
-                        <TextBlock Text="服务器公钥（id_ed25519.pub）" Style="{StaticResource RemoteFieldLabel}" />
-                        <TextBox Style="{StaticResource RemoteField}" FontFamily="Consolas" Text="{Binding KeyInput, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanInteract}" AutomationProperties.Name="服务器 Key" />
-                        <WrapPanel Margin="0,10,0,0">
-                            <Button Content="{Binding ApplyButtonText}" Style="{DynamicResource RoundedRectButton}" Height="28" Padding="12,0" Click="ApplyServer_Click" IsEnabled="{Binding CanInteract}" />
-                            <Button Content="还原" Style="{DynamicResource RoundedRectTonalButton}" Height="28" Padding="12,0" Margin="6,0,0,0" Click="ResetInputs_Click" IsEnabled="{Binding CanInteract}" ToolTip="放弃未保存的修改" />
-                        </WrapPanel>
-                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
-                            <TextBlock Style="{StaticResource RemoteCaption}" FontSize="10" TextWrapping="Wrap"
-                                       Text="本机设置保存在 StoreData\RustDesk\settings.json，优先于 MCPanel.exe.config 的预设。切换服务器后请核对在线状态。" />
+                        <Border Background="{DynamicResource TonalBrush}" Width="46" Height="46" CornerRadius="12" Margin="0,0,13,0" VerticalAlignment="Center">
+                            <Path Stroke="{DynamicResource TonalTextBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                  Data="M3 2 H23 Q25 2 25 4 V17 Q25 19 23 19 H3 Q1 19 1 17 V4 Q1 2 3 2 Z M13 19 V23 M8 23 H18 M7 10 H18 M14 6 L18 10 14 14"/>
                         </Border>
-                    </StackPanel>
-                </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="远程协助" Style="{DynamicResource CardTitle}" FontSize="18"/>
+                                <Ellipse Height="8" Width="8" Margin="14,0,7,0">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="{DynamicResource MutedBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding StatusKind}" Value="Running"><Setter Property="Fill" Value="{DynamicResource MemoryBrush}"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding StatusKind}" Value="Controlled"><Setter Property="Fill" Value="{DynamicResource WarningTextBrush}"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <TextBlock Text="{Binding StatusText}" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding StatusHint}" Style="{StaticResource RemoteCaption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <ProgressBar Style="{DynamicResource MetricProgress}" Height="4" Margin="0,10,0,0" Minimum="0" Maximum="100" Value="{Binding ProgressValue, Mode=OneWay}" Visibility="{Binding ProgressVisibility}"/>
+                    <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6" Padding="10,7" Margin="0,10,0,0" Visibility="{Binding FeedbackVisibility}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding OperationStatusText}" FontSize="12" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding OperationHintText}" Style="{StaticResource RemoteCaption}" TextWrapping="Wrap" Visibility="{Binding HintVisibility}"/>
+                            <TextBlock Text="{Binding ErrorText}" Visibility="{Binding ErrorVisibility}" Foreground="{DynamicResource WarningTextBrush}" FontSize="12" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
 
-                <Border Grid.Column="1" Style="{DynamicResource Card}" Padding="12,10">
-                    <StackPanel>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="服务控制" Style="{DynamicResource CardTitle}" />
-                                <TextBlock Text="MCPanelRD 随系统启动。MCGoPanel 运行期间，远程接入和全部断开时会发送 Windows 通知。点击通知可回到此处停止服务。" Style="{StaticResource RemoteCaption}" FontSize="10" Margin="0,2,0,0" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <Button Grid.Column="1" Content="刷新" Style="{DynamicResource RoundedRectTonalButton}" Height="27" Padding="10,0" VerticalAlignment="Top" Click="Refresh_Click" IsEnabled="{Binding CanInteract}" />
-                        </Grid>
-                        <WrapPanel Margin="0,10,0,0">
-                            <Button Content="启动服务" Style="{DynamicResource RoundedRectTonalButton}" Height="28" Padding="10,0" Margin="0,0,6,6" Click="StartService_Click" IsEnabled="{Binding CanStart}" />
-                            <Button Content="停止服务" Style="{DynamicResource RoundedRectTonalButton}" Height="28" Padding="10,0" Margin="0,0,6,6" Click="StopService_Click" IsEnabled="{Binding CanStop}" />
-                            <Button Content="重置密码" Style="{DynamicResource RoundedRectTonalButton}" Height="28" Padding="10,0" Margin="0,0,6,6" Click="ResetPassword_Click" IsEnabled="{Binding CanManage}" ToolTip="生成新的随机固定密码，旧密码立即失效。" />
-                            <Button Content="自定义密码" Style="{DynamicResource RoundedRectTonalButton}" Height="28" Padding="10,0" Margin="0,0,6,6" Click="CustomPassword_Click" IsEnabled="{Binding CanManage}" />
-                            <Button Content="复制连接信息" Style="{DynamicResource RoundedRectTonalButton}" Height="28" Padding="10,0" Margin="0,0,6,6" Click="CopyConnectionInfo_Click" IsEnabled="{Binding HasId}" ToolTip="复制机器名、设备 ID 和固定密码，便于登记到部署台账。" />
-                            <Button Content="打开客户端" Style="{DynamicResource RoundedRectTonalButton}" Height="28" Padding="10,0" Margin="0,0,6,6" Click="OpenClient_Click" IsEnabled="{Binding IsInstalled}" />
-                            <Button Content="日志" Style="{StaticResource RemoteLinkButton}" Height="28" Margin="0,0,6,6" Click="OpenLogs_Click" />
-                        </WrapPanel>
-                        <ProgressBar Style="{DynamicResource MetricProgress}" Height="4" Margin="0,4,0,0" Minimum="0" Maximum="100" Value="{Binding ProgressValue, Mode=OneWay}" Visibility="{Binding ProgressVisibility}" />
-                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
-                            <StackPanel>
-                                <TextBlock Text="{Binding OperationStatusText}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding OperationHintText}" Style="{StaticResource RemoteCaption}" FontSize="10" Margin="0,2,0,0" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-                        <TextBlock Text="{Binding ErrorText}" Visibility="{Binding ErrorVisibility}" Foreground="{DynamicResource WarningTextBrush}" FontSize="10" Margin="0,6,0,0" TextWrapping="Wrap" />
-                        <TextBlock x:Name="LegacyClientHint" Style="{StaticResource RemoteCaption}" FontSize="10" Margin="0,6,0,0" TextWrapping="Wrap"
-                                   Visibility="{Binding LegacyClientHintVisibility}"
-                                   Text="本机仍装有官方 RustDesk 客户端。MCPanelRD 与它互不影响（服务、配置和设备 ID 都独立）；不再需要时可在 Windows 设置 › 应用中卸载 RustDesk。" />
-                        <TextBlock Text="{Binding CheckedAtText}" Style="{StaticResource RemoteCaption}" FontSize="10" Margin="0,6,0,0" />
-                    </StackPanel>
-                </Border>
-            </Grid>
-        </Grid>
+            <Border Style="{DynamicResource Card}" Padding="18,16" Margin="0,12,0,0" Visibility="{Binding InstalledVisibility}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,18,0">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="复制" Style="{StaticResource RemoteLinkButton}" Click="CopyId_Click" IsEnabled="{Binding HasId}" AutomationProperties.Name="复制设备 ID"/>
+                                <TextBlock Text="设备 ID" Style="{StaticResource RemoteCaption}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Text="{Binding IdText}" FontFamily="Consolas" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                        </StackPanel>
+                        <Border Grid.Column="1" Background="{DynamicResource CardLineBrush}"/>
+                        <StackPanel Grid.Column="2" Margin="18,0,0,0">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="复制" Style="{StaticResource RemoteLinkButton}" Click="CopyPassword_Click" IsEnabled="{Binding HasPassword}" AutomationProperties.Name="复制固定密码"/>
+                                <Button DockPanel.Dock="Right" Content="{Binding PasswordToggleText}" Style="{StaticResource RemoteLinkButton}" Click="TogglePassword_Click" IsEnabled="{Binding HasPassword}"/>
+                                <TextBlock Text="固定密码" Style="{StaticResource RemoteCaption}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Text="{Binding PasswordDisplayText}" FontFamily="Consolas" FontSize="22" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,7,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                    <DockPanel Margin="0,16,0,0">
+                        <Button DockPanel.Dock="Right" Content="复制连接信息" Style="{DynamicResource RoundedRectButton}" Height="32" FontSize="13" Padding="14,0" Margin="10,0,0,0" Click="CopyConnectionInfo_Click" IsEnabled="{Binding HasId}"/>
+                        <TextBlock Text="{Binding ShareHint}" Style="{StaticResource RemoteCaption}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{DynamicResource Card}" Margin="0,12,0,0" Padding="18,14">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="日志" Style="{StaticResource RemoteLinkButton}" Click="OpenLogs_Click"/>
+                        <Button DockPanel.Dock="Right" Content="打开客户端" Style="{StaticResource RemoteLinkButton}" Click="OpenClient_Click" Visibility="{Binding InstalledVisibility}" IsEnabled="{Binding CanManage}"/>
+                        <TextBlock Text="服务信息" Style="{DynamicResource CardTitle}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,12,0,0">
+                        <Button DockPanel.Dock="Right" Content="重试自建服务器" Style="{StaticResource RemoteLinkButton}" Click="RetryServer_Click" Visibility="{Binding RetryVisibility}" IsEnabled="{Binding CanManage}"/>
+                        <TextBlock Text="连接服务器" Style="{StaticResource RemoteCaption}" Width="92" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding ServerSummaryText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding ServerSummaryText}" Foreground="{DynamicResource TextBrush}" FontSize="13" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock Text="{Binding RoutingHint}" Style="{StaticResource RemoteCaption}" Margin="92,4,0,0" TextWrapping="Wrap"/>
+                    <DockPanel Margin="0,12,0,0">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding CheckedAtText}" Style="{StaticResource RemoteCaption}" VerticalAlignment="Center"/>
+                        <TextBlock Text="客户端" Width="92" Style="{StaticResource RemoteCaption}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding VersionText}" Foreground="{DynamicResource TextBrush}" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <TextBlock Visibility="{Binding LegacyClientHintVisibility}" Style="{StaticResource RemoteCaption}" TextWrapping="Wrap" Margin="0,8,0,0" Text="已检测到官方 RustDesk。两个客户端使用独立的设备 ID 和配置。"/>
+                    <Border Height="1" Background="{DynamicResource CardLineBrush}" Margin="0,14,0,12"/>
+                    <TextBlock Visibility="{Binding MissingVisibility}" Style="{StaticResource RemoteCaption}" TextWrapping="Wrap" Text="安装需要管理员授权。服务随系统启动，安装后可在这里查看设备 ID 和固定密码。"/>
+                    <WrapPanel Visibility="{Binding InstalledVisibility}">
+                        <Button Content="修改密码" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Click="CustomPassword_Click" IsEnabled="{Binding CanManage}"/>
+                        <Button Content="重置密码" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="8,0,0,0" Click="ResetPassword_Click" IsEnabled="{Binding CanManage}"/>
+                        <Button Content="重新安装" Style="{DynamicResource RoundedRectTonalButton}" Height="30" Padding="11,0" FontSize="12" Margin="8,0,0,0" Click="Install_Click" IsEnabled="{Binding CanInstall}"/>
+                        <Button x:Name="UninstallButton" Content="卸载" Style="{DynamicResource RoundedRectDangerButton}" Height="30" Padding="11,0" FontSize="12" Margin="8,0,0,0" Click="Uninstall_Click" IsEnabled="{Binding CanManage}"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
     </ScrollViewer>
 </UserControl>

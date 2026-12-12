@@ -76,16 +76,40 @@ public sealed partial class ReliabilityTests
                 window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 window.OpenRemoteAssistance();
                 var page = (RustDeskPage)window.FindName("RustDeskPageControl");
-                var server = new RustDeskServerSettings("support.example", "support.example:21117", "", "");
-                page.ApplySnapshot(new RustDeskSnapshot(true, true, true, "test", "", "", server, false, false, null, DateTime.Now)
-                { SessionCount = 2, Online = true, PublicFallback = true });
-                window.UpdateLayout();
+                void Render()
+                {
+                    window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    window.UpdateLayout();
+                }
+                var server = new RustDeskServerSettings("rustdesk.mcgo.app", "rustdesk.mcgo.app:21117", "", "");
+                page.ApplySnapshot(new RustDeskSnapshot(true, true, true, "1.5.3", "123456789", "", server, false, true, null, DateTime.Now)
+                { SessionCount = 2, Online = true, PublicFallback = true }, "demo-password");
+                Render();
                 Assert.IsTrue(page.IsVisible);
-                Assert.AreEqual(System.Windows.Visibility.Visible, page.ActiveSessionVisibility);
+                Assert.AreEqual(System.Windows.Visibility.Visible, page.StopVisibility);
                 StringAssert.Contains(page.ServerSummaryText, "公共");
-                StringAssert.Contains(page.ActiveSessionText, "2 个");
+                StringAssert.Contains(page.StatusText, "2 个");
                 Assert.IsTrue(page.CanStop);
+                Assert.AreEqual(System.Windows.Visibility.Visible, page.InstalledVisibility);
+                Assert.AreEqual(System.Windows.Visibility.Visible, page.RetryVisibility);
+                Assert.IsFalse(FindVisualChildren<System.Windows.Controls.TextBox>(page).Any());
                 SaveVectorIconPreview(window, 800, 632, "remote-notice");
+                PanelThemeService.Apply(false, window.Resources);
+                page.ApplySnapshot(new RustDeskSnapshot(false, false, false, "", "", "", server, true, false, null, DateTime.Now));
+                Render();
+                Assert.AreEqual(System.Windows.Visibility.Collapsed, page.InstalledVisibility);
+                Assert.AreEqual(System.Windows.Visibility.Visible, page.MissingVisibility);
+                Assert.IsTrue(page.CanInstall);
+                Assert.IsTrue(page.InstallButton.IsVisible);
+                SaveVectorIconPreview(window, 800, 632, "remote-install");
+                window.Width = 600;
+                page.ApplySnapshot(new RustDeskSnapshot(true, true, true, "1.5.3", "123456789", "", server, false, true, null, DateTime.Now)
+                { SessionCount = 0, Online = true }, "demo-password");
+                Render();
+                Assert.AreEqual(System.Windows.Visibility.Collapsed, page.RetryVisibility);
+                Assert.IsFalse(page.InstallButton.IsVisible);
+                Assert.IsFalse(page.PasswordDisplayText.Contains("demo"));
+                SaveVectorIconPreview(window, 600, 632, "remote-narrow");
             }
             finally { window.Close(); }
         });
