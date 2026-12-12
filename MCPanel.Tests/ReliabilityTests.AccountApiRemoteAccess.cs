@@ -35,15 +35,32 @@ public sealed partial class ReliabilityTests
             Assert.AreEqual("127.0.0.1:8088", page.AddressText.Text);
             Assert.AreEqual("仅本机", page.AccessScope.Text);
 
-            page.ApplySnapshot(AccountUiSnapshot(root, bind: "0.0.0.0"));
+            window.Width = 800;
+            window.Height = 632;
+            page.ApplySnapshot(AccountUiSnapshot(root, bind: "0.0.0.0", port: 18888));
             RenderAccountUi(window);
             Assert.IsNull(page.FindName("RemoteAccessButton"));
             Assert.IsFalse(FindVisualChildren<ButtonBase>(page).Any(b => b.Content is "允许远程" or "仅本机"));
             var endpoint = new Uri("http://" + page.AddressText.Text);
-            Assert.AreEqual(8088, endpoint.Port);
-            Assert.IsTrue(IPAddress.TryParse(endpoint.Host.Trim('[', ']'), out var host));
-            Assert.IsFalse(IPAddress.Any.Equals(host) || IPAddress.IPv6Any.Equals(host), "通配监听地址不能作为连接地址显示。");
-            Assert.IsTrue(page.AccessScope.Text is "公网 IPv4" or "本机 IP" or "本机 IPv6" or "仅本机");
+            Assert.AreEqual(18888, endpoint.Port);
+            Assert.AreEqual(page.AddressText.Text, page.EndpointText);
+            if (endpoint.Host == "localhost")
+            {
+                Assert.AreEqual("localhost:18888", page.AddressText.Text);
+                Assert.AreEqual("本机地址", page.AccessScope.Text);
+                Assert.AreEqual("可用于本机端口映射", page.AddressHint);
+            }
+            else
+            {
+                Assert.IsTrue(IPAddress.TryParse(endpoint.Host, out var host));
+                Assert.AreEqual(System.Net.Sockets.AddressFamily.InterNetwork, host.AddressFamily);
+                Assert.AreNotEqual(IPAddress.Any, host);
+                Assert.IsTrue(AccountApiAddress.Resolve(endpoint.Host).IsPublic);
+                Assert.AreEqual("公网 IPv4", page.AccessScope.Text);
+            }
+            SaveVectorIconPreview(window, 800, 632, "account-auto-address");
+            window.Width = 1024;
+            window.Height = 720;
 
             page.ApplySnapshot(AccountUiSnapshot(root, bind: "2409:1234:5678::1", port: 18888));
             RenderAccountUi(window);

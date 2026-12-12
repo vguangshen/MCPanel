@@ -24,17 +24,26 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void AccountApiChoosesLocalInterfaceWithGatewayBeforeUsingAdapterNames()
+    public void AccountApiUsesLocalhostForPrivateAndSharedInterfacesEvenWithGateways()
     {
         var isolated = new Candidate(IPAddress.Parse("192.168.1.40"));
         var vm = new Candidate(IPAddress.Parse("172.22.12.35"), HasGateway: true,
             Adapter: "Microsoft Hyper-V Virtual Ethernet Adapter");
-        var lan = new Candidate(IPAddress.Parse("192.168.1.88"), HasGateway: true);
-        Assert.AreEqual(new AccountApiAddress("172.22.12.35", false), SelectAccountAddress(vm));
-        Assert.AreEqual(new AccountApiAddress("172.22.12.35", false), SelectAccountAddress(isolated, vm));
-        Assert.AreEqual(new AccountApiAddress("192.168.1.88", false), SelectAccountAddress(isolated, vm, lan));
-        Assert.AreEqual(new AccountApiAddress("100.64.0.3", false),
-            SelectAccountAddress(new Candidate(IPAddress.Parse("100.64.0.3"))));
+        var lan = new Candidate(IPAddress.Parse("10.10.1.8"), HasGateway: true);
+        var shared = new Candidate(IPAddress.Parse("100.64.0.3"), HasGateway: true);
+        var expected = new AccountApiAddress("localhost", false);
+        Assert.AreEqual(expected, SelectAccountAddress(vm));
+        Assert.AreEqual(expected, SelectAccountAddress(shared));
+        Assert.AreEqual(expected, SelectAccountAddress(isolated, vm, lan, shared));
+    }
+
+    [TestMethod]
+    public void AccountApiUsesAdapterNamesOnlyToBreakPublicIpv4GatewayTies()
+    {
+        var vm = new Candidate(IPAddress.Parse("1.1.1.1"), HasGateway: true, Adapter: "Hyper-V Virtual Ethernet Adapter");
+        var other = new Candidate(IPAddress.Parse("8.8.4.4"));
+        Assert.AreEqual(new AccountApiAddress("1.1.1.1", true), SelectAccountAddress(vm, other));
+        Assert.AreEqual(new AccountApiAddress("8.8.4.4", true), SelectAccountAddress(vm, other with { HasGateway = true }));
     }
 
     [TestMethod]
@@ -49,7 +58,7 @@ public sealed partial class ReliabilityTests
             ip with { State = DuplicateAddressDetectionState.Duplicate },
             ip with { Transient = true },
             new Candidate(IPAddress.Parse("10.0.1.12")));
-        Assert.AreEqual(new AccountApiAddress("10.0.1.12", false), address);
+        Assert.AreEqual(new AccountApiAddress("localhost", false), address);
     }
 
     [DataTestMethod]
@@ -71,7 +80,7 @@ public sealed partial class ReliabilityTests
     [DataRow("::ffff:192.0.2.1")]
     public void AccountApiDoesNotAdvertiseReservedAddresses(string address)
     {
-        Assert.AreEqual(new AccountApiAddress("127.0.0.1", false),
+        Assert.AreEqual(new AccountApiAddress("localhost", false),
             SelectAccountAddress(new Candidate(IPAddress.Parse(address), HasGateway: true)));
     }
 
@@ -81,11 +90,11 @@ public sealed partial class ReliabilityTests
     [DataRow("[::]", "192.168.2.4")]
     [DataRow("+", "100.64.0.3")]
     [DataRow("*", "10.0.0.42")]
-    public void AccountApiCloudDesktopPrefersLocalIpv4OverGlobalIpv6(string listener, string ipv4)
+    public void AccountApiCloudDesktopUsesLocalhostUnlessAPublicIpv4IsAssigned(string listener, string ipv4)
     {
         var v6 = new Candidate(IPAddress.Parse("2409:1234:5678::1"), HasGateway: true);
         var lan = new Candidate(IPAddress.Parse(ipv4), Adapter: "Hyper-V Virtual Ethernet Adapter");
-        var expected = new AccountApiAddress(ipv4, false);
+        var expected = new AccountApiAddress("localhost", false);
         Assert.AreEqual(expected, AccountApiAddress.Resolve(listener, () => new[] { v6, lan }));
         Assert.AreEqual(expected, AccountApiAddress.Resolve(listener, () => new[] { lan, v6 }));
         var external = new Candidate(IPAddress.Parse("1.0.0.1"));
@@ -94,23 +103,23 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void AccountApiNormalizesMappedIpv4BeforeComparingAddressFamilies()
+    public void AccountApiOnlyAcceptsPublicMappedIpv4()
     {
         var mapped = new Candidate(IPAddress.Parse("::ffff:10.1.2.3"));
         var v6 = new Candidate(IPAddress.Parse("2409:1234::1"), HasGateway: true);
-        Assert.AreEqual(new AccountApiAddress("10.1.2.3", false), SelectAccountAddress(v6, mapped));
+        Assert.AreEqual(new AccountApiAddress("localhost", false), SelectAccountAddress(v6, mapped));
+        var external = new Candidate(IPAddress.Parse("::ffff:1.1.1.1"));
+        Assert.AreEqual(new AccountApiAddress("1.1.1.1", true), SelectAccountAddress(v6, mapped, external));
     }
 
-    [TestMethod]
-    public void AccountApiKeepsBracketedIpv6WhenNoUsableIpv4Exists()
+    [DataTestMethod]
+    [DataRow("2606:4700:4700::1111")]
+    [DataRow("fd12:3456::1")]
+    public void AccountApiUsesLocalhostOnIpv6OnlyNetworks(string ipv6)
     {
-        var v6 = new Candidate(IPAddress.Parse("2606:4700:4700::1111"), HasGateway: true);
-        var linkLocal = new Candidate(IPAddress.Parse("169.254.1.2"));
-        var selected = AccountApiAddress.Resolve("[::]", () => new[] { linkLocal, v6 });
-        Assert.IsTrue(selected.IsIPv6);
-        Assert.AreEqual("[2606:4700:4700::1111]", AccountApiConfiguration.FormatUriHost(selected.Host));
-        Assert.AreEqual(new AccountApiAddress("fd12:3456::1", false),
-            SelectAccountAddress(new Candidate(IPAddress.Parse("fd12:3456::1"))));
+        var address = new Candidate(IPAddress.Parse(ipv6), HasGateway: true);
+        Assert.AreEqual(new AccountApiAddress("localhost", false),
+            AccountApiAddress.Resolve("[::]", () => new[] { address }));
     }
 
     [DataTestMethod]
@@ -126,9 +135,9 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void AccountApiFallsBackToLoopbackWhenNoAddressCanBeRead()
+    public void AccountApiFallsBackToLocalhostWhenNoAddressCanBeRead()
     {
-        var expected = new AccountApiAddress("127.0.0.1", false);
+        var expected = new AccountApiAddress("localhost", false);
         Assert.AreEqual(expected, SelectAccountAddress());
         Assert.AreEqual(expected, AccountApiAddress.Resolve("+", () => throw new NetworkInformationException()));
         Assert.AreEqual(expected, AccountApiAddress.Resolve("*", BrokenEnumeration));

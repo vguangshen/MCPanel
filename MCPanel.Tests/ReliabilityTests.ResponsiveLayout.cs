@@ -70,21 +70,68 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
+    public void AccountPageKeepsLongDatabaseAndLogListsInsideTheDefaultWindow()
+    {
+        RunAccountApiUiTest((window, page, root) =>
+        {
+            window.Width = 800;
+            window.Height = 632;
+            page.ApplySnapshot(new AccountApiSnapshot
+            {
+                Configuration = AccountUiSnapshot(root, bind: "0.0.0.0", port: 18888).Configuration,
+                Enabled = true, Reachable = true, HealthStatus = "degraded", ErrorText = "部分数据库未响应",
+                Providers = Enumerable.Range(1, 12).Select(index => new AccountApiProviderStatus
+                {
+                    Name = $"数据库 {index}", IsHealthy = index != 1, LatencyMs = 12
+                }).ToArray(),
+                LogsText = string.Join(Environment.NewLine, Enumerable.Range(1, 80).Select(index => $"服务日志 {index}"))
+            });
+            RenderAccountUi(window);
+            Assert.IsTrue(page.PageScroll.ScrollableHeight <= 1, "错误提示和长列表不应挤出默认窗口。");
+            Assert.IsTrue(page.ProviderScroll.ScrollableHeight > 0);
+            Assert.IsTrue(page.LogText.ExtentHeight > page.LogText.ViewportHeight);
+            page.ProviderScroll.ScrollToBottom();
+            page.LogText.ScrollToEnd();
+            RenderAccountUi(window);
+            Assert.IsTrue(page.ProviderScroll.VerticalOffset > 0 && page.LogText.VerticalOffset > 0);
+            Assert.AreEqual(0d, page.PageScroll.VerticalOffset);
+        });
+    }
+
+    [TestMethod]
     public void AccountPageReflowsAndRecoversAcrossRepeatedResize()
     {
         RunAccountApiUiTest((window, page, root) =>
         {
-            page.ApplySnapshot(AccountUiSnapshot(root, secondDatabaseHealthy: false));
-            foreach (var width in new[] { 1280d, 1024d, 600d, 1024d, 600d, 1280d })
+            page.ApplySnapshot(AccountUiSnapshot(root, secondDatabaseHealthy: false, bind: "0.0.0.0", port: 18888));
+            foreach (var width in new[] { 800d, 1280d, 1024d, 600d, 800d, 760d, 600d, 1280d })
             {
                 window.Width = width;
-                window.Height = width == 600d ? 632d : 720d;
+                window.Height = width <= 800d ? 632d : 720d;
                 var scroll = page.PageScroll;
                 scroll.ScrollToTop();
                 RenderAccountUi(window);
-                var columns = width == 600d ? 1 : 2;
-                Assert.AreEqual(columns, page.ConnectionGrid.ColumnDefinitions.Count, $"连接卡片应在 {width} DIP 下排成 {columns} 列。");
-                Assert.AreEqual(columns, page.DiagnosticsGrid.ColumnDefinitions.Count, $"诊断卡片应在 {width} DIP 下排成 {columns} 列。");
+                Rect Bounds(FrameworkElement element) =>
+                    element.TransformToAncestor(page).TransformBounds(new Rect(element.RenderSize));
+                var top = Bounds(page.ControlBar);
+                var left = Bounds(page.ConnectionPanel);
+                var right = Bounds(page.DiagnosticsPanel);
+                Assert.IsTrue(top.Bottom < left.Top && top.Width >= left.Width, $"控制栏位置不正确 {width}");
+                if (width == 600d)
+                {
+                    Assert.IsTrue(right.Top > left.Bottom && scroll.ScrollableHeight > 0, "窄窗口面板应上下排列。");
+                }
+                else
+                {
+                    Assert.IsTrue(left.Right < right.Left && right.Right <= page.ActualWidth + 1, $"面板未并排显示 {width}");
+                    Assert.AreEqual(left.Top, right.Top, 1);
+                    Assert.AreEqual(left.Bottom, right.Bottom, 1);
+                    Assert.IsTrue(scroll.ScrollableHeight <= 1, $"常规尺寸不应需要整页滚动 {width}");
+                    Assert.IsTrue(page.LogText.ActualHeight >= 80, $"日志可视区域过小 {width}");
+                    Assert.IsTrue(left.Contains(Bounds(page.PortButton)) && left.Contains(Bounds(page.SecretToggleButton)));
+                    Assert.IsTrue(right.Contains(Bounds(page.DetectButton)) && right.Contains(Bounds(page.LogText)));
+                }
+                if (width == 800d) SaveVectorIconPreview(window, 800, 632, "account-default-panels");
                 Assert.IsTrue(scroll.ViewportWidth > 0 && scroll.ExtentWidth <= scroll.ViewportWidth + 1d,
                     $"{width} DIP 下账号 API 不应产生横向溢出。");
                 foreach (var action in new FrameworkElement[] { page.ServiceToggle, page.PortButton,
@@ -98,6 +145,7 @@ public sealed partial class ReliabilityTests
 
                 scroll.ScrollToBottom();
                 RenderAccountUi(window);
+                Assert.AreEqual(top, Bounds(page.ControlBar), "控制栏应固定在顶部。");
                 var log = page.LogCard;
                 var bottom = log.TransformToAncestor(scroll).Transform(new Point(0d, log.ActualHeight));
                 Assert.IsTrue(log.IsVisible && bottom.Y > 0d && bottom.Y <= scroll.ActualHeight + 1d,

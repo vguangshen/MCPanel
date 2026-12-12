@@ -20,7 +20,7 @@ public partial class AccountApiPage : UserControl, INotifyPropertyChanged, IDisp
     private bool _secretVisible;
     private bool _isBusy;
     private bool _disposed;
-    private bool _wide;
+    private bool _wide = true;
     private string _operationStatusText = string.Empty;
     private string _operationHintText = string.Empty;
 
@@ -35,25 +35,21 @@ public partial class AccountApiPage : UserControl, INotifyPropertyChanged, IDisp
 
     private void PageScroll_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var wide = e.NewSize.Width - SystemParameters.VerticalScrollBarWidth >= 840;
-        if (wide == _wide && ConnectionGrid.RowDefinitions.Count != 0) return;
+        // At 800 × 632 the usable page width is 768 DIP. Allow for the vertical scrollbar.
+        var wide = e.NewSize.Width >= 700;
+        if (wide == _wide) return;
         _wide = wide;
         OnPropertyChanged(nameof(WideVisibility));
-        foreach (var grid in new[] { ConnectionGrid, DiagnosticsGrid })
-        {
-            grid.ColumnDefinitions.Clear();
-            grid.RowDefinitions.Clear();
-            grid.ColumnDefinitions.Add(new ColumnDefinition());
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            if (wide) grid.ColumnDefinitions.Add(new ColumnDefinition());
-            else grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            var right = (FrameworkElement)grid.Children[1];
-            Grid.SetColumn(right, wide ? 1 : 0);
-            Grid.SetRow(right, wide ? 0 : 1);
-            ((FrameworkElement)grid.Children[0]).Margin = wide ? new Thickness(0, 0, 6, 0) : default;
-            right.Margin = wide ? new Thickness(6, 0, 0, 0) : new Thickness(0, 12, 0, 0);
-        }
+        var half = new GridLength(1, GridUnitType.Star);
+        var collapsed = new GridLength(0);
+        PanelGrid.ColumnDefinitions[1].Width = wide ? half : collapsed;
+        PanelGrid.RowDefinitions[1].Height = wide ? collapsed : half;
+        PanelGrid.MinHeight = wide ? 368 : 746;
+        Grid.SetColumn(DiagnosticsPanel, wide ? 1 : 0);
+        Grid.SetRow(DiagnosticsPanel, wide ? 0 : 1);
+        ConnectionPanel.Margin = wide ? new Thickness(1, 1, 6, 4) : new Thickness(1, 1, 3, 5);
+        DiagnosticsPanel.Margin = wide ? new Thickness(6, 1, 3, 4) : new Thickness(1, 5, 3, 4);
     }
 
     public Visibility WideVisibility => _wide ? Visibility.Visible : Visibility.Collapsed;
@@ -206,19 +202,17 @@ public partial class AccountApiPage : UserControl, INotifyPropertyChanged, IDisp
         EndpointText = AccountApiConfiguration.FormatUriHost(address.Host) + ":" + configuration.Port;
         var local = AccountApiManagerService.IsLoopbackAddress(effective);
         var fallback = local && !AccountApiManagerService.IsLoopbackAddress(configuration.BindAddress);
-        var wildcard = AccountApiAddress.IsWildcard(effective);
-        var noAdapter = wildcard && AccountApiManagerService.IsLoopbackAddress(address.Host);
-        AccessScopeText = fallback ? "权限不足，已回退本机" : local || noAdapter ? "仅本机" :
-            address.IsIPv6 ? "本机 IPv6" :
+        var mapping = AccountApiAddress.IsWildcard(effective) && !address.IsPublic;
+        AccessScopeText = fallback ? "权限不足，已回退本机" : local ? "仅本机" :
+            mapping ? "本机地址" : address.IsIPv6 ? "本机 IPv6" :
             address.IsPublic ? "公网 IPv4" : "本机 IP";
         AddressHint = !snapshot.Enabled ? "服务未启用" :
             !snapshot.Reachable ? "等待服务响应" :
             fallback ? "请检查监听权限" :
             local ? "仅限本机访问" :
-            noAdapter ? "未检测到可用网卡" :
-            address.IsIPv6 ? (wildcard ? "未检测到可用 IPv4" : "按配置监听 IPv6") :
-            address.IsPublic ? "公网连通性未验证" :
-            wildcard ? "未检测到直连公网 IPv4" : "按配置地址监听";
+            mapping ? "可用于本机端口映射" :
+            address.IsIPv6 ? "按配置监听 IPv6" :
+            address.IsPublic ? "公网连通性未验证" : "按配置地址监听";
     }
 
     private static string BuildDatabaseSummary(AccountApiSnapshot snapshot)
