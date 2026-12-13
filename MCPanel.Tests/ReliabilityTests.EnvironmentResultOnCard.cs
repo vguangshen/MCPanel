@@ -22,10 +22,17 @@ public partial class ReliabilityTests
         StringAssert.Contains(install, "item.ShowResult(EnvironmentResultKind.Warning, ex.Message)");
         StringAssert.Contains(install, "ShowEnvironmentOperationFailure(item, \"安装\", ex);");
 
-        // Failures from card actions go to the card (with the log link); only
-        // callers that pass a dialog title still get a dialog.
+        // Failures open a dialog (offering the log) instead of a line on the card.
         StringAssert.Contains(source, "string? dialogTitle = null)");
-        StringAssert.Contains(source, "if (dialogTitle is not null)");
+        StringAssert.Contains(source, "ShowOperationFailureDialog(fullMessage, logPath, dialogTitle ?? item.Title + operation);");
+        Assert.IsFalse(source.Contains("ShowResult(EnvironmentResultKind.Failure", StringComparison.Ordinal),
+            "失败信息改为弹窗，不再挤在环境卡片里。");
+        StringAssert.Contains(source, "ShowOperationFailureDialog(item.StatusText, null, \"连接 SQL Server\");");
+        // Copying the connection details is a convenience: a busy clipboard must not fail the connect.
+        StringAssert.Contains(source, "ClipboardSafety.TrySetText(sqlClipboard, sensitive: true)");
+        StringAssert.Contains(source, "ClipboardSafety.TrySetText(mysqlClipboard, sensitive: true)");
+        Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(source, @"(?<!ClipboardSafety\.)\bClipboard\.SetText\("),
+            "复制统一走 ClipboardSafety，剪贴板被占用时会自动重试。");
 
         var template = ReadRepositoryFile(Path.Combine("Resources", "MainWindowTemplates.xaml"));
         StringAssert.Contains(template, "x:Name=\"EnvironmentResultLine\"");

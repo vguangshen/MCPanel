@@ -493,25 +493,8 @@ public partial class RustDeskPage : UserControl, INotifyPropertyChanged, IDispos
         }
     }
 
-    internal static void CopyWithRetry(Action copy, int attempts = 10, int delayMilliseconds = 60)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                copy();
-                return;
-            }
-            catch (COMException) when (attempt < attempts)
-            {
-                Thread.Sleep(delayMilliseconds);
-            }
-            catch (ExternalException) when (attempt < attempts)
-            {
-                Thread.Sleep(delayMilliseconds);
-            }
-        }
-    }
+    internal static void CopyWithRetry(Action copy, int attempts = 10, int delayMilliseconds = 60) =>
+        ClipboardSafety.Retry(copy, attempts, delayMilliseconds);
 
     private void OpenClient_Click(object sender, RoutedEventArgs e) => RunUiAction(_service.OpenClient);
     private void OpenLogs_Click(object sender, RoutedEventArgs e) => RunUiAction(_service.OpenLogDirectory);

@@ -204,9 +204,9 @@ public partial class MainWindow
                     }
 
                     var mysqlClipboard = MySqlCredentialStore.FormatForClipboard();
-                    Clipboard.SetText(mysqlClipboard);
-                    ClipboardSafety.ScheduleClear(mysqlClipboard);
-                    _model.SettingsStatus = "已打开 Navicat，并将 MySQL 连接信息复制到剪贴板。";
+                    _model.SettingsStatus = ClipboardSafety.TrySetText(mysqlClipboard, sensitive: true)
+                        ? "已打开 Navicat，并将 MySQL 连接信息复制到剪贴板。"
+                        : "已打开 Navicat。剪贴板被其他程序占用，连接信息未能复制。";
                     break;
 
                 case "SsmsConnect":
@@ -216,9 +216,9 @@ public partial class MainWindow
                     }
 
                     var sqlClipboard = SqlServerCredentialStore.FormatForClipboard();
-                    Clipboard.SetText(sqlClipboard);
-                    ClipboardSafety.ScheduleClear(sqlClipboard);
-                    _model.SettingsStatus = "已打开 SQL Server Management Studio，并将连接信息复制到剪贴板。";
+                    _model.SettingsStatus = ClipboardSafety.TrySetText(sqlClipboard, sensitive: true)
+                        ? "已打开 SQL Server Management Studio，并将连接信息复制到剪贴板。"
+                        : "已打开 SQL Server Management Studio。剪贴板被其他程序占用，连接信息未能复制。";
                     break;
 
                 case "NavicatConfigure":

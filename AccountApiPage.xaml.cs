@@ -385,7 +385,7 @@ public partial class AccountApiPage : UserControl, INotifyPropertyChanged, IDisp
         if (!CanEditEndpoint) return;
         RunUiAction(() =>
         {
-            Clipboard.SetText(EndpointText);
+            ClipboardSafety.SetText(EndpointText);
             OperationStatusText = "已复制地址";
             OperationHintText = EndpointText;
         });
@@ -450,7 +450,7 @@ public partial class AccountApiPage : UserControl, INotifyPropertyChanged, IDisp
         RunUiAction(() =>
         {
             var secret = _snapshot!.Configuration.SigningSecret;
-            Clipboard.SetText(secret);
+            ClipboardSafety.SetText(secret);
             ClipboardSafety.ScheduleClear(secret);
             OperationStatusText = "已复制签名密钥";
             OperationHintText = "请在云端后台同步设置此密钥。";

@@ -314,18 +314,21 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
                 var externalPort = (item.CredentialFields.FirstOrDefault(field => field.Label == "端口")?.Value) ??
                                    MySqlInstallationDetector.DefaultPort.ToString(CultureInfo.InvariantCulture);
                 var address = $"127.0.0.1:{externalPort}";
-                Clipboard.SetText(address);
+                var addressCopied = ClipboardSafety.TrySetText(address);
                 await RefreshComponentStateAsync(item);
-                item.StatusText = $"已打开 Navicat Premium Lite，外部 MySQL 地址 {address} 已复制到剪贴板；账号密码请向原安装方获取。";
+                item.StatusText = addressCopied
+                    ? $"已打开 Navicat Premium Lite，外部 MySQL 地址 {address} 已复制到剪贴板；账号密码请向原安装方获取。"
+                    : $"已打开 Navicat Premium Lite，外部 MySQL 地址为 {address}（剪贴板被占用，未能复制）；账号密码请向原安装方获取。";
                 RefreshDatabaseToolState();
                 return;
             }
 
             var mysqlClipboard = MySqlCredentialStore.FormatForClipboard();
-            Clipboard.SetText(mysqlClipboard);
-            ClipboardSafety.ScheduleClear(mysqlClipboard);
+            var mysqlCopied = ClipboardSafety.TrySetText(mysqlClipboard, sensitive: true);
             await RefreshComponentStateAsync(item);
-            item.StatusText = "已打开 Navicat Premium Lite，MySQL 默认连接信息已复制到剪贴板。";
+            item.StatusText = mysqlCopied
+                ? "已打开 Navicat Premium Lite，MySQL 默认连接信息已复制到剪贴板。"
+                : "已打开 Navicat Premium Lite。剪贴板被其他程序占用，连接信息未能复制，可在卡片的连接信息中复制。";
             RefreshDatabaseToolState();
         }
         catch (Exception ex)
@@ -333,7 +336,8 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
             item.StatusText = $"连接 MySQL 失败：{ex.Message}";
             item.BadgeText = "失败";
             item.BadgeBrush = Brushes.IndianRed;
-            item.ShowResult(EnvironmentResultKind.Failure, item.StatusText);
+            item.ClearResult();
+            ShowOperationFailureDialog(item.StatusText, null, "连接 MySQL");
             await RefreshRuntimeStatesAfterOperationAsync();
         }
         finally
@@ -358,8 +362,8 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
             await _settingsService.EnsureSqlServerLocalCertificateAsync();
             item.StatusText = "证书检查完成，正在打开 SQL Server Management Studio...";
             var sqlClipboard = SqlServerCredentialStore.FormatForClipboard();
-            Clipboard.SetText(sqlClipboard);
-            ClipboardSafety.ScheduleClear(sqlClipboard);
+            // A convenience: a busy clipboard must not stop SSMS from opening.
+            var sqlCopied = ClipboardSafety.TrySetText(sqlClipboard, sensitive: true);
 
             if (!_settingsService.TryOpenSqlManagementStudioForSqlServer())
             {
@@ -390,7 +394,9 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
             }
 
             await RefreshComponentStateAsync(item);
-            item.StatusText = "已打开 SQL Server Management Studio，SQL Server 默认连接信息已复制到剪贴板。";
+            item.StatusText = sqlCopied
+                ? "已打开 SQL Server Management Studio，SQL Server 默认连接信息已复制到剪贴板。"
+                : "已打开 SQL Server Management Studio。剪贴板被其他程序占用，连接信息未能复制，可在卡片的连接信息中复制。";
             RefreshDatabaseToolState();
         }
         catch (Exception ex)
@@ -398,7 +404,8 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
             item.StatusText = $"连接 SQL Server 失败：{ex.Message}";
             item.BadgeText = "失败";
             item.BadgeBrush = Brushes.IndianRed;
-            item.ShowResult(EnvironmentResultKind.Failure, item.StatusText);
+            item.ClearResult();
+            ShowOperationFailureDialog(item.StatusText, null, "连接 SQL Server");
             await RefreshRuntimeStatesAfterOperationAsync();
         }
         finally
@@ -553,13 +560,13 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
             return;
         }
 
-        Clipboard.SetText(value);
-        ClipboardSafety.ScheduleClear(value);
+        var copied = ClipboardSafety.TrySetText(value, sensitive: true);
         var card = FindAncestorBorder(button, "EnvironmentCard");
         if (card?.DataContext is EnvironmentItem item)
         {
             var label = button.CommandParameter as string ?? "信息";
             item.CredentialNotice = $"{label}已复制";
+            if (!copied) item.CredentialNotice = "剪贴板被占用，请稍后再试";
         }
     }
 
@@ -772,8 +779,10 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
         Exception exception,
         string? dialogTitle = null)
     {
-        // Card actions report on the card (with a link to the log); only
-        // callers outside the 环境 page pass a title and still get a dialog.
+        // A failure opens a dialog (offering the log) instead of a line squeezed
+        // into the card; the card keeps only its short status and "失败" badge.
+        // An IIS that only needs its extra configuration repaired stays a card
+        // warning: it is not a failure to act on right away.
         var fallbackLog = EnvironmentOperationDiagnostics.RecordFailure(item.Title, operation, exception);
         var attachedLog = EnvironmentOperationDiagnostics.FindAttachedLogPath(exception);
         var logPath = !string.IsNullOrWhiteSpace(attachedLog) && File.Exists(attachedLog)
@@ -787,15 +796,21 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
         item.StatusText = CompactEnvironmentStatus(fullMessage);
         item.BadgeText = iisCoreInstalledButNeedsRepair ? "需修复" : "失败";
         item.BadgeBrush = iisCoreInstalledButNeedsRepair ? Brushes.Goldenrod : Brushes.IndianRed;
-        item.ShowResult(
-            iisCoreInstalledButNeedsRepair ? EnvironmentResultKind.Warning : EnvironmentResultKind.Failure,
-            fullMessage,
-            !string.IsNullOrWhiteSpace(logPath) && File.Exists(logPath) ? logPath : null);
+        if (iisCoreInstalledButNeedsRepair)
+        {
+            item.ShowResult(EnvironmentResultKind.Warning, fullMessage,
+                !string.IsNullOrWhiteSpace(logPath) && File.Exists(logPath) ? logPath : null);
+        }
+        else
+        {
+            item.ClearResult();
+        }
+
         if (WebPermissionDiagnostic.IsDiagnostic(fullMessage))
             PanelDialogService.ShowWarning(this, WebPermissionDiagnostic.Title, exception.Message);
-        else if (dialogTitle is not null)
+        else if (!iisCoreInstalledButNeedsRepair || dialogTitle is not null)
         {
-            ShowOperationFailureDialog(fullMessage, logPath, dialogTitle);
+            ShowOperationFailureDialog(fullMessage, logPath, dialogTitle ?? item.Title + operation);
         }
     }
 

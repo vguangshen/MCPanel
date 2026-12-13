@@ -154,7 +154,7 @@ public partial class LogViewerPage : UserControl, INotifyPropertyChanged, IDispo
 
         try
         {
-            Clipboard.SetText(LogBox.Text);
+            ClipboardSafety.SetText(LogBox.Text);
             Status = "已复制当前显示的日志内容。";
         }
         catch (Exception error) when (error is System.Runtime.InteropServices.ExternalException)
