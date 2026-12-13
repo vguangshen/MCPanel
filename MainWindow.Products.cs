@@ -487,6 +487,33 @@ private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) =>
         }
     }
 
+    /// <summary>
+    /// The product icon of a queue row: opens that system in the browser, at the
+    /// address its website row shows. A product that is not deployed yet has none.
+    /// </summary>
+    internal void QueuedProductSite_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (((FrameworkElement)sender).DataContext is not ProductInstallQueueItemViewModel item)
+        {
+            return;
+        }
+
+        var url = FindInstalledProductUrl(_model.InstalledProducts, item.ProductId);
+        if (url is null)
+        {
+            MessageBox.Show($"“{item.ProductName}”还没有可访问的地址，部署完成后再点击图标打开。", "打开系统", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        else if (!ShellOpen.TryUrl(url))
+        {
+            MessageBox.Show("该地址不是 http 或 https 网址，已取消打开：" + url, "打开系统", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    internal static string? FindInstalledProductUrl(IEnumerable<InstalledProductItem> products, string productId) =>
+        products.FirstOrDefault(product => string.Equals(product.ProductId, productId, StringComparison.OrdinalIgnoreCase) &&
+                                           !string.IsNullOrWhiteSpace(product.Url))?.Url;
+
     internal void RemoveQueuedProduct_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;

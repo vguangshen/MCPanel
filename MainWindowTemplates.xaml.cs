@@ -44,6 +44,9 @@ public partial class MainWindowTemplates : ResourceDictionary
     private void ToggleQueuedProductPause_Click(object sender, RoutedEventArgs e) =>
         GetOwner(sender)?.ToggleQueuedProductPause_Click(sender, e);
 
+    private void QueuedProductSite_Click(object sender, RoutedEventArgs e) =>
+        GetOwner(sender)?.QueuedProductSite_Click(sender, e);
+
     private void RemoveQueuedProduct_Click(object sender, RoutedEventArgs e) =>
         GetOwner(sender)?.RemoveQueuedProduct_Click(sender, e);
 

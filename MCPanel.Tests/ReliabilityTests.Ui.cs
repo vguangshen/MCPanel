@@ -180,7 +180,10 @@ public sealed partial class ReliabilityTests
                     Assert.AreEqual(1, FindVisualChildren<ProgressBar>(container!).Count(),
                         "下载中任务应保留实时进度条。");
                     var removeButton = FindVisualChildren<Button>(container!)
-                        .Single(candidate => candidate.Visibility == Visibility.Visible);
+                        .Single(candidate => candidate.Visibility == Visibility.Visible &&
+                            !(AutomationProperties.GetName(candidate) ?? string.Empty).StartsWith("打开 ", StringComparison.Ordinal));
+                    var openButton = FindVisualChildren<Button>(container!).Single(candidate => AutomationProperties.GetName(candidate) == "打开 " + item.ProductName);
+                    Assert.AreEqual(42d, openButton.ActualWidth, 0.1d, "产品图标可点击打开系统，且保持原有尺寸。");
                     Assert.AreEqual("取消并删除此任务", AutomationProperties.GetName(removeButton));
                 }
 
@@ -204,6 +207,8 @@ public sealed partial class ReliabilityTests
                     Assert.AreEqual("删除此记录", AutomationProperties.GetName(removeButton));
                     Assert.AreEqual(32d, removeButton.ActualWidth, 0.1d);
                     Assert.AreEqual(32d, removeButton.ActualHeight, 0.1d);
+                    Assert.IsTrue(FindVisualChildren<Button>(container!).Any(candidate => AutomationProperties.GetName(candidate) == "打开 " + item.ProductName),
+                        "已完成记录的产品图标可点击打开系统。");
                 }
 
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
