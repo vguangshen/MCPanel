@@ -62,7 +62,7 @@ public partial class ExpressSettingsDialog : PanelModalWindow
             case ExpressEditor.Policy:
                 Heading.Text = "进程回收设置";
                 Surface.Width = 490;
-                Surface.Height = 342;
+                Surface.Height = 460;
                 PolicyForm.DataContext = Draft;
                 PolicyForm.Visibility = Visibility.Visible;
                 break;

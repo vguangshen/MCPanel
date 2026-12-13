@@ -22,6 +22,8 @@ internal static class ExpressDiagnostics
             var worker = samples.FirstOrDefault(s => s.Ports?.ContainsKey(app.Backend) == true);
             int port = worker?.Ports?[app.Backend] ?? app.Backend;
             ports.Add(port);
+            if (site.Rolling && app.Standby > 0)
+                rows.Add($"备用 {app.Path}  {State(port == app.Backend ? app.Standby : app.Backend)}");
             rows.Add($"内部 {app.Path}  {State(port)}" + (worker == null ? " · 无运行记录" : $" · PID {worker.Pid}"));
         }
         rows.Add("");
@@ -32,7 +34,7 @@ internal static class ExpressDiagnostics
         foreach (var rule in rules)
             foreach (var route in map.Resolve(rule))
             rows.Add($"{(rule.Enabled ? "启用" : "禁用")}  {rule.ServerName}:{rule.ListenPort}" +
-                (rule.SslEnabled ? $" / HTTPS {rule.HttpsPort}" : "") + $" {route.Location} → {route.Target}{(route.DirectPort != null ? " · 直连" : "")}");
+                (rule.SslEnabled ? $" / HTTPS {rule.HttpsPort}" : "") + $" {route.Location} → {(route.Standby > 0 ? $"本机 {route.DirectPort} / {route.Standby} · 平滑直连" : route.Target + (route.DirectPort != null ? " · 直连" : ""))}");
         return string.Join(Environment.NewLine, rows);
     }
 

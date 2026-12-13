@@ -56,7 +56,9 @@
                         <Expander Header="进程模式、预热与运行参数" Margin="0,14,0,0" Foreground="{DynamicResource DialogTextBrush}">
                             <StackPanel Margin="2,10,2,0">
                                 <CheckBox x:Name="DirectMode" IsChecked="{Binding DirectNginx}" Content="Nginx 直连独立工作进程" Foreground="{DynamicResource DialogTextBrush}"/>
-                                <TextBlock Style="{StaticResource Caption}" Margin="0,5,0,9" TextWrapping="Wrap" Text="直连时 Plus 入口仅供本机使用。请配置 Nginx 代理或全局域名。固定后端端口，回收会断开连接。"/>
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,5,0,9" TextWrapping="Wrap" Text="直连时 Plus 入口仅供本机使用。请配置 Nginx 代理或全局域名。普通回收会断开连接。"/>
+                                <CheckBox IsChecked="{Binding SmoothRecycle}" IsEnabled="{Binding IsChecked,ElementName=DirectMode}" Content="直连双进程平滑回收（预热后切换）" Foreground="{DynamicResource DialogTextBrush}"/>
+                                <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,8" Text="请确认可并行运行两个实例。后台任务可能重复执行，进程内会话不会迁移。建议填写可返回成功状态的预热路径。"/>
                                 <CheckBox Content="独立进程（不与其他网站共享）" IsChecked="{Binding Dedicated}" Foreground="{DynamicResource DialogTextBrush}">
                                     <CheckBox.Style>
                                         <Style TargetType="CheckBox">
@@ -170,7 +172,17 @@
                             <TextBox Width="105" DockPanel.Dock="Right" Text="{Binding RecycleMinutes,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="定时回收间隔"/>
                             <TextBlock Text="定时回收间隔"/>
                         </DockPanel>
-                        <TextBlock Style="{StaticResource Caption}" Text="进程退出、连续三次探测失败或内存超限时自动重启。定时回收填 0 关闭。"/>
+                        <DockPanel Margin="0,0,0,12">
+                            <TextBlock DockPanel.Dock="Right" Text="秒" Width="38" Margin="8,0,0,0"/>
+                            <TextBox Width="105" DockPanel.Dock="Right" Text="{Binding PressureSeconds,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="高内存持续秒数"/>
+                            <TextBlock Text="内存达到上限 90% 的持续时间"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,0,0,12">
+                            <TextBlock DockPanel.Dock="Right" Text="秒" Width="38" Margin="8,0,0,0"/>
+                            <TextBox Width="105" DockPanel.Dock="Right" Text="{Binding DrainSeconds,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="旧连接最长等待秒数"/>
+                            <TextBlock Text="旧连接最长等待时间"/>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="定时回收填 0 关闭。平滑回收等待时间为 5–3600 秒。持续增长、预计两分钟内达限时可提前切换。达到上限无法切换时将重启，长连接可能中断。"/>
                     </StackPanel>
                     <StackPanel x:Name="ImportForm" Visibility="Collapsed">
                         <TextBlock Style="{StaticResource Caption}" Text="从 applicationhost.config 载入网站、子应用、虚拟目录和应用池。默认仅本机访问，证书、账户和身份验证需另行配置。"/>

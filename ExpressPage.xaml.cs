@@ -68,7 +68,7 @@ public partial class ExpressPage : UserControl
             if (!ExpressInstaller.Running || row.Site.Port == 0 || Parse(Read()).Serialize() != _settings.Serialize())
                 throw new IOException("请先保存并应用网站配置，确认 Plus 服务正在运行。");
             Feedback.Text = $"正在{button.Content} {row.Name}…";
-            if ((action is "restart" or "stop" || action == "recycle" && row.Site.DirectNginx) &&
+            if ((action is "restart" or "stop" || action == "recycle" && row.Site.DirectNginx && !row.Site.Rolling) &&
                 !PanelDialogService.Confirm(Window.GetWindow(this), $"{button.Content}网站",
                     $"确认{button.Content}“{row.Name}”？该站点当前请求和长连接会中断。"))
             {
@@ -90,7 +90,7 @@ public partial class ExpressPage : UserControl
             $"{(_stopped.Contains(s.Port) ? "已停止 · " : "")}{(s.DirectNginx ? "Nginx 直连" : s.Isolated ? "独立" : "共享")} · {(s.Port == 0 ? "自动分配端口" : "端口 " + s.Port)}   ·   {(s.LocalOnly ? "仅本机" : s.Publish ? "全局域名 /" + s.Name + "/" : s.DirectNginx ? "本机入口" : "允许外部访问")}   ·   {s.Applications.Count} 个应用" + (s.Applications.Any(a => a.ProductId != null) ? $" · {s.Applications.Count(a => a.ProductId != null)} 个产品" : ""),
             s.Applications.FirstOrDefault(a => a.Path == "/")?.Folder ?? "未设置根目录")).ToArray();
         var recycle = _settings.RecycleMinutes == 0 ? "未启用定时回收" : $"每 {_settings.RecycleMinutes} 分钟回收";
-        Policy.Text = $"单进程上限 {_settings.MemoryMb} MB   ·   每 {_settings.HealthSeconds} 秒探测   ·   {recycle}";
+        Policy.Text = $"默认单进程上限 {_settings.MemoryMb} MB   ·   每 {_settings.HealthSeconds} 秒探测   ·   {recycle}";
     }
 
     private void Reload(object sender, RoutedEventArgs e)

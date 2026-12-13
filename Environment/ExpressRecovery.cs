@@ -9,6 +9,7 @@ internal sealed class ExpressRecovery
     private readonly WatchdogRecoveryBudget _budget = new();
     private DateTime _next;
     internal bool Paused { get; private set; }
+    internal void Pause() => Paused = true;
     internal bool Ready(DateTime now) => !Paused && now >= _next;
 
     internal bool Schedule(DateTime now)

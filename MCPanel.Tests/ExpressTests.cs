@@ -87,7 +87,10 @@ public sealed partial class ReliabilityTests
                 SaveVectorIconPreview(window, 800, 632, "express-sites");
                 Open("回收设置", editor =>
                 {
-                    Assert.AreEqual(3, FindVisualChildren<TextBox>((StackPanel)editor.FindName("PolicyForm")).Count());
+                    var fields = FindVisualChildren<TextBox>((StackPanel)editor.FindName("PolicyForm")).ToArray();
+                    Assert.AreEqual(5, fields.Length);
+                    Assert.AreEqual("60", fields[3].Text);
+                    Assert.AreEqual("300", fields[4].Text);
                     SaveVectorIconPreview(editor, 800, 632, "express-policy");
                 });
                 Open("编辑", editor =>
@@ -272,6 +275,17 @@ public sealed partial class ReliabilityTests
                     app.Bits = 32;
                     site.DirectNginx = true;
                     site.WarmupPath = "/index.txt";
+                    site.SmoothRecycle = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MCPANEL_NGINX_TOMCAT_ROOT"));
+                    File.WriteAllText(Path.Combine(app.Folder, "pid.aspx"),
+                        """<%@ Page Language="C#" %><%= System.Diagnostics.Process.GetCurrentProcess().Id %>""");
+                    if (site.SmoothRecycle)
+                    {
+                        var child = new ExpressApp { Bits = 64, Path = "/child", Folder = Directory.CreateDirectory(Path.Combine(folder, "child")).FullName };
+                        File.Copy(Path.Combine(app.Folder, "pid.aspx"), Path.Combine(child.Folder, "pid.aspx"));
+                        File.WriteAllText(Path.Combine(child.Folder, "pressure.aspx"),
+                            """<%@ Page Language="C#" %><% Application["hold"] = new byte[96 * 1024 * 1024]; %>ok""");
+                        site.Applications.Add(child);
+                    }
                     File.WriteAllText(Path.Combine(app.Folder, "headers.aspx"),
                         """<%@ Page Language="C#" %><%= Request.Headers["X-Forwarded-Host"] %>|<%= Request.Headers["X-Forwarded-Proto"] %>|<%= Request.Headers["X-Forwarded-Prefix"] %>""");
                     foreach (var status in new[] { 502, 504 })
@@ -369,7 +383,7 @@ public sealed partial class ReliabilityTests
             await service.ChangeSiteAsync(other.Port, "start", default);
             Assert.AreEqual("beta", await Fetch(other));
             Assert.AreEqual("alpha", await Fetch(config.Sites[0]));
-            await service.ChangeSiteAsync(config.Sites[2].Port, "recycle", default);
+            await service.ChangeSiteAsync(config.Sites[2].Port, config.Sites[2].Rolling ? "restart" : "recycle", default);
             Assert.AreEqual("gamma", await Fetch(config.Sites[2]));
             var serviceLog = ExpressTelemetry.ServiceLog;
             for (var i = 0; i < 60 && File.ReadAllText(serviceLog).Split(new[] { "gamma 预热 HTTP 200" }, StringSplitOptions.None).Length < 3; i++)
@@ -382,18 +396,47 @@ public sealed partial class ReliabilityTests
                 await NginxTomcatSubdirectoryIntegrationTests.ThroughNginxAsync(bundle!, config.Sites[2].Port, async port =>
                 {
                     using var socket = new System.Net.WebSockets.ClientWebSocket();
-                    using var deadline = new System.Threading.CancellationTokenSource(15000);
+                    using var deadline = new System.Threading.CancellationTokenSource(60000);
                     socket.Options.Proxy = null;
                     await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/echo.ashx"), deadline.Token);
                     for (int i = 0; i < 40 && service.Traffic.Capture().WebSockets == 0; i++) await Task.Delay(50);
                     Assert.AreEqual(1, service.Traffic.Capture().WebSockets);
+                    var gamma = config.Sites[2];
+                    service.ReadRoutes = () => new NginxRuntimeOptions { Rules = { new NginxProxyRule
+                        { ListenPort = port, ProxyTarget = $"http://127.0.0.1:{gamma.Port}" } } };
+                    var pidPage = $"http://127.0.0.1:{port}/pid.aspx";
+                    var original = await client.GetStringAsync(pidPage);
+                    var childPage = $"http://127.0.0.1:{port}/child/pid.aspx";
+                    var childPid = await client.GetStringAsync(childPage);
+                    gamma.WarmupPath = "/missing.txt";
+                    await Assert.ThrowsExceptionAsync<IOException>(() => service.ChangeSiteAsync(gamma.Port, "recycle", default));
+                    Assert.AreEqual(original, await client.GetStringAsync(pidPage));
+                    gamma.WarmupPath = "/index.txt";
+                    // Exercise the automatic path with a real allocation in the x64 child.
+                    // Use a relative limit so the fixture need not consume two gigabytes.
+                    Assert.AreEqual("ok", (await client.GetStringAsync($"http://127.0.0.1:{port}/child/pressure.aspx")).Trim());
+                    using var loaded = Process.GetProcessById(int.Parse(childPid.Trim()));
+                    config.PressureSeconds = 5;
+                    gamma.MemoryMb = (int)Math.Ceiling(loaded.PrivateMemorySize64 / 1048576d * 1.06);
+                    for (var i = 0; i < 150 && !File.Exists(ExpressRotation.Marker(gamma.Port)); i++)
+                        await Task.Delay(200);
+                    gamma.MemoryMb = null;
+                    Assert.IsTrue(File.Exists(ExpressRotation.Marker(gamma.Port)), File.ReadAllText(serviceLog));
+                    var replacement = await client.GetStringAsync(pidPage);
+                    Assert.AreNotEqual(original, replacement);
+                    Assert.AreNotEqual(childPid, await client.GetStringAsync(childPage));
+                    await Task.Delay(7100);
+                    StringAssert.Contains(File.ReadAllText(serviceLog), "持续高内存");
                     var data = new ArraySegment<byte>(new byte[] { 67 });
                     await socket.SendAsync(data, System.Net.WebSockets.WebSocketMessageType.Text, true, deadline.Token);
                     data.Array![0] = 0;
                     Assert.AreEqual(1, (await socket.ReceiveAsync(data, deadline.Token)).Count);
                     Assert.AreEqual(67, (int)data.Array[0]);
                     await socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "ok", deadline.Token);
-                    await service.ChangeSiteAsync(config.Sites[2].Port, "recycle", deadline.Token);
+                    for (var i = 0; i < 60 && gamma.Applications.Any(a => SystemProbe.IsTcpPortListening(a.Backend)); i++)
+                        await Task.Delay(200);
+                    await service.ChangeSiteAsync(gamma.Port, "recycle", deadline.Token);
+                    Assert.AreNotEqual(replacement, await client.GetStringAsync(pidPage));
                     Assert.AreEqual("gamma", await client.GetStringAsync($"http://127.0.0.1:{port}/index.txt"));
                 }, config, checkFrp: true);
             if (!string.IsNullOrEmpty(bundle))
@@ -411,8 +454,9 @@ public sealed partial class ReliabilityTests
             var samples = Samples();
             Assert.AreEqual(2, samples.Sum(s => s.Requests));
             await Task.WhenAll(slow);
-            Assert.AreEqual(2, samples.Length);
-            using var process = Process.GetProcessById(samples.Single(s => s.Group.StartsWith("x64")).Pid);
+            var active = samples.Where(s => s.State != "等待连接结束").ToArray();
+            Assert.AreEqual(config.Apps.Select(a => a.Key).Distinct().Count(), active.Length);
+            using var process = Process.GetProcessById(active.Single(s => s.Group == config.Sites[0].Applications[0].Key).Pid);
             Assert.IsTrue(PathUtil.PathsEqual(process.MainModule!.FileName, Path.Combine(Bin(64), "iisexpress.exe")));
             process.Kill();
             process.WaitForExit(5000);

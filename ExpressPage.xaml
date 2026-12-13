@@ -205,6 +205,9 @@
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Foreground="{DynamicResource TonalTextBrush}"/>
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Group}" FontWeight="SemiBold"/>
+                                                <TextBlock Style="{StaticResource Hint}" Margin="0,3,0,0" TextWrapping="Wrap">
+                                                    <Run Text="专用内存上限 "/><Run Text="{Binding LimitMb,Mode=OneWay}"/><Run Text=" MB   ·   峰值 "/><Run Text="{Binding PeakMb,Mode=OneWay}"/><Run Text=" MB   ·   工作集 "/><Run Text="{Binding WorkingSetMb,Mode=OneWay}"/><Run Text=" MB   "/><Run Text="{Binding RecycleInfo,Mode=OneWay}"/>
+                                                </TextBlock>
                                                 <TextBlock Style="{StaticResource Hint}" Margin="0,3,0,0">
                                                     <Run Text="PID "/><Run Text="{Binding Pid,Mode=OneWay}"/><Run Text="   ·   CPU "/><Run Text="{Binding Cpu,Mode=OneWay,StringFormat=F1}"/><Run Text="%   ·   "/><Run Text="{Binding Memory,Mode=OneWay}"/><Run Text=" MB   ·   "/><Run Text="{Binding Requests,Mode=OneWay}"/><Run Text=" 个转发请求"/>
                                                 </TextBlock>

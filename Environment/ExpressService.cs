@@ -10,6 +10,10 @@ namespace MCPanel;
 
 internal sealed record ExpressSample(string Group, int Pid, double Cpu, long Memory, int Requests, string State)
 {
+    public int LimitMb { get; init; }
+    public long PeakMb { get; init; }
+    public long WorkingSetMb { get; init; }
+    public string RecycleInfo { get; init; } = "";
     public Dictionary<int, int>? Ports { get; init; }
 }
 
@@ -66,6 +70,9 @@ internal sealed partial class ExpressService : ServiceBase
 
     internal void StartListener(ExpressConfiguration settings, string host)
     {
+        _settings = settings;
+        foreach (var site in settings.Sites.Where(s => s.Rolling))
+            ExpressRotation.Select(site.Port, false);
         Traffic.Start(settings, ServiceMode);
         foreach (var site in settings.Sites)
         {
@@ -122,13 +129,15 @@ internal sealed partial class ExpressService : ServiceBase
                 await _operations.WaitAsync(token);
                 try
                 {
-                    foreach (var old in _draining.Where(w => w.Requests == 0 || !w.Alive).ToArray())
+                    foreach (var old in DrainedWorkers())
                     {
+                        if (old.Sites[0].Rolling) Log($"{old.Key} 旧进程退出，等待 {(DateTime.UtcNow - old.DrainFrom).TotalSeconds + 5:F0} 秒。");
                         old.Stop();
                         _draining.Remove(old);
                     }
                     if (ServiceMode) await ReadOperationAsync(token);
                     await Task.WhenAll(_workers.Values.Select(worker => worker.CheckAsync(settings, token)));
+                    await RunPlannedRecycleAsync(token);
                     foreach (var site in settings.Sites) TryWarmup(site);
                     AtomicFile.WriteAllText(Status, JsonSerializer.Serialize(_workers.Values.Select(worker => worker.Sample())
                         .Concat(_draining.Select(worker => worker.Sample() with { State = "等待连接结束", Ports = null }))));
@@ -200,6 +209,7 @@ internal sealed partial class ExpressService : ServiceBase
             // Long-lived SSE and SignalR sessions share this endpoint with normal requests.
             ServicePointManager.FindServicePoint(target, null).ConnectionLimit = 4096;
             using var message = new HttpRequestMessage(new HttpMethod(request.HttpMethod), target);
+            if (site.Rolling && !request.IsWebSocketRequest) message.Headers.ConnectionClose = true;
             if (request.HasEntityBody)
             {
                 message.Content = new StreamContent(request.InputStream);
@@ -292,11 +302,29 @@ internal sealed partial class ExpressService : ServiceBase
         private DateTime _started;
         private DateTime _nextProbe;
         private ExpressRecovery _recovery = new();
-        internal void Resume() => _recovery = new();
+        internal void Resume() { _recovery = new(); Recycles = new(); }
+        internal void Pause() => _recovery.Pause();
+        internal bool ReadyForTraffic()
+        {
+            _process?.Refresh();
+            return Alive && _process!.PrivateMemorySize64 < Limit * 1048576L;
+        }
         private DateTime _lastSample;
         private TimeSpan _cpu;
         private int _failures;
         internal int Requests;
+        internal DateTime DrainUntil;
+        internal DateTime DrainFrom;
+        internal string? Planned;
+        internal ExpressMemoryWatch Watch = new();
+        internal int Limit => Sites[0].MemoryMb ?? service._settings.MemoryMb;
+        internal string Key => key;
+        internal string LastRecycle = "";
+        internal DateTime NextPlan;
+        internal DateTime NextPressure;
+        internal double BeforeRecycleMb;
+        internal bool Deferred;
+        internal WatchdogRecoveryBudget Recycles = new();
 
         internal void Start()
         {
@@ -324,6 +352,11 @@ internal sealed partial class ExpressService : ServiceBase
             };
             _process.BeginErrorReadLine();
             _process.BeginOutputReadLine();
+            Watch = new();
+            BeforeRecycleMb = 0;
+            Deferred = false;
+            NextPressure = NextPlan = default;
+            Planned = null;
             _lastSample = _started = DateTime.UtcNow;
             _cpu = TimeSpan.Zero;
             _nextProbe = _started.AddSeconds(10);
@@ -350,6 +383,7 @@ internal sealed partial class ExpressService : ServiceBase
         {
             try
             {
+                Planned = null;
                 if (Sites.All(service.IsStopped)) return;
                 var memory = Sites[0].MemoryMb ?? settings.MemoryMb;
                 var recycle = Sites[0].RecycleMinutes ?? settings.RecycleMinutes;
@@ -363,9 +397,26 @@ internal sealed partial class ExpressService : ServiceBase
                 _process.Refresh();
                 string? cause = null;
                 if (_process.HasExited) cause = $"进程退出 {_process.ExitCode}";
-                else if (_process.PrivateMemorySize64 > memory * 1048576L) cause = "内存超限";
-                else if (recycle > 0 && now >= _started.AddMinutes(recycle)) cause = "定时回收";
-                else if (now >= _nextProbe)
+                else
+                {
+                    var pressure = Watch.Observe(_process.PrivateMemorySize64, memory, settings.PressureSeconds, now);
+                    Deferred = false;
+                    if (pressure == ExpressPressure.Limit) Planned = "内存超限";
+                    else if (now >= NextPlan)
+                    {
+                        if (recycle > 0 && now >= _started.AddMinutes(recycle)) Planned = "定时回收";
+                        else if (Sites[0].Rolling && now >= NextPressure)
+                        {
+                            if (Watch.Trend.Imminent) Planned = "预计两分钟内达到上限";
+                            else if (pressure == ExpressPressure.Sustained)
+                            {
+                                Deferred = now < _started.AddMinutes(30) && Watch.Ineffective(BeforeRecycleMb, memory);
+                                if (!Deferred) Planned = "持续高内存";
+                            }
+                        }
+                    }
+                }
+                if (cause == null && now >= _nextProbe)
                 {
                     _nextProbe = now.AddSeconds(settings.HealthSeconds);
                     using var probe = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
@@ -376,6 +427,7 @@ internal sealed partial class ExpressService : ServiceBase
                         {
                             using var request = new HttpRequestMessage(HttpMethod.Head,
                                 $"http://localhost:{Port(app)}{app.Path.TrimEnd('/')}/__mcgo_liveness");
+                            request.Headers.ConnectionClose = true;
                             using var reply = await probe.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
                             return (int)reply.StatusCode < 500;
                         }));
@@ -387,17 +439,18 @@ internal sealed partial class ExpressService : ServiceBase
                 if (cause == null) return;
                 Log($"{key} {cause}。");
                 Stop();
-                if (cause == "定时回收") Start();
-                else ScheduleRecovery(now);
+                Planned = null;
+                ScheduleRecovery(now);
             }
             catch (Exception error) when (!token.IsCancellationRequested)
             {
+                Planned = null;
                 Log(key + " 重启失败", error);
                 ScheduleRecovery(DateTime.UtcNow);
             }
         }
 
-        private void ScheduleRecovery(DateTime now)
+        internal void ScheduleRecovery(DateTime now)
         {
             if (!_recovery.Schedule(now))
                 Log($"{key} 10 分钟内已尝试恢复 5 次，已暂停自动重启，请排查后手动重启。");
@@ -405,7 +458,8 @@ internal sealed partial class ExpressService : ServiceBase
 
         internal ExpressSample Sample()
         {
-            if (_process == null || _process.HasExited) return new(key, 0, 0, 0, Requests, Sites.All(service.IsStopped) ? "已停止" : _recovery.Paused ? "频繁失败，已暂停" : "等待重启");
+            if (_process == null || _process.HasExited) return new(key, 0, 0, 0, Requests, Sites.All(service.IsStopped) ? "已停止" : _recovery.Paused ? "频繁失败，已暂停" : "等待重启")
+                { LimitMb = Limit, PeakMb = Watch.PeakMb, RecycleInfo = LastRecycle };
             var now = DateTime.UtcNow;
             var cpu = _process.TotalProcessorTime;
             var usage = (cpu - _cpu).TotalSeconds / Math.Max(0.001, (now - _lastSample).TotalSeconds) / Environment.ProcessorCount;
@@ -413,7 +467,15 @@ internal sealed partial class ExpressService : ServiceBase
             _cpu = cpu;
             return new(key, _process.Id, Math.Round(Math.Min(100, usage * 100), 1),
                 _process.PrivateMemorySize64 / 1048576, Requests, _failures > 0 ? "探测异常" : "运行中")
-            { Ports = Members.Where(a => !service.IsStopped(a.Owner!)).ToDictionary(a => a.Backend, Port) };
+            {
+                LimitMb = Limit, PeakMb = Math.Max(Watch.PeakMb, _process.PrivateMemorySize64 / 1048576), WorkingSetMb = _process.WorkingSet64 / 1048576,
+                RecycleInfo = (Watch.ChangeMb is long delta ? $"近 5 分钟 {delta:+0;-0;0} MB   " : "") +
+                    (Watch.Trend.SecondsLeft is int eta && eta > 0 && eta <= 3600
+                        ? $"趋势 +{Watch.Trend.MbPerMinute:F1} MB/分，约 {Math.Ceiling(eta / 60d)} 分钟达限   " : "") +
+                    (Deferred ? "上次回收后降幅不足 5%，暂缓重复回收   " : "") +
+                    LastRecycle + (Watch.State == ExpressPressure.Normal ? "" : "  ·  已达上限的 90% 或以上"),
+                Ports = Members.Where(a => !service.IsStopped(a.Owner!)).ToDictionary(a => a.Backend, Port)
+            };
         }
     }
 }

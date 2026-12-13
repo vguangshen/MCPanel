@@ -155,6 +155,12 @@ public static class SystemHardware
 
 public static class SystemMemory
 {
+    internal static long AvailableMb()
+    {
+        var status = new MemoryStatusEx();
+        return GlobalMemoryStatusEx(status) ? (long)(Math.Min(status.AvailPhys, status.AvailPageFile) / 1048576) : 0;
+    }
+
     public static double GetMemoryUsagePercent()
     {
         var status = new MemoryStatusEx();

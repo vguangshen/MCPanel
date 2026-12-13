@@ -12,6 +12,8 @@ internal sealed class ExpressConfiguration
     public ObservableCollection<ExpressSite> Sites { get; set; } = new();
     public int MemoryMb { get; set; } = 1024;
     public int RecycleMinutes { get; set; }
+    public int PressureSeconds { get; set; } = 60;
+    public int DrainSeconds { get; set; } = 300;
     public int HealthSeconds { get; set; } = 15;
 
     internal static string Root => Path.Combine(ComponentPaths.ApplicationRoot, "IIS Express", "Plus");
@@ -63,6 +65,7 @@ internal sealed class ExpressConfiguration
         }
     }
     internal IEnumerable<int> Ports => Sites.Select(site => site.Port).Concat(Apps.Select(app => app.Backend));
+    internal IEnumerable<int> AllocatedPorts => Ports.Concat(Apps.Select(a => a.Standby).Where(p => p > 0));
     internal static ExpressConfiguration ReadForRouting()
     {
         try
@@ -78,7 +81,7 @@ internal sealed class ExpressConfiguration
         }
     }
 
-    internal static HashSet<int> Reserved() => ReadForRouting().Ports.ToHashSet();
+    internal static HashSet<int> Reserved() => ReadForRouting().AllocatedPorts.ToHashSet();
 
     internal static IEnumerable<NginxProductProxyService.ProductRoute> Routes() =>
         ReadForRouting().Sites.Where(site => site.Publish && !site.LocalOnly)
@@ -112,6 +115,8 @@ internal sealed class ExpressConfiguration
 
     internal void ValidateAndAssign(HashSet<int> used, Func<int, bool> available, bool requireFolders = true)
     {
+        if (PressureSeconds is < 5 or > 3600 || DrainSeconds is < 5 or > 3600)
+            throw new InvalidDataException("持续高内存和连接等待时间须为 5–3600 秒。");
         if (MemoryMb is < 64 or > 1048576 || RecycleMinutes is < 0 or > 525600 || HealthSeconds is < 5 or > 300)
             throw new InvalidDataException("内存上限至少 64 MB，回收间隔 0–525600 分钟，探测间隔 5–300 秒。");
         if (Sites.Count > 256 || Apps.Count() > 512) throw new InvalidDataException("最多支持 256 个网站、512 个应用。");
@@ -167,6 +172,12 @@ internal sealed class ExpressConfiguration
         foreach (var site in Sites.Where(site => site.Port == 0)) site.Port = Next();
         foreach (var app in Apps)
             if (app.Backend is < 18080 or >= 49152 || !used.Add(app.Backend) || !available(app.Backend)) app.Backend = Next();
+        foreach (var app in Apps)
+        {
+            if (!app.Owner!.Rolling) app.Standby = 0;
+            else if (app.Standby is < 18080 or >= 49152 || !used.Add(app.Standby) || !available(app.Standby))
+                app.Standby = Next();
+        }
     }
 
     private static void ValidateMount(ExpressMount mount, HashSet<string> paths, bool requireFolders)
@@ -266,6 +277,7 @@ internal sealed class ExpressApp : ExpressMount
     public string Clr { get; set; } = "v4.0";
     public string Pipeline { get; set; } = "Integrated";
     public int Backend { get; set; }
+    public int Standby { get; set; }
     public ObservableCollection<ExpressMount> Directories { get; set; } = new();
     public string PoolName { get; set; } = "";
     public string Account { get; set; } = "";
@@ -311,6 +323,8 @@ internal sealed class ExpressSite : INotifyPropertyChanged
     public bool LocalOnly { get; set; }
     public string ImportKey { get; set; } = "";
     public bool DirectNginx { get; set; }
+    public bool SmoothRecycle { get; set; }
+    internal bool Rolling => DirectNginx && SmoothRecycle;
     public bool Dedicated { get; set; }
     public int? MemoryMb { get; set; }
     public int? RecycleMinutes { get; set; }
@@ -332,7 +346,7 @@ internal sealed class ExpressSite : INotifyPropertyChanged
         foreach (var app in copy.Applications)
         {
             app.ProductId = null;
-            app.Backend = 0;
+            app.Backend = app.Standby = 0;
             app.CredentialId = "";
         }
         return copy;

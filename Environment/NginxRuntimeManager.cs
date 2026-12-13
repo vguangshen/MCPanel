@@ -697,6 +697,18 @@ public static class NginxRuntimeManager
         var monitorChecks = new StringBuilder();
         foreach (var port in routes.Select(r => r.route.MonitorPort).Where(p => p > 0).Distinct())
         {
+            if (routes.Any(r => r.route.MonitorPort == port && r.route.Standby > 0))
+            {
+                monitorChecks.AppendLine($$"""
+                        location = /.__mcgo_slot_{{port}} {
+                            if ($remote_addr != 127.0.0.1) { return 404; }
+                            access_log off;
+                            open_file_cache off;
+                            if (-f "{{SlotFile(port)}}") { return 200 "{{upstreams.Mapping(port)}}B"; }
+                            return 200 "{{upstreams.Mapping(port)}}A";
+                        }
+                """);
+            }
             monitorChecks.AppendLine($$"""
                         location = /.__mcgo_traffic_{{port}} {
                             if ($remote_addr != 127.0.0.1) { return 404; }
@@ -808,6 +820,13 @@ public static class NginxRuntimeManager
             """;
     }
 
+    private static string SlotFile(int port)
+    {
+        var path = EscapeNginxQuotedPath(ExpressRotation.Marker(port));
+        if (path.Contains('$')) throw new InvalidDataException("平滑回收安装路径不能包含 $。");
+        return path;
+    }
+
     private static string BuildLocationBlock(NginxProxyRule rule, NginxUpstream route)
     {
         if (GlobalWebsiteRoutePlanner.IsEmptyIngress(rule))
@@ -849,7 +868,7 @@ public static class NginxRuntimeManager
         var globalDirectives = string.Empty;
         if (GlobalWebsiteRoutePlanner.IsManagedRule(rule))
         {
-            (forwardedHost, globalDirectives) = BuildGlobalForwarding(rule);
+            (forwardedHost, globalDirectives) = BuildGlobalForwarding(rule, route.Standby == 0);
             if (rule.LocationPath != "/" && Uri.TryCreate(rule.ProxyTarget, UriKind.Absolute, out var upstream)
                 && upstream.AbsolutePath == "/")
             {
@@ -860,11 +879,32 @@ public static class NginxRuntimeManager
                 cookiePathDirective = $"            proxy_cookie_path / {prefix};{Environment.NewLine}";
             }
         }
+        var destination = route.Target;
         if (route.DirectPort is int backend)
         {
             if (!GlobalWebsiteRoutePlanner.IsManagedRule(rule))
                 globalDirectives += "            proxy_set_header X-Forwarded-Host $http_host;" + Environment.NewLine;
             forwardedHost = $"localhost:{backend}";
+            if (route.Standby > 0)
+            {
+                // Variable proxy_pass needs explicit location prefix replacement.
+                globalDirectives += $$"""
+                            open_file_cache off;
+                            set $mcgo_backend {{backend}};
+                            if (-f "{{SlotFile(route.MonitorPort)}}") { set $mcgo_backend {{route.Standby}}; }
+                """ + Environment.NewLine;
+                var slash = route.Target.IndexOf('/', "http://".Length);
+                if (slash >= 0 && route.Target.Substring(slash) != route.Location)
+                {
+                    var prefix = route.Location.Replace(".", "[.]");
+                    var replacement = route.Target.Substring(slash);
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(prefix + replacement, @"\A[A-Za-z0-9_./~\[\]-]+\z"))
+                        throw new InvalidDataException("平滑回收需要普通路径形式的代理规则。");
+                    globalDirectives += $"            rewrite ^{prefix}(.*)$ {replacement}$1 break;" + Environment.NewLine;
+                }
+                destination = "http://127.0.0.1:$mcgo_backend";
+                forwardedHost = "localhost:$mcgo_backend";
+            }
             // A local 204 subrequest emits only metadata, without reading or duplicating the body.
             globalDirectives += $$"""
                         set $mcgo_id $request_id;
@@ -881,11 +921,13 @@ public static class NginxRuntimeManager
             var originalPath = rule.ProxyTarget.IndexOf('/', "http://".Length) < 0
                 ? rule.LocationPath.TrimEnd('/') + "/"
                 : new Uri(rule.ProxyTarget).AbsolutePath.TrimEnd('/') + "/";
+            if (route.Standby > 0)
+                globalDirectives += $"            proxy_redirect http://localhost:{route.Standby}{originalPath} {rule.LocationPath.TrimEnd('/')}/;" + Environment.NewLine;
             globalDirectives += $"            proxy_redirect http://localhost:{backend}{originalPath} {rule.LocationPath.TrimEnd('/')}/;" + Environment.NewLine;
         }
         return $$"""
                     location {{EscapeNginxLocation(route.Location)}} {
-                        proxy_pass {{route.Target}};
+                        proxy_pass {{destination}};
                         proxy_http_version 1.1;
                         proxy_set_header Host {{forwardedHost}};
                         proxy_set_header X-Real-IP $remote_addr;
@@ -901,7 +943,7 @@ public static class NginxRuntimeManager
     /// port) so generated absolute URLs and redirects stay on the shared HTTPS
     /// entrance. Backend http:// redirects to that authority become https://.
     /// </summary>
-    internal static (string Host, string Directives) BuildGlobalForwarding(NginxProxyRule rule)
+    internal static (string Host, string Directives) BuildGlobalForwarding(NginxProxyRule rule, bool staticDestination = true)
     {
         string host, port, scheme, redirects;
         var domain = EscapeNginxToken(rule.ServerName);
@@ -928,7 +970,7 @@ public static class NginxRuntimeManager
         var directives =
             $"            proxy_set_header X-Forwarded-Host {host};{Environment.NewLine}" +
             $"            proxy_set_header X-Forwarded-Port {port};{Environment.NewLine}" +
-            $"            proxy_redirect default;{Environment.NewLine}" + redirects;
+            (staticDestination ? $"            proxy_redirect default;{Environment.NewLine}" : "") + redirects;
         return (host, directives);
     }
 

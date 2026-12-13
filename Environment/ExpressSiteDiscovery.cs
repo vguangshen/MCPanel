@@ -32,7 +32,7 @@ internal sealed class ExpressSiteDiscovery
         var names = current.Sites.Select(s => s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var known = current.Sites.Select(s => s.ImportKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var ports = new HashSet<int>(occupied);
-        ports.UnionWith(current.Ports);
+        ports.UnionWith(current.AllocatedPorts);
         foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!File.Exists(path)) continue;

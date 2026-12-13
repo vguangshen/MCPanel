@@ -81,7 +81,18 @@ internal sealed partial class ExpressService
         if (action is not ("start" or "stop" or "restart" or "recycle")) throw new IOException("未知网站操作。");
         var keys = site.Applications.Select(a => a.Key).Distinct().ToArray();
         var stopped = IsStopped(site);
-        // Direct Nginx upstreams use a fixed socket across restarts.
+        if (site.Rolling && action == "recycle" && !stopped)
+        {
+            await RotateAsync(site, "手动回收", token);
+            return;
+        }
+        if (site.Rolling && action is "stop" or "restart")
+            foreach (var old in _draining.Where(w => w.Sites.Contains(site)).ToArray())
+            {
+                old.Stop();
+                _draining.Remove(old);
+            }
+        // Non-rolling direct upstreams use a fixed socket across restarts.
         if (site.DirectNginx && action == "recycle" && !stopped) action = "restart";
         if (action == "recycle" && stopped) throw new IOException("网站已停止，请先启动。");
         var stopping = action == "stop";
@@ -96,7 +107,7 @@ internal sealed partial class ExpressService
         try
         {
             var used = SystemProbe.GetActiveTcpPorts();
-            used.UnionWith(_sites.Values.SelectMany(s => s.Applications).Select(a => a.Backend));
+            used.UnionWith(_settings.AllocatedPorts);
             foreach (var key in keys)
             {
                 var old = _workers[key];
@@ -174,6 +185,7 @@ internal sealed partial class ExpressService
                 await Task.WhenAll(worker.Members.Where(a => !IsStopped(a.Owner!)).Select(async app =>
                 {
                     using var request = new HttpRequestMessage(HttpMethod.Head, $"http://localhost:{worker.Port(app)}{app.Path.TrimEnd('/')}/");
+                    request.Headers.ConnectionClose = true;
                     using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
                     if ((int)response.StatusCode >= 500) throw new IOException($"{app.Owner!.Name} {app.Path} HTTP {(int)response.StatusCode}");
                 }));
@@ -203,7 +215,9 @@ internal sealed partial class ExpressService
             {
                 try
                 {
-                    using var response = await _client.GetAsync($"http://localhost:{_workers[app.Key].Port(app)}{site.WarmupPath}",
+                    using var request = new HttpRequestMessage(HttpMethod.Get, $"http://localhost:{_workers[app.Key].Port(app)}{site.WarmupPath}");
+                    request.Headers.ConnectionClose = true;
+                    using var response = await _client.SendAsync(request,
                         HttpCompletionOption.ResponseHeadersRead, session.Token);
                     if ((int)response.StatusCode < 500 || attempt == 11)
                     {

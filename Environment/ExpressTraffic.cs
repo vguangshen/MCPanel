@@ -50,7 +50,7 @@ internal sealed class ExpressTraffic : IDisposable
         {
             _entrances.Add(site.Port);
             if (!site.DirectNginx) continue;
-            _backends.Add(site.Port, site.Applications.Select(a => a.Backend).ToArray());
+            _backends.Add(site.Port, site.Applications.SelectMany(a => new[] { a.Backend, a.Standby }).Where(p => p > 0).ToArray());
             Check.Register(site);
             UdpClient? receiver = null;
             try

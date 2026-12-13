@@ -234,14 +234,17 @@ public sealed class NginxTomcatSubdirectoryIntegrationTests
                 NginxRuntimeManager.BuildManagedConfig(options, probe, NginxUpstreams.From(direct));
             if (direct != null)
             {
-                StringAssert.Contains(config, $"proxy_pass http://127.0.0.1:{direct.Sites.Single(s => s.Port == backend).Applications[0].Backend};");
+                var site = direct.Sites.Single(s => s.Port == backend);
+                StringAssert.Contains(config, site.Rolling ? "proxy_pass http://127.0.0.1:$mcgo_backend;" :
+                    $"proxy_pass http://127.0.0.1:{site.Applications[0].Backend};");
                 Assert.IsFalse(config.Contains($"proxy_pass http://127.0.0.1:{backend};"));
             }
             File.WriteAllText(file, config.Replace($"listen       {port};", $"listen       127.0.0.1:{port};"),
                 new UTF8Encoding(false));
             Process.Start(new ProcessStartInfo(Path.Combine(root, "nginx.exe"), "-p \"" + root + "/\"")
                 { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true });
-            await EnvironmentRuntimeService.VerifyListenersAsync(root, options, probe, default);
+            try { await EnvironmentRuntimeService.VerifyListenersAsync(root, options, probe, default); }
+            catch (Exception error) { throw new IOException(File.ReadAllText(Path.Combine(root, "logs", "error.log")), error); }
             try
             {
                 if (idleMonitor != null)
