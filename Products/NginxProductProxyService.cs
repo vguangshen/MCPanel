@@ -11,6 +11,7 @@ namespace MCPanel;
 /// </summary>
 public static class NginxProductProxyService
 {
+    private static bool _monitorMigrationAttempted;
     private const string UserOverridePrefix = "__mcpanel_user_override__:";
     private const string SuppressedPrefix = "__mcpanel_suppressed__:";
     private const string ManagedWebsitePrefix = "product-domain:";
@@ -71,7 +72,7 @@ public static class NginxProductProxyService
 
     private static async Task SyncCoreAsync(CancellationToken cancellationToken, bool forceRender)
     {
-        if (new ComponentLocator().FindNginxExecutable() is null)
+        if (new ComponentLocator().FindNginxExecutable() is not { } nginxExe)
         {
             SkipDiagnostics.Report(Array.Empty<string>());
             return;
@@ -109,7 +110,10 @@ public static class NginxProductProxyService
 
         if (!forceRender && AreEquivalent(current, merged))
         {
-            return;
+            // A failed migration must not retry on every periodic product refresh.
+            if (_monitorMigrationAttempted || !ProcessRunner.IsAdministrator() ||
+                !DirectTrafficCheck.NeedsUpgrade(nginxExe, merged, ExpressConfiguration.ReadForRouting())) return;
+            _monitorMigrationAttempted = true;
         }
 
         await runtimeService.SaveNginxOptionsAsync(merged, cancellationToken);

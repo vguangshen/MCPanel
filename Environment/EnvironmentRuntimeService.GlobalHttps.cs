@@ -67,7 +67,7 @@ public sealed partial class EnvironmentRuntimeService
             NginxRuntimeManager.CleanConfigFiles(nginxRoot);
             var probe = NginxRuntimeManager.WriteManagedConfig(nginxRoot, candidate);
             await RunFileAsync(nginxExe, "-t", nginxRoot, false, token);
-            await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, token);
+            await NginxReload.SendAsync(nginxRoot, token);
 
             await VerifyListenersAsync(nginxRoot, candidate, probe, token);
             if (settings.Mode == GlobalWebsiteIngressMode.FrpHttpsToHttp)
@@ -95,7 +95,7 @@ public sealed partial class EnvironmentRuntimeService
                 {
                     transaction.Rollback();
                     await RunFileAsync(nginxExe, "-t", nginxRoot, false, CancellationToken.None);
-                    await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, CancellationToken.None);
+                    if (error is not NginxReload.SignalFailed) await NginxReload.SendAsync(nginxRoot, CancellationToken.None);
                 }
                 catch (Exception rollback)
                 {
@@ -135,7 +135,7 @@ public sealed partial class EnvironmentRuntimeService
                 await RunFileAsync(nginxExe, "-t", nginxRoot, false, token);
                 if (running)
                 {
-                    await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, token);
+                    await NginxReload.SendAsync(nginxRoot, token);
                     await VerifyListenersAsync(nginxRoot, candidate, probe, token);
                 }
                 NginxRuntimeManager.SaveOptions(candidate);
@@ -146,7 +146,7 @@ public sealed partial class EnvironmentRuntimeService
                 {
                     transaction.Rollback();
                     await RunFileAsync(nginxExe, "-t", nginxRoot, false, CancellationToken.None);
-                    if (running) await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, CancellationToken.None);
+                    if (running && error is not NginxReload.SignalFailed) await NginxReload.SendAsync(nginxRoot, CancellationToken.None);
                 }
                 catch (Exception rollback)
                 {

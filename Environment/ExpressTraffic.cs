@@ -12,7 +12,13 @@ namespace MCPanel;
 
 internal sealed record ExpressTrafficSample(int? Connections, int WebSockets, int Streams, int Executing,
     int Queued, double Rate, double? AverageMs, double? P95Ms, long Errors500, long GatewayErrors,
-    long UptimeSeconds, DateTime Day, int DirectSites, int SilentSites);
+    long UptimeSeconds, DateTime Day, int DirectSites, int SilentSites)
+{
+    public string? MonitorIssue { get; init; }
+    public long? RequestsSinceStart { get; init; }
+    public long? DirectRequests { get; init; }
+    public DateTime? LastRequest { get; init; }
+}
 
 internal sealed class ExpressTraffic : IDisposable
 {
@@ -26,7 +32,9 @@ internal sealed class ExpressTraffic : IDisposable
     private long _errors, _gateway;
     private int _webSockets, _streams, _executing, _queued;
     private readonly Dictionary<string, (int Port, string Connection, char Kind, long Since)> _direct = new();
-    private readonly HashSet<int> _reporting = new();
+    internal DirectTrafficCheck Check { get; } = new();
+    private long _total, _directTotal;
+    private DateTime? _lastRequest;
     private readonly List<UdpClient> _receivers = new();
     private readonly HashSet<int> _entrances = new();
     private readonly Dictionary<int, int[]> _backends = new();
@@ -43,6 +51,7 @@ internal sealed class ExpressTraffic : IDisposable
             _entrances.Add(site.Port);
             if (!site.DirectNginx) continue;
             _backends.Add(site.Port, site.Applications.Select(a => a.Backend).ToArray());
+            Check.Register(site);
             UdpClient? receiver = null;
             try
             {
@@ -56,6 +65,7 @@ internal sealed class ExpressTraffic : IDisposable
             catch (SocketException ex)
             {
                 receiver?.Dispose();
+                Check.Unavailable[site.Port] = $"本机 UDP {site.Port} 绑定失败（{ex.ErrorCode}），请检查端口占用";
                 PanelLog.Write(ExpressTelemetry.ServiceLog, $"直连监控 UDP {site.Port} 不可用，网站继续运行", ex);
             }
         }
@@ -76,7 +86,7 @@ internal sealed class ExpressTraffic : IDisposable
         catch (SocketException ex) when (ex.SocketErrorCode is SocketError.OperationAborted or SocketError.Interrupted) { }
         catch (Exception ex)
         {
-            lock (_gate) _reporting.Remove(port);
+            Check.Unavailable[port] = $"本机 UDP {port} 监听已停止，请查看服务日志";
             PanelLog.Write(ExpressTelemetry.ServiceLog, $"直连监控 UDP {port} 已停止", ex);
         }
     }
@@ -87,6 +97,11 @@ internal sealed class ExpressTraffic : IDisposable
         var marker = packet.IndexOf("mcstat ", StringComparison.Ordinal);
         if (marker < 0) return;
         var fields = packet.Substring(marker + 7).TrimEnd().Split(' ');
+        if (fields.Length == 2 && fields[0] == "P")
+        {
+            Check.Receive(port, fields[1]);
+            return;
+        }
         if (fields.Length != 4 || fields[1].Length != 32 || !Guid.TryParseExact(fields[1], "N", out _)) return;
         lock (_gate)
         {
@@ -96,6 +111,9 @@ internal sealed class ExpressTraffic : IDisposable
                 if (_direct.Count >= 65536 || _direct.ContainsKey(fields[1])) return;
                 _direct.Add(fields[1], (port, fields[2], fields[3][0], now));
                 _buckets[now % 10]++;
+                _total++;
+                _directTotal++;
+                _lastRequest = DateTime.Now;
             }
             else if (fields[0] == "E" && int.TryParse(fields[2], out var status) && status is >= 100 and <= 599 &&
                      double.TryParse(fields[3], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds)
@@ -109,7 +127,7 @@ internal sealed class ExpressTraffic : IDisposable
                 Finish(status, seconds * 1000, request.Kind is 's' or 'w' || status == 101, now);
             }
             else return;
-            _reporting.Add(port);
+            Check.Issues.TryRemove(port, out _);
         }
     }
 
@@ -140,6 +158,8 @@ internal sealed class ExpressTraffic : IDisposable
         lock (_gate)
         {
             _executing++;
+            _total++;
+            _lastRequest = DateTime.Now;
             _buckets[Advance() % 10]++;
         }
     }
@@ -198,6 +218,7 @@ internal sealed class ExpressTraffic : IDisposable
             int? connections = established == null ? null :
                 _entrances.Sum(p => established.TryGetValue(p, out var count) ? count : 0)
                 + _direct.Values.Select(r => r.Connection).Distinct().Count();
+            var issues = _backends.Keys.Select(Check.Message).Where(s => s != null).ToArray();
             var times = _latency.Select(s => s.Ms).ToArray();
             Array.Sort(times);
             return new(connections, _webSockets + _direct.Values.Count(r => r.Kind == 'w'),
@@ -205,7 +226,13 @@ internal sealed class ExpressTraffic : IDisposable
                 Volatile.Read(ref _queued), _buckets.Sum() / (double)Math.Min(now + 1, 10),
                 times.Length == 0 ? null : times.Average(),
                 times.Length == 0 ? null : times[(int)Math.Ceiling(times.Length * .95) - 1],
-                _errors, _gateway, now, _day, _backends.Count, _backends.Keys.Count(p => !_reporting.Contains(p)));
+                _errors, _gateway, now, _day, _backends.Count, issues.Length)
+            {
+                MonitorIssue = issues.FirstOrDefault(),
+                RequestsSinceStart = _total,
+                DirectRequests = _directTotal,
+                LastRequest = _lastRequest
+            };
         }
     }
 

@@ -125,7 +125,8 @@ public sealed partial class ReliabilityTests
                 Assert.IsFalse(details.IsExpanded);
                 var rows = (ItemsControl)page.FindName("TrafficRows");
                 var measured = new ExpressTrafficSample(286, 186, 12, 18, 0, 126, 32, 105, 0, 2,
-                    84 * 3600, DateTime.Today, 1, 0);
+                    84 * 3600, DateTime.Today, 1, 0)
+                { RequestsSinceStart = 55741, DirectRequests = 55740, LastRequest = DateTime.Now };
                 page.DisplaySamples(new[] { new ExpressSample("x64-v4.0-Integrated", 1234,
                     12.4, 228, 216, "运行中") }, measured);
                 Assert.AreEqual("18", ((TextBlock)page.FindName("Requests")).Text);
@@ -140,6 +141,17 @@ public sealed partial class ReliabilityTests
                 window.Width = 600;
                 window.UpdateLayout();
                 SaveVectorIconPreview(window, 600, 632, "express-narrow");
+                page.DisplaySamples(Array.Empty<ExpressSample>(), measured with
+                {
+                    SilentSites = 1, MonitorIssue = "YX030105（18088）：Nginx 缺少监控配置，请重新保存代理规则",
+                    WebSockets = 0, Streams = 0, Executing = 0, Rate = 0, AverageMs = null,
+                    P95Ms = null, Connections = 0, GatewayErrors = 0
+                });
+                Assert.AreEqual("—", ((TextBlock)page.FindName("Requests")).Text);
+                Assert.AreEqual("—", ((ExpressPage.Metric)rows.Items[0]).Value);
+                Assert.AreEqual(Visibility.Visible, ((Button)page.FindName("ResyncMonitor")).Visibility);
+                window.UpdateLayout();
+                SaveVectorIconPreview(window, 600, 632, "express-monitor-repair");
             }
             finally { window.Close(); }
         });

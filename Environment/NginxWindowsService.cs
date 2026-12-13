@@ -135,6 +135,13 @@ internal sealed class NginxWindowsService : ServiceBase
     internal static string GetServiceLogPath(string nginxRoot) =>
         Path.Combine(nginxRoot, "logs", "mcpanel-service.log");
 
+    protected override void OnCustomCommand(int command)
+    {
+        if (command != NginxReload.Command || Volatile.Read(ref _stopStarted) != 0) return;
+        try { NginxReload.Handle(_nginxRoot); }
+        catch (Exception error) { WriteServiceLog("Nginx 重载未完成：" + error.Message); }
+    }
+
     protected override void OnStart(string[] args)
     {
         Interlocked.Exchange(ref _stopStarted, 0);

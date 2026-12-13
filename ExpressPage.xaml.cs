@@ -235,7 +235,8 @@ public partial class ExpressPage : UserControl
 
     private void DisplayTraffic(ExpressTrafficSample? sample)
     {
-        static string Number(long? count) => count?.ToString("N0") ?? "—";
+        var incomplete = sample?.SilentSites > 0;
+        string Number(long? count) => incomplete && count == 0 ? "—" : count?.ToString("N0") ?? "—";
         static string Milliseconds(double? value) => value.HasValue ? $"{value:0.#} ms" : "—";
         static string Uptime(long? seconds)
         {
@@ -249,20 +250,28 @@ public partial class ExpressPage : UserControl
         TrafficRows.ItemsSource = new Metric[]
         {
             new("当前在线连接", Number(sample?.Connections), "Plus 入口已建立的 TCP 连接，加上直连活动请求对应的 Nginx 连接。包含长连接，不等于登录人数。"),
-            new("排队请求（Plus）", Number(sample?.Queued), "Plus 已接收、等待调度的请求，不含 HTTP.sys 和 Nginx 内部队列。"),
+            new("排队请求（Plus）", sample?.Queued.ToString("N0") ?? "—", "Plus 已接收、等待调度的请求，不含 HTTP.sys 和 Nginx 内部队列。"),
             new("WebSocket 长连接", Number(sample?.WebSockets), "Plus 握手成功后计数，直连按 Upgrade 请求估算。"),
             new("SSE 长连接", Number(sample?.Streams), "Plus 按响应类型统计，直连按 Accept: text/event-stream 估算。"),
-            new("每秒请求量", sample == null ? "—" : $"{sample.Rate:N1} /s", "最近 10 秒内开始处理的请求数折算为每秒平均值。"),
+            new("每秒请求量", sample == null || incomplete && sample.Rate == 0 ? "—" : $"{sample.Rate:N1} /s", "最近 10 秒内开始处理的请求数折算为每秒平均值。"),
             new("连续运行时间", Uptime(sample?.UptimeSeconds), "从 Plus 服务本次启动开始计算，单独回收网站不会重置。"),
             new("平均响应时间", Milliseconds(sample?.AverageMs), "最近 60 秒内完成的普通请求，最多保留最新 8192 个样本。"),
             new("P95 响应时间", Milliseconds(sample?.P95Ms), "同一批样本中，至少 95% 的请求耗时不超过此值。"),
             new("今日 500 错误", Number(today?.Errors500), "按服务器本地日期累计 HTTP 500 响应。", today?.Errors500 > 0),
             new("今日 502 / 504 错误", Number(today?.GatewayErrors), "Plus 转发和 Nginx 直连的 HTTP 502、504 合计。", today?.GatewayErrors > 0)
         };
-        TrafficHint.Text = sample == null ? "等待流量采样。升级后请保存并应用网站配置。" :
+        ResyncMonitor.Visibility = sample?.DirectSites > 0 ? Visibility.Visible : Visibility.Collapsed;
+        TrafficState.SetResourceReference(TextBlock.ForegroundProperty, incomplete ? "WarningTextBrush" : "TextBrush");
+        TrafficState.Text = sample == null ? "等待流量采样。" :
+            incomplete ? (sample.MonitorIssue ?? "直连监控尚未收到事件，请检查 Nginx 配置。") + " · 统计不完整" :
+            sample.RequestsSinceStart == null ? "当前服务尚未启用监控自检。" :
+            (sample.DirectSites > 0 ? $"直连监控已接通 · 直连 {sample.DirectRequests:N0} 次 · " : "") +
+            $"启动以来共 {sample.RequestsSinceStart:N0} 次请求" +
+            (sample.LastRequest.HasValue ? $" · 最近 {sample.LastRequest:HH:mm:ss}" : "");
+        TrafficHint.Text = sample == null ? "升级后请确认 Plus 服务已更新。" :
             "请求量取近 10 秒，耗时取近 60 秒，长连接不计入耗时。" +
             (sample.DirectSites > 0 ? "直连长连接按请求头估算。" : "") +
-            (sample.SilentSites > 0 ? $"有 {sample.SilentSites} 个直连网站尚未收到监控事件，统计可能不完整。" : "");
+            (incomplete ? "“—”表示没有可靠数据。" : "");
     }
 
     internal void DisplaySamples(ExpressSample[] samples, ExpressTrafficSample? traffic = null)
@@ -277,7 +286,8 @@ public partial class ExpressPage : UserControl
         Workers.Text = values[0].ToString("0");
         Cpu.Text = $"{values[1]:F1}%";
         Memory.Text = $"{values[2]:0} MB";
-        Requests.Text = values[3].ToString("0");
+        Requests.Text = traffic?.SilentSites > 0 && values[3] == 0 ? "—" : values[3].ToString("0");
+        if (traffic?.SilentSites > 0) Summary.Text = "直连监控数据不完整，请展开“更多实时指标”查看原因。";
         Processes.ItemsSource = samples;
         _history.Enqueue(values);
         if (_history.Count > 30) _history.Dequeue();
@@ -288,7 +298,7 @@ public partial class ExpressPage : UserControl
             var peak = Math.Max(1, _history.Max(row => row[column]));
             charts[column].Points = new System.Windows.Media.PointCollection(_history.Select((row, index) =>
                 new Point(1 + index * 82d / (_history.Count - 1), 20 - row[column] * 18 / peak)));
-            charts[column].Visibility = Visibility.Visible;
+            charts[column].Visibility = column == 3 && Requests.Text == "—" ? Visibility.Collapsed : Visibility.Visible;
         }
     }
 
@@ -322,6 +332,26 @@ public partial class ExpressPage : UserControl
         catch (Exception error) { Feedback.Text = error.Message; }
     }
 
+    private async void SyncMonitor(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        try
+        {
+            _busy = true;
+            IsEnabled = false;
+            Feedback.Text = "正在同步已保存的 Nginx 规则，Plus 继续运行…";
+            await ExpressInstaller.ExecuteAsync("monitor", new ExpressConfiguration(), _revision);
+            Feedback.Text = "Nginx 入口验证通过，请等待直连监控自检。";
+        }
+        catch (Exception error)
+        {
+            Feedback.Text = error.Message;
+            MessageBox.Show(Window.GetWindow(this), error.Message + "\n\n详细日志：日志 → IIS Express Plus → express-install.log",
+                "监控同步失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { _busy = false; IsEnabled = true; Refresh(); }
+    }
+
     private async void Apply(object sender, RoutedEventArgs e)
     {
         if (_busy || sender is not Button { Tag: string action }) return;
@@ -349,7 +379,13 @@ public partial class ExpressPage : UserControl
                     Feedback.Text = "已保存，以下网站尚无启用的 Nginx 规则，请关联网站入口端口：" + string.Join("、", missing);
             }
         }
-        catch (Exception error) { Feedback.Text = error.Message; }
+        catch (Exception error)
+        {
+            Feedback.Text = error.Message;
+            if (error.Message.Contains("Nginx"))
+                MessageBox.Show(Window.GetWindow(this), error.Message + "\n\n详细日志：日志 → IIS Express Plus → express-install.log",
+                    "配置未生效", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
         finally { _busy = false; IsEnabled = true; Refresh(); }
     }
 }

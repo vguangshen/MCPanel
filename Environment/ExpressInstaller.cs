@@ -57,6 +57,23 @@ internal static class ExpressInstaller
                     }
                     finally { PathUtil.TryDeleteFile(ExpressService.CommandFile); PathUtil.TryDeleteFile(reply); }
                 }
+                else if (args[1] == "monitor")
+                {
+                    var request = JsonSerializer.Deserialize<Change>(File.ReadAllText(path))!;
+                    if (!Running || request.Revision != FileUtil.Sha256Hex(Read()))
+                        throw new IOException("请确认 Plus 正在运行，并重新载入网站。");
+                    NginxConfigurationCoordinator.RunAsync(async () =>
+                    {
+                        var exe = new ComponentLocator().FindNginxExecutable();
+                        if (exe == null || !NginxConfigurator.IsProcessOrServiceRunning(Path.GetDirectoryName(exe)!))
+                            throw new IOException("请确认 Nginx 已安装并正在运行。");
+                        var options = NginxRuntimeManager.LoadOptions() ?? throw new IOException("未读取到 Nginx 托管规则。");
+                        var map = NginxUpstreams.From(Parse(Read()));
+                        if (!options.EnabledRules.SelectMany(map.Resolve).Any(r => r.DirectPort.HasValue))
+                            throw new IOException("没有关联直连网站的 Nginx 规则，请检查目标端口。");
+                        await new EnvironmentRuntimeService().SaveNginxOptionsAsync(options);
+                    }).GetAwaiter().GetResult();
+                }
                 else if (args[1] is "install" or "save")
                 {
                     var request = JsonSerializer.Deserialize<Change>(File.ReadAllText(path))!;
@@ -74,7 +91,7 @@ internal static class ExpressInstaller
         catch (Exception error)
         {
             PanelLog.Write(PanelLog.WorkLog("express-install.log"), "IIS Express Plus", error);
-            AtomicFile.WriteAllText(path + ".error", error.GetBaseException().Message);
+            AtomicFile.WriteAllText(path + ".error", error.Message);
             return 1;
         }
     }

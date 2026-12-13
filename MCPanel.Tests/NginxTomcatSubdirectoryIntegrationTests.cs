@@ -209,7 +209,7 @@ public sealed class NginxTomcatSubdirectoryIntegrationTests
         Assert.AreEqual(202, (await SendAsync(legacy.ListenPort, "localhost", null, "GET", "/custom-test")).Status);
     }
 
-    internal static async Task ThroughNginxAsync(string bundle, int backend, Func<int, Task> run, ExpressConfiguration? direct = null, bool checkFrp = false)
+    internal static async Task ThroughNginxAsync(string bundle, int backend, Func<int, Task> run, ExpressConfiguration? direct = null, bool checkFrp = false, ExpressTraffic? idleMonitor = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "mcgo-hub-nginx-" + Guid.NewGuid().ToString("N"));
         try
@@ -244,6 +244,29 @@ public sealed class NginxTomcatSubdirectoryIntegrationTests
             await EnvironmentRuntimeService.VerifyListenersAsync(root, options, probe, default);
             try
             {
+                if (idleMonitor != null)
+                {
+                    var exe = Path.Combine(root, "nginx.exe");
+                    var old = config.Replace("location = /.__mcgo_traffic_", "location = /legacy_");
+                    File.WriteAllText(file, old.Replace($"listen       {port};", $"listen       127.0.0.1:{port};"), new UTF8Encoding(false));
+                    Assert.IsTrue(DirectTrafficCheck.NeedsUpgrade(exe, options, direct!));
+                    await idleMonitor.Check.CheckAsync(options, old, default);
+                    StringAssert.Contains(idleMonitor.Capture().MonitorIssue!, "缺少监控配置");
+                    var path = "/.__mcgo_" + Guid.NewGuid().ToString("N");
+                    config = config.Replace(probe, path);
+                    File.WriteAllText(file, config.Replace($"listen       {port};", $"listen       127.0.0.1:{port};"), new UTF8Encoding(false));
+                    Assert.IsFalse(DirectTrafficCheck.NeedsUpgrade(exe, options, direct!));
+                    await NginxReload.SendViaServiceAsync(root, default, () => NginxReload.Handle(root));
+                    await EnvironmentRuntimeService.VerifyListenersAsync(root, options, path, default);
+                    await idleMonitor.Check.CheckAsync(options, config, default);
+                    var snapshot = idleMonitor.Capture();
+                    Assert.AreEqual(0, snapshot.SilentSites, snapshot.MonitorIssue);
+                    Assert.AreEqual(0L, snapshot.RequestsSinceStart);
+                    Assert.AreEqual(0d, snapshot.Rate);
+                    Assert.IsNull(snapshot.AverageMs);
+                    Assert.AreEqual(0L, snapshot.GatewayErrors);
+                    return;
+                }
                 await run(port);
                 if (checkFrp)
                 {

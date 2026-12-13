@@ -75,23 +75,18 @@ public sealed partial class EnvironmentRuntimeService
         if (!isRunning) return $"Nginx 配置已保存。{normalized.Summary}";
         try
         {
-            await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, cancellationToken);
+            await NginxReload.SendAsync(nginxRoot, cancellationToken);
             await VerifyListenersAsync(nginxRoot, normalized, probe, cancellationToken);
             return $"Nginx 配置已重载并通过访问验证。{normalized.Summary}";
         }
         catch (Exception error)
         {
-            try
+            await NginxReload.RestoreAsync(error, () => transaction.Rollback(), async () =>
             {
-                transaction.Rollback();
                 await RunFileAsync(nginxExe, "-t", nginxRoot, false, CancellationToken.None);
-                await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, CancellationToken.None);
-            }
-            catch (Exception rollback)
-            {
-                throw new AggregateException("Nginx 重载失败，回滚未完成。", error, rollback);
-            }
-            throw new InvalidOperationException($"Nginx 新配置未生效，已恢复原配置。{error.Message}", error);
+                await NginxReload.SendAsync(nginxRoot, CancellationToken.None);
+            });
+            throw;
         }
     }
 

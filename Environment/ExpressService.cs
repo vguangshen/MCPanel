@@ -52,7 +52,8 @@ internal sealed partial class ExpressService : ServiceBase
             if (ServiceMode) AtomicFile.WriteAllText(StoppedFile, "[]");
             StartListener(settings, host);
             _monitor = Task.Run(() => MonitorAsync(settings, _stop.Token));
-            _sampling = Task.Run(() => Traffic.RunAsync(_stop.Token));
+            _sampling = Task.Run(() => Task.WhenAll(Traffic.RunAsync(_stop.Token),
+                ServiceMode ? Traffic.Check.RunAsync(_stop.Token) : Task.CompletedTask));
             Log($"已启动 {_sites.Count} 个网站，{_workers.Count} 个工作进程。");
         }
         catch (Exception error)

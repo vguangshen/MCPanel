@@ -46,6 +46,44 @@ public class ExpressMonitorTests
         Assert.IsNull(restored.Capture().P95Ms);
     }
 
+    [TestMethod]
+    public async Task FailedSignalRestoresFilesWithoutSignallingAgain()
+    {
+        bool restored = false, reloaded = false;
+        var message = NginxReload.DescribeFailure(1,
+            """nginx: [error] OpenEvent("Global\ngx_reload_29604") failed (5: Access is denied)""");
+        StringAssert.Contains(message, "Windows 拒绝访问");
+        StringAssert.Contains(message, "ngx_reload_29604");
+        var failure = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() =>
+            NginxReload.RestoreAsync(new NginxReload.SignalFailed("OpenEvent denied"), () => restored = true,
+                () => { reloaded = true; return Task.CompletedTask; }));
+        Assert.IsTrue(restored);
+        Assert.IsFalse(reloaded);
+        StringAssert.Contains(failure.Message, "OpenEvent denied");
+        var both = await Assert.ThrowsExceptionAsync<AggregateException>(() =>
+            NginxReload.RestoreAsync(new TimeoutException("probe failed"), () => { },
+                () => throw new IOException("signal failed")));
+        StringAssert.Contains(both.Message, "probe failed");
+        StringAssert.Contains(both.Message, "signal failed");
+    }
+
+    [TestMethod, Timeout(45000)]
+    public async Task IdleDirectSiteHasARealHeartbeatWithoutBusinessRequests()
+    {
+        var bundle = Environment.GetEnvironmentVariable("MCPANEL_NGINX_TOMCAT_ROOT");
+        if (string.IsNullOrEmpty(bundle)) { Assert.Inconclusive("Missing Nginx fixture."); return; }
+        var site = new ExpressSite { Name = "idle", DirectNginx = true };
+        site.Applications[0].Folder = @"D:\Web\stats";
+        var config = new ExpressConfiguration { Sites = { site } };
+        config.ValidateAndAssign(SystemProbe.GetActiveTcpPorts(), SystemProbe.IsPortAvailable, false);
+        using var traffic = new ExpressTraffic();
+        traffic.Start(config, false);
+        await traffic.Check.CheckAsync(new NginxRuntimeOptions(), "", default);
+        StringAssert.Contains(traffic.Capture().MonitorIssue!, "没有启用");
+        await NginxTomcatSubdirectoryIntegrationTests.ThroughNginxAsync(bundle!, site.Port,
+            _ => Task.CompletedTask, config, idleMonitor: traffic);
+    }
+
     [TestMethod, Timeout(45000)]
     public async Task DirectMonitorReceivesOpeningBeforeWebSocketCloses()
     {

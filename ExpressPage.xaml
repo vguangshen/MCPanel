@@ -133,6 +133,13 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <DockPanel Margin="10,9,10,0">
+                                        <Button x:Name="ResyncMonitor" Content="重新同步 Nginx" DockPanel.Dock="Right"
+                                                Style="{DynamicResource RoundedRectTonalButton}" Height="29" Margin="10,0,0,0"
+                                                Padding="10,0" Visibility="Collapsed" Click="SyncMonitor"
+                                                ToolTip="仅重新生成并热重载已保存的 Nginx 规则，不重启 Plus，不提交未保存的网站更改。"/>
+                                        <TextBlock x:Name="TrafficState" Style="{StaticResource Hint}"/>
+                                    </DockPanel>
                                     <TextBlock x:Name="TrafficHint" Style="{StaticResource Hint}" Margin="10,9,10,0"/>
                                 </StackPanel>
                             </Expander>
