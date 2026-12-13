@@ -38,10 +38,55 @@
                             <StackPanel Grid.Column="2">
                                 <TextBlock Style="{StaticResource Caption}" Text="访问范围"/>
                                 <ComboBox x:Name="Access" AutomationProperties.Name="访问范围">
-                                    <ComboBoxItem Content="仅本机"/><ComboBoxItem Content="允许外部访问"/><ComboBoxItem Content="启用全局域名" ToolTip="通过 /网站名称/ 访问"/>
+                                    <ComboBoxItem Content="仅本机"/><ComboBoxItem>
+                                        <ComboBoxItem.Style>
+                                            <Style TargetType="ComboBoxItem">
+                                                <Setter Property="Content" Value="允许外部访问"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsChecked, ElementName=DirectMode}" Value="True">
+                                                        <Setter Property="Content" Value="通过 Nginx 访问"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ComboBoxItem.Style>
+                                    </ComboBoxItem><ComboBoxItem Content="启用全局域名" ToolTip="通过 /网站名称/ 访问"/>
                                 </ComboBox>
                             </StackPanel>
                         </Grid>
+                        <Expander Header="进程模式、预热与运行参数" Margin="0,14,0,0" Foreground="{DynamicResource DialogTextBrush}">
+                            <StackPanel Margin="2,10,2,0">
+                                <CheckBox x:Name="DirectMode" IsChecked="{Binding DirectNginx}" Content="Nginx 直连独立工作进程" Foreground="{DynamicResource DialogTextBrush}"/>
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,5,0,9" TextWrapping="Wrap" Text="直连时 Plus 入口仅供本机使用。请配置 Nginx 代理或全局域名。固定后端端口，回收会断开连接。"/>
+                                <CheckBox Content="独立进程（不与其他网站共享）" IsChecked="{Binding Dedicated}" Foreground="{DynamicResource DialogTextBrush}">
+                                    <CheckBox.Style>
+                                        <Style TargetType="CheckBox">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsChecked, ElementName=DirectMode}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </CheckBox.Style>
+                                </CheckBox>
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,8" Text="内存和回收留空沿用全局设置。指定任一项或本机账户会自动独立运行。"/>
+                                <UniformGrid Columns="3">
+                                    <StackPanel Margin="0,0,10,0">
+                                        <TextBlock Style="{StaticResource Caption}" Text="单进程内存上限 (MB)"/>
+                                        <TextBox Text="{Binding MemoryMb,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="网站内存"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,0">
+                                        <TextBlock Style="{StaticResource Caption}" Text="回收分钟 (0 关闭)"/>
+                                        <TextBox Text="{Binding RecycleMinutes,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="网站回收"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource Caption}" Text="请求超时 (秒)"/>
+                                        <TextBox Text="{Binding TimeoutSeconds,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="请求超时"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,10,0,5" Text="启动与回收后预热路径（例如 /home.aspx，留空关闭）"/>
+                                <TextBox Text="{Binding WarmupPath,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="预热路径"/>
+                            </StackPanel>
+                        </Expander>
                         <Border Style="{StaticResource PanelModalContentCard}" Margin="0,15,0,0" Padding="12">
                             <StackPanel>
                                 <DockPanel>
@@ -77,6 +122,20 @@
                                             <ComboBox x:Name="Modes" SelectedItem="{Binding Pipeline}" AutomationProperties.Name="管道模式"/>
                                         </StackPanel>
                                     </Grid>
+                                    <Expander Header="应用池身份与可写目录" Foreground="{DynamicResource DialogTextBrush}" Margin="0,12,0,0">
+                                        <StackPanel Margin="0,8,0,0">
+                                            <TextBlock Style="{StaticResource Caption}" Text="应用池名称（留空按兼容性分组）"/>
+                                            <TextBox Text="{Binding PoolName,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="应用池名称" Margin="0,0,0,8"/>
+                                            <TextBlock Style="{StaticResource Caption}" Text="默认使用 Plus 服务账户。也可填写本机普通用户，密码留空沿用已保存的凭据。"/>
+                                            <UniformGrid Columns="2">
+                                                <TextBox Text="{Binding Account,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="本机用户名" Margin="0,0,8,0"/>
+                                                <PasswordBox x:Name="AccountPassword" PasswordChanged="PasswordChanged" Padding="6" VerticalContentAlignment="Center" AutomationProperties.Name="账户密码"/>
+                                            </UniformGrid>
+                                            <TextBlock Style="{StaticResource Caption}" Margin="0,10,0,5" Text="可写子目录（相对应用目录，用分号分隔，如 uploads;cache）"/>
+                                            <TextBox Text="{Binding Writable,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="可写目录"/>
+                                            <Button HorizontalAlignment="Left" Margin="0,8,0,0" Click="CheckAccess" Content="检测权限"/>
+                                        </StackPanel>
+                                    </Expander>
                                     <DockPanel Margin="0,12,0,0">
                                         <Button DockPanel.Dock="Right" Click="NewDirectory" Content="新增虚拟目录"/>
                                         <TextBlock Text="虚拟目录" FontWeight="SemiBold"/>
@@ -114,7 +173,7 @@
                         <TextBlock Style="{StaticResource Caption}" Text="进程退出、连续三次探测失败或内存超限时自动重启。定时回收填 0 关闭。"/>
                     </StackPanel>
                     <StackPanel x:Name="ImportForm" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource Caption}" Text="从 applicationhost.config 导入，保留原文件。导入后默认仅本机访问，不迁移身份验证等高级设置。"/>
+                        <TextBlock Style="{StaticResource Caption}" Text="从 applicationhost.config 载入网站、子应用、虚拟目录和应用池。默认仅本机访问，证书、账户和身份验证需另行配置。"/>
                         <Button HorizontalAlignment="Left" Margin="0,10" Content="选择配置文件" Click="ChooseConfig"/>
                         <TextBlock x:Name="DiscoveryHint" Style="{StaticResource Caption}"/>
                         <ComboBox x:Name="Candidates" AutomationProperties.Name="待导入网站" ToolTip="{Binding SelectedItem.Label,RelativeSource={RelativeSource Self}}">

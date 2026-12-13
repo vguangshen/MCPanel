@@ -23,7 +23,8 @@ public sealed partial class ProductDeploymentService
 
         try
         {
-            return JsonSerializer.Deserialize<IisProductDeploymentInfo>(File.ReadAllText(file, Encoding.UTF8));
+            var info = JsonSerializer.Deserialize<IisProductDeploymentInfo>(File.ReadAllText(file, Encoding.UTF8));
+            return info == null ? null : ExpressProductMigration.Resolve(ExpressConfiguration.ReadForRouting(), info);
         }
         catch (Exception error)
         {
@@ -41,6 +42,7 @@ public sealed partial class ProductDeploymentService
             return [];
         }
 
+        var express = ExpressConfiguration.ReadForRouting();
         var deployments = new List<IisProductDeploymentInfo>();
         foreach (var stateFile in Directory.EnumerateFiles(stateDirectory, "*.json", SearchOption.TopDirectoryOnly)
                      .Where(path => !path.EndsWith(".tomcat.json", StringComparison.OrdinalIgnoreCase)))
@@ -51,7 +53,7 @@ public sealed partial class ProductDeploymentService
                     File.ReadAllText(stateFile, Encoding.UTF8));
                 if (info is not null && Directory.Exists(info.PhysicalPath))
                 {
-                    deployments.Add(info);
+                    deployments.Add(ExpressProductMigration.Resolve(express, info));
                 }
             }
             catch (Exception error)

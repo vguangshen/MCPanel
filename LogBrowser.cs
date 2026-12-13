@@ -107,7 +107,11 @@ public sealed class LogBrowser
                     ["*.log"])
                 .Concat(Find(ComponentPaths.WorkRoot, ["*iis*.log", "*iis*.txt"], SearchOption.TopDirectoryOnly)),
             LogModule.Express => Find(Path.Combine(_applicationRoot, "IIS Express", "Plus", "logs"), ["*.log"], SearchOption.AllDirectories)
-                .Concat(Find(ComponentPaths.WorkRoot, ["express-install.log"], SearchOption.TopDirectoryOnly)),
+                .Concat(Find(ComponentPaths.WorkRoot, ["express-install.log"], SearchOption.TopDirectoryOnly))
+                .Concat(Find(Path.Combine(Environment.SystemDirectory, "LogFiles", "HTTPERR"), ["*.log"], SearchOption.TopDirectoryOnly))
+                .Concat(ComponentPaths.NginxSearchRoots.Select(NginxRuntimeManager.FindNginxExe)
+                    .Where(exe => exe != null).SelectMany(exe =>
+                        Find(Path.Combine(Path.GetDirectoryName(exe!)!, "logs"), ["error.log", "mcgo-gateway-*.log"], SearchOption.TopDirectoryOnly))),
             LogModule.Nginx => ComponentPaths.NginxSearchRoots
                 .SelectMany(root => Find(root, ["error.log", "access.log", "*nginx*.log", "mcpanel-service.log"], SearchOption.AllDirectories,
                     path => path.IndexOf("nginx", StringComparison.OrdinalIgnoreCase) >= 0)),

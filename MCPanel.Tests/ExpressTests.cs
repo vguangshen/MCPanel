@@ -58,6 +58,15 @@ public sealed partial class ReliabilityTests
                 {
                     Assert.AreEqual("/", ((ExpressApp)((ComboBox)editor.FindName("Apps")).SelectedItem).Path);
                     SaveVectorIconPreview(editor, 800, 632, "express-editor");
+                    var sections = FindVisualChildren<Expander>(editor).ToArray();
+                    Assert.AreEqual(2, sections.Length);
+                    foreach (var section in sections) section.IsExpanded = true;
+                    editor.UpdateLayout();
+                    var direct = (CheckBox)editor.FindName("DirectMode");
+                    direct.IsChecked = true;
+                    editor.UpdateLayout();
+                    Assert.AreEqual("通过 Nginx 访问", ((ComboBoxItem)((ComboBox)editor.FindName("Access")).Items[1]).Content);
+                    SaveVectorIconPreview(editor, 800, 632, "express-options");
                     ((TextBox)editor.FindName("SiteName")).Text = "取消新增";
                 });
                 Assert.AreEqual(before, sites.Items.Count);
@@ -230,7 +239,42 @@ public sealed partial class ReliabilityTests
                 File.WriteAllText(Path.Combine(app.Folder, "slow.aspx"),
                     "<%@ Page Language=\"C#\" %><% System.Threading.Thread.Sleep(4500); %>ok");
                 File.WriteAllText(Path.Combine(app.Folder, "probe.aspx"), "<%@ Page Language=\"C#\" %><%= IntPtr.Size * 8 %>");
-                if (name == "gamma") app.Bits = 32;
+                File.WriteAllText(Path.Combine(app.Folder, "cache.aspx"), "<%@ Page Language=\"C#\" %><%= System.Web.HttpRuntime.CodegenDir %>");
+                if (name == "gamma")
+                {
+                    app.Bits = 32;
+                    site.DirectNginx = true;
+                    site.WarmupPath = "/index.txt";
+                    File.WriteAllText(Path.Combine(app.Folder, "headers.aspx"),
+                        """<%@ Page Language="C#" %><%= Request.Headers["X-Forwarded-Host"] %>|<%= Request.Headers["X-Forwarded-Proto"] %>|<%= Request.Headers["X-Forwarded-Prefix"] %>""");
+                    foreach (var status in new[] { 502, 504 })
+                        File.WriteAllText(Path.Combine(app.Folder, $"error{status}.aspx"),
+                            $"<%@ Page Language=\"C#\" %><% Response.StatusCode = {status}; %>");
+                }
+                if (name is "beta" or "gamma")
+                {
+                    File.WriteAllText(Path.Combine(app.Folder, "web.config"),
+                        """<configuration><system.web><httpRuntime targetFramework="4.6.2"/><compilation targetFramework="4.6.2"/></system.web></configuration>""");
+                    File.WriteAllText(Path.Combine(app.Folder, "echo.ashx"), """
+                        <%@ WebHandler Language="C#" Class="Echo" %>
+                        using System;
+                        using System.Web;
+                        using System.Net.WebSockets;
+                        using System.Threading;
+                        public class Echo : IHttpHandler {
+                            public bool IsReusable { get { return false; } }
+                            public void ProcessRequest(HttpContext context) {
+                                context.AcceptWebSocketRequest(async ws => {
+                                    var data = new ArraySegment<byte>(new byte[1024]);
+                                    var msg = await ws.WebSocket.ReceiveAsync(data, CancellationToken.None);
+                                    await ws.WebSocket.SendAsync(new ArraySegment<byte>(data.Array, 0, msg.Count),
+                                        msg.MessageType, true, CancellationToken.None);
+                                    await ws.WebSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "ok", CancellationToken.None);
+                                });
+                            }
+                        }
+                        """);
+                }
                 config.Sites.Add(site);
             }
             var source = Path.Combine(folder, "applicationhost.config");
@@ -263,21 +307,70 @@ public sealed partial class ReliabilityTests
                     if (reply.IsSuccessStatusCode) return await reply.Content.ReadAsStringAsync();
                     await Task.Delay(300);
                 }
-                Assert.Fail(File.ReadAllText(Path.Combine(Logs, "service.log")));
+                Assert.Fail(File.ReadAllText(ExpressTelemetry.ServiceLog));
                 return "";
             }
             foreach (var site in config.Sites) Assert.AreEqual(site.Name, await Fetch(site));
             Assert.AreEqual("beta", await Fetch(config.Sites[0], "api/"));
             Assert.AreEqual("gamma", await Fetch(config.Sites[0], "files/"));
+            await ExpressInstaller.VerifyApplicationsAsync(config);
             foreach (var site in config.Sites)
             {
                 using var reply = await client.GetAsync($"http://127.0.0.1:{site.Port}/probe.aspx");
                 var output = (await reply.Content.ReadAsStringAsync()).Trim();
                 Assert.AreEqual(site.Applications[0].Bits.ToString(), output.Substring(0, Math.Min(350, output.Length)));
             }
+            var cache = await client.GetStringAsync($"http://127.0.0.1:{config.Sites[1].Port}/cache.aspx");
+            StringAssert.Contains(cache.ToLowerInvariant(), Logs.ToLowerInvariant());
+            using (var socket = new System.Net.WebSockets.ClientWebSocket())
+            using (var deadline = new System.Threading.CancellationTokenSource(15000))
+            {
+                socket.Options.Proxy = null;
+                await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{config.Sites[0].Port}/api/echo.ashx"), deadline.Token);
+                await service.ChangeSiteAsync(config.Sites[1].Port, "stop", default);
+                var data = new ArraySegment<byte>(new byte[] { 65 });
+                await socket.SendAsync(data, System.Net.WebSockets.WebSocketMessageType.Text, true, deadline.Token);
+                data.Array![0] = 0;
+                Assert.AreEqual(1, (await socket.ReceiveAsync(data, deadline.Token)).Count);
+                Assert.AreEqual(65, (int)data.Array[0]);
+                await socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "ok", deadline.Token);
+            }
+            var other = config.Sites[1];
+
+            Assert.AreEqual(503, (int)(await client.GetAsync($"http://127.0.0.1:{other.Port}/")).StatusCode);
+            Assert.AreEqual("alpha", await Fetch(config.Sites[0]));
+            await service.ChangeSiteAsync(other.Port, "start", default);
+            Assert.AreEqual("beta", await Fetch(other));
+            Assert.AreEqual("alpha", await Fetch(config.Sites[0]));
+            await service.ChangeSiteAsync(config.Sites[2].Port, "recycle", default);
+            Assert.AreEqual("gamma", await Fetch(config.Sites[2]));
+            var serviceLog = ExpressTelemetry.ServiceLog;
+            for (var i = 0; i < 60 && File.ReadAllText(serviceLog).Split(new[] { "gamma 预热 HTTP 200" }, StringSplitOptions.None).Length < 3; i++)
+                await Task.Delay(100);
+            Assert.IsTrue(File.ReadAllText(serviceLog).Split(new[] { "gamma 预热 HTTP 200" }, StringSplitOptions.None).Length >= 3);
+            await service.ChangeSiteAsync(config.Sites[2].Port, "restart", default);
+            Assert.AreEqual("gamma", await Fetch(config.Sites[2]));
+            var bundle = Environment.GetEnvironmentVariable("MCPANEL_NGINX_TOMCAT_ROOT");
+            if (!string.IsNullOrEmpty(bundle))
+                await NginxTomcatSubdirectoryIntegrationTests.ThroughNginxAsync(bundle!, config.Sites[2].Port, async port =>
+                {
+                    using var socket = new System.Net.WebSockets.ClientWebSocket();
+                    using var deadline = new System.Threading.CancellationTokenSource(15000);
+                    socket.Options.Proxy = null;
+                    await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/echo.ashx"), deadline.Token);
+                    var data = new ArraySegment<byte>(new byte[] { 67 });
+                    await socket.SendAsync(data, System.Net.WebSockets.WebSocketMessageType.Text, true, deadline.Token);
+                    data.Array![0] = 0;
+                    Assert.AreEqual(1, (await socket.ReceiveAsync(data, deadline.Token)).Count);
+                    Assert.AreEqual(67, (int)data.Array[0]);
+                    await socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "ok", deadline.Token);
+                    await service.ChangeSiteAsync(config.Sites[2].Port, "recycle", deadline.Token);
+                    Assert.AreEqual("gamma", await client.GetStringAsync($"http://127.0.0.1:{port}/index.txt"));
+                }, config, checkFrp: true);
+            Assert.IsFalse(File.ReadAllText(ExpressTelemetry.ServiceLog).Contains("private-test-value"));
             var slow = config.Sites.Take(2).Select(site =>
                 client.GetStringAsync($"http://127.0.0.1:{site.Port}/slow.aspx")).ToArray();
-            ExpressSample[] Samples() => JsonSerializer.Deserialize<ExpressSample[]>(File.ReadAllText(Status))!;
+            ExpressSample[] Samples() => JsonSerializer.Deserialize<ExpressSample[]>(ReadSnapshot(Status))!;
             for (var i = 0; i < 40 && Samples().Sum(s => s.Requests) < 2; i++) await Task.Delay(100);
             var samples = Samples();
             Assert.AreEqual(2, samples.Sum(s => s.Requests));
@@ -290,16 +383,16 @@ public sealed partial class ReliabilityTests
             Assert.AreEqual("alpha", await Fetch(config.Sites[0]));
             // Force a threshold crossing without allocating hundreds of MB in CI.
             config.MemoryMb = 1;
-            for (int i = 0; i < 60 && !File.ReadAllText(Path.Combine(Logs, "service.log")).Contains("内存超限"); i++)
+            for (int i = 0; i < 60 && !File.ReadAllText(ExpressTelemetry.ServiceLog).Contains("内存超限"); i++)
                 await Task.Delay(100);
             config.MemoryMb = 1024;
-            StringAssert.Contains(File.ReadAllText(Path.Combine(Logs, "service.log")), "内存超限");
+            StringAssert.Contains(File.ReadAllText(ExpressTelemetry.ServiceLog), "内存超限");
             Assert.AreEqual("gamma", await Fetch(config.Sites[2]));
             Assert.AreEqual("alpha", await Fetch(config.Sites[0]));
             config.RecycleMinutes = 1;
-            for (var i = 0; i < 135 && !File.ReadAllText(Path.Combine(Logs, "service.log")).Contains("定时回收"); i++)
+            for (var i = 0; i < 135 && !File.ReadAllText(ExpressTelemetry.ServiceLog).Contains("定时回收"); i++)
                 await Task.Delay(500);
-            StringAssert.Contains(File.ReadAllText(Path.Combine(Logs, "service.log")), "定时回收");
+            StringAssert.Contains(File.ReadAllText(ExpressTelemetry.ServiceLog), "定时回收");
             Assert.AreEqual("alpha", await Fetch(config.Sites[0]));
         }
         finally

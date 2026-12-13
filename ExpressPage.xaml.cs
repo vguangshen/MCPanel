@@ -40,12 +40,53 @@ public partial class ExpressPage : UserControl
 
     private sealed record SiteRow(ExpressSite Site, string Name, string Details, string Folder);
 
+    private HashSet<int> _stopped = new();
+
+    private async void SiteAction(object sender, RoutedEventArgs e)
+    {
+        if (_busy || sender is not Button { Tag: string action, DataContext: SiteRow row } button) return;
+        try
+        {
+            if (action == "copy")
+            {
+                if (_settings.Sites.Count >= 256) throw new IOException("最多支持 256 个网站。");
+                var copy = row.Site.Copy(_settings.Sites);
+                _settings.Sites.Add(copy);
+                UpdateOverview();
+                Feedback.Text = $"已复制为 {copy.Name}，共用网站文件，保存前可编辑目录。";
+                return;
+            }
+            _busy = true;
+            IsEnabled = false;
+            if (action is "ports" or "access")
+            {
+                var report = await Task.Run(() => action == "ports" ? ExpressDiagnostics.Ports(row.Site) : ExpressDiagnostics.Access(row.Site));
+                MessageBox.Show(report, row.Name + " · " + button.Content);
+                return;
+            }
+            if (!ExpressInstaller.Running || row.Site.Port == 0 || Parse(Read()).Serialize() != _settings.Serialize())
+                throw new IOException("请先保存并应用网站配置，确认 Plus 服务正在运行。");
+            Feedback.Text = $"正在{button.Content} {row.Name}…";
+            if ((action is "restart" or "stop" || action == "recycle" && row.Site.DirectNginx) &&
+                !PanelDialogService.Confirm(Window.GetWindow(this), $"{button.Content}网站",
+                    $"确认{button.Content}“{row.Name}”？该站点当前请求和长连接会中断。"))
+            {
+                Feedback.Text = "已取消。";
+                return;
+            }
+            await ExpressInstaller.ExecuteAsync(action, _settings, _revision, row.Site.Port);
+            Feedback.Text = $"{row.Name} 已{button.Content}。";
+        }
+        catch (Exception error) { Feedback.Text = error.Message; }
+        finally { _busy = false; IsEnabled = true; Refresh(); }
+    }
+
     private void UpdateOverview()
     {
         SiteCount.Text = $"网站  ·  {_settings.Sites.Count}";
         Empty.Visibility = _settings.Sites.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Sites.ItemsSource = _settings.Sites.Select(s => new SiteRow(s, s.Name,
-            $"{(s.Port == 0 ? "自动分配端口" : "端口 " + s.Port)}   ·   {(s.LocalOnly ? "仅本机" : s.Publish ? "全局域名 /" + s.Name + "/" : "允许外部访问")}   ·   {s.Applications.Count} 个应用",
+            $"{(_stopped.Contains(s.Port) ? "已停止 · " : "")}{(s.DirectNginx ? "Nginx 直连" : s.Isolated ? "独立" : "共享")} · {(s.Port == 0 ? "自动分配端口" : "端口 " + s.Port)}   ·   {(s.LocalOnly ? "仅本机" : s.Publish ? "全局域名 /" + s.Name + "/" : s.DirectNginx ? "本机入口" : "允许外部访问")}   ·   {s.Applications.Count} 个应用" + (s.Applications.Any(a => a.ProductId != null) ? $" · {s.Applications.Count(a => a.ProductId != null)} 个产品" : ""),
             s.Applications.FirstOrDefault(a => a.Path == "/")?.Folder ?? "未设置根目录")).ToArray();
         var recycle = _settings.RecycleMinutes == 0 ? "未启用定时回收" : $"每 {_settings.RecycleMinutes} 分钟回收";
         Policy.Text = $"单进程上限 {_settings.MemoryMb} MB   ·   每 {_settings.HealthSeconds} 秒探测   ·   {recycle}";
@@ -92,6 +133,25 @@ public partial class ExpressPage : UserControl
         Feedback.Text = (mode == ExpressEditor.Import ? $"已载入 {count} 个网站。" : "配置已修改。") + "安装或保存并应用后生效。";
     }
 
+    private async void MigrateProducts(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true;
+        IsEnabled = false;
+        try
+        {
+            var draft = _settings.CloneDraft();
+            var count = await Task.Run(() => ExpressProductMigration.Prepare(draft,
+                ProductDeploymentService.LoadIisDeploymentInfos(),
+                Path.Combine(Environment.SystemDirectory, "inetsrv", "config", "applicationHost.config")));
+            if (count > 0) ShowSettings(draft);
+            Feedback.Text = count == 0 ? "没有待迁移的 IIS 产品。" :
+                $"已载入 {count} 个产品。保存并应用后切换入口，原 IIS 绑定保留。";
+        }
+        catch (Exception error) { Feedback.Text = error.Message; }
+        finally { IsEnabled = true; _busy = false; }
+    }
+
     private void NewSite(object sender, RoutedEventArgs e) => Edit(ExpressEditor.Site);
     private void EditPolicy(object sender, RoutedEventArgs e) => Edit(ExpressEditor.Policy);
     private void ImportSites(object sender, RoutedEventArgs e) => Edit(ExpressEditor.Import);
@@ -119,6 +179,9 @@ public partial class ExpressPage : UserControl
             var running = installed && ExpressInstaller.Running;
             var detected = !installed && ExpressInstaller.Detected;
             DisplayServiceState(installed, running, detected, ExpressInstaller.Managed);
+            var stopped = running && File.Exists(ExpressService.StoppedFile)
+                ? JsonSerializer.Deserialize<int[]>(ReadSnapshot(ExpressService.StoppedFile)) ?? [] : Array.Empty<int>();
+            if (!_stopped.SetEquals(stopped)) { _stopped = stopped.ToHashSet(); UpdateOverview(); }
             if (!running)
             {
                 ClearSamples();
@@ -133,7 +196,7 @@ public partial class ExpressPage : UserControl
                 Summary.Text = "正在等待进程采样…";
                 return;
             }
-            var samples = JsonSerializer.Deserialize<ExpressSample[]>(File.ReadAllText(Status))!;
+            var samples = JsonSerializer.Deserialize<ExpressSample[]>(ReadSnapshot(Status))!;
             DisplaySamples(samples);
         }
         catch (Exception error) { ClearSamples(); Summary.Text = error.Message; }
@@ -225,8 +288,18 @@ public partial class ExpressPage : UserControl
             Feedback.Text = action == "install" ? "正在校验本地文件，必要时下载微软安装包并修复服务…" : "正在应用更改…";
             await ExpressInstaller.ExecuteAsync(action, _settings, _revision);
             Reload(this, e);
-            var synced = await NginxProductProxyService.TrySyncAsync();
+            var synced = action != "remove" || await NginxProductProxyService.TrySyncAsync(forceRender: true);
+            if (Window.GetWindow(this) is MainWindow owner) owner.RefreshProductBindings();
             Feedback.Text = synced ? action == "remove" ? "已卸载。" : "配置已生效。" : "服务已更新，Nginx 同步失败，请查看日志。";
+            if (action != "remove" && _settings.Sites.Any(s => s.DirectNginx))
+            {
+                var routes = NginxRuntimeManager.LoadOptions()?.Rules;
+                var missing = _settings.Sites.Where(s => s.DirectNginx && routes?.Any(r => r.Enabled &&
+                    Uri.TryCreate(r.ProxyTarget, UriKind.Absolute, out var uri) && uri.IsLoopback &&
+                    uri.Scheme == "http" && uri.Port == s.Port) != true).Select(s => s.Name).ToArray();
+                if (missing.Length > 0)
+                    Feedback.Text = "已保存，以下网站尚无启用的 Nginx 规则，请关联网站入口端口：" + string.Join("、", missing);
+            }
         }
         catch (Exception error) { Feedback.Text = error.Message; }
         finally { _busy = false; IsEnabled = true; Refresh(); }

@@ -184,10 +184,16 @@ internal sealed class NginxWindowsService : ServiceBase
     private void WatchdogLoop(CancellationToken cancellationToken)
     {
         var budget = new WatchdogRecoveryBudget();
+        var nextCleanup = DateTime.MinValue;
         var unhealthySamples = 0;
 
         while (!cancellationToken.WaitHandle.WaitOne(TimeSpan.FromSeconds(2)))
         {
+            if (DateTime.UtcNow >= nextCleanup)
+            {
+                nextCleanup = DateTime.UtcNow.AddDays(1);
+                DailyLogs.Gateway(_nginxRoot);
+            }
             var processRunning = NginxRuntimeManager.IsRunningUnderRoot(_nginxRoot);
             var portsHealthy = processRunning &&
                 NginxRuntimeManager.AreConfiguredPortsListening(

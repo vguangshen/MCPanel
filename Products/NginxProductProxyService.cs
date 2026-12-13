@@ -47,11 +47,11 @@ public static class NginxProductProxyService
 
     internal sealed record ProductRoute(string ProductId, string LocationPath, int Port, bool StripPrefix = false);
 
-    public static async Task<bool> TrySyncAsync(CancellationToken cancellationToken = default)
+    public static async Task<bool> TrySyncAsync(CancellationToken cancellationToken = default, bool forceRender = false)
     {
         try
         {
-            await SyncAsync(cancellationToken);
+            await SyncAsync(cancellationToken, forceRender);
             return true;
         }
         catch (OperationCanceledException ex)
@@ -66,10 +66,10 @@ public static class NginxProductProxyService
         }
     }
 
-    public static Task SyncAsync(CancellationToken cancellationToken = default) =>
-        NginxConfigurationCoordinator.RunAsync(() => SyncCoreAsync(cancellationToken), cancellationToken);
+    public static Task SyncAsync(CancellationToken cancellationToken = default, bool forceRender = false) =>
+        NginxConfigurationCoordinator.RunAsync(() => SyncCoreAsync(cancellationToken, forceRender), cancellationToken);
 
-    private static async Task SyncCoreAsync(CancellationToken cancellationToken)
+    private static async Task SyncCoreAsync(CancellationToken cancellationToken, bool forceRender)
     {
         if (new ComponentLocator().FindNginxExecutable() is null)
         {
@@ -107,7 +107,7 @@ public static class NginxProductProxyService
         // The coordinator serializes syncs; report even when no config write is needed.
         SkipDiagnostics.Report(diagnostics);
 
-        if (AreEquivalent(current, merged))
+        if (!forceRender && AreEquivalent(current, merged))
         {
             return;
         }

@@ -33,7 +33,7 @@ public sealed partial class EnvironmentRuntimeService
 
         var nginxExe = RequireNginxExe();
         var nginxRoot = Path.GetDirectoryName(nginxExe)!;
-        var isRunning = IsNginxOperational(nginxRoot);
+        var isRunning = NginxConfigurator.IsProcessOrServiceRunning(nginxRoot);
         var savedOptions = NginxRuntimeManager.LoadOptions();
         var currentPorts = NginxRuntimeManager.ReadConfiguredListenPorts(nginxRoot).ToHashSet();
         if (currentPorts.Count == 0 && savedOptions is not null)
@@ -56,10 +56,11 @@ public sealed partial class EnvironmentRuntimeService
         }
 
         var transaction = CaptureNginxTransaction(nginxRoot);
+        string probe;
         try
         {
             NginxRuntimeManager.CleanConfigFiles(nginxRoot);
-            NginxRuntimeManager.WriteManagedConfig(nginxRoot, normalized);
+            probe = NginxRuntimeManager.WriteManagedConfig(nginxRoot, normalized);
             await RunFileAsync(nginxExe, "-t", nginxRoot, false, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             NginxRuntimeManager.SaveOptions(normalized);
@@ -71,33 +72,62 @@ public sealed partial class EnvironmentRuntimeService
             throw new InvalidOperationException($"Nginx 配置保存失败，已恢复原配置：{ex.Message}", ex);
         }
 
-        if (isRunning)
+        if (!isRunning) return $"Nginx 配置已保存。{normalized.Summary}";
+        try
+        {
+            await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, cancellationToken);
+            await VerifyListenersAsync(nginxRoot, normalized, probe, cancellationToken);
+            return $"Nginx 配置已重载并通过访问验证。{normalized.Summary}";
+        }
+        catch (Exception error)
         {
             try
             {
-                await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, cancellationToken);
-                return $"Nginx 配置已保存并热重载。{normalized.Summary}";
+                transaction.Rollback();
+                await RunFileAsync(nginxExe, "-t", nginxRoot, false, CancellationToken.None);
+                await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, CancellationToken.None);
             }
-            catch (Exception reloadError)
+            catch (Exception rollback)
             {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    return $"Nginx 配置已保存，但热重载被取消：{reloadError.Message}。请在“环境”页面重启 Nginx。";
-                }
+                throw new AggregateException("Nginx 重载失败，回滚未完成。", error, rollback);
+            }
+            throw new InvalidOperationException($"Nginx 新配置未生效，已恢复原配置。{error.Message}", error);
+        }
+    }
 
-                try
+    internal static async Task VerifyListenersAsync(string root, NginxRuntimeOptions options, string probe, CancellationToken token)
+    {
+        using var client = new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler
+            { UseProxy = false, AllowAutoRedirect = false, UseCookies = false });
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(12));
+        var pending = options.EnabledRules.Select(r => r.ListenPort).DefaultIfEmpty(options.ListenPort).ToHashSet();
+        try
+        {
+            while (true)
+            {
+                deadline.Token.ThrowIfCancellationRequested();
+                foreach (var port in pending.ToArray())
                 {
-                    await RestartAsync(EnvironmentKind.Nginx, cancellationToken);
-                    return $"Nginx 配置已保存并重启生效。{normalized.Summary}";
+                    try
+                    {
+                        using var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get,
+                            $"http://127.0.0.1:{port}{probe}");
+                        request.Headers.ConnectionClose = true;
+                        using var reply = await client.SendAsync(request, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+                        if (reply.StatusCode == HttpStatusCode.NoContent) pending.Remove(port);
+                    }
+                    catch (System.Net.Http.HttpRequestException) { }
                 }
-                catch (Exception restartError)
-                {
-                    return $"Nginx 配置已保存，但热重载和自动重启均未完成：{restartError.Message}。请在“环境”页面重启 Nginx。";
-                }
+                if (pending.Count == 0 && NginxRuntimeManager.AreConfiguredPortsListening(root, out _, out _)) return;
+                await Task.Delay(250, deadline.Token);
             }
         }
-
-        return $"Nginx 配置已保存。{normalized.Summary}";
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            NginxRuntimeManager.AreConfiguredPortsListening(root, out _, out var missing);
+            throw new IOException("监听或访问验证超时，端口 " + string.Join("、", pending.Union(missing)));
+        }
     }
 
     private static ConfigurationFileTransaction CaptureNginxTransaction(string nginxRoot)

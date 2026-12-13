@@ -49,6 +49,36 @@ public partial class NginxProxyDialog : PanelModalWindow
         StatusText.Text = "保存后会自动校验 nginx.conf；如果 Nginx 正在运行，会立即热重载生效。";
     }
 
+    private void Custom_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (RulesGrid.SelectedItem is not NginxProxyRuleRow selected)
+                throw new InvalidOperationException("请先选择一条规则。");
+            var rule = selected.ToRule();
+            var exe = new ComponentLocator().FindNginxExecutable() ?? throw new InvalidOperationException("请先安装 Nginx。");
+            var folder = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(exe)!, "conf", "custom");
+            System.IO.Directory.CreateDirectory(folder);
+            var ports = rule.SslEnabled ? new[] { rule.HttpsPort, rule.ListenPort } : new[] { rule.ListenPort };
+            foreach (var port in ports.Distinct())
+            {
+                if (rule.SslEnabled && rule.RedirectHttpToHttps && port == rule.ListenPort) continue;
+                var file = System.IO.Path.Combine(folder, NginxRuntimeManager.CustomPrefix(port, rule.ServerName) + "local.conf");
+                if (!System.IO.File.Exists(file))
+                {
+                    using var stream = new System.IO.FileStream(file, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write);
+                    using var writer = new System.IO.StreamWriter(stream, new System.Text.UTF8Encoding(false));
+                    writer.WriteLine("# server " + rule.ServerName.Replace("\r", "").Replace("\n", "") + " port " + port);
+                    writer.WriteLine("# location = /example { return 204; }");
+                    writer.WriteLine("# include custom/shared.inc;");
+                }
+            }
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
+            StatusText.Text = "在对应端口的 local.conf 中添加 location 或 include，再点击保存。请勿重复定义已有路径。";
+        }
+        catch (Exception error) { StatusText.Text = error.Message; }
+    }
+
     public string ResultMessage { get; private set; } = string.Empty;
 
     public void ApplyTheme(bool dark)

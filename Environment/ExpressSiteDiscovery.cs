@@ -26,7 +26,7 @@ internal sealed class ExpressSiteDiscovery
             yield return Path.Combine(documents, "IISExpress", "config", "applicationhost.config");
     }
 
-    internal static ExpressSiteDiscovery Scan(IEnumerable<string> paths, ExpressConfiguration current, HashSet<int> occupied)
+    internal static ExpressSiteDiscovery Scan(IEnumerable<string> paths, ExpressConfiguration current, HashSet<int> occupied, bool convertBindings = false)
     {
         var result = new ExpressSiteDiscovery();
         var names = current.Sites.Select(s => s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -55,7 +55,7 @@ internal sealed class ExpressSiteDiscovery
                     try
                     {
                         if (names.Contains(name)) throw new InvalidDataException("站点同名，未覆盖。");
-                        var site = ReadSite(node, pools, path, name, out var note);
+                        var site = ReadSite(node, pools, path, name, convertBindings, out var note);
                         site.ImportKey = key;
                         if (site.Port < 1024 || ports.Contains(site.Port))
                         {
@@ -76,14 +76,17 @@ internal sealed class ExpressSiteDiscovery
         return result;
     }
 
-    private static ExpressSite ReadSite(XElement node, XElement? pools, string source, string name, out string note)
+    private static ExpressSite ReadSite(XElement node, XElement? pools, string source, string name, bool convertBindings, out string note)
     {
         var bindings = node.Element("bindings")?.Elements("binding").ToArray() ?? [];
         var http = bindings.Where(b => string.Equals((string?)b.Attribute("protocol"), "http", StringComparison.OrdinalIgnoreCase)).ToList();
-        if (http.Count != 1)
+        if (http.Count != 1 && !convertBindings)
             throw new InvalidDataException("需要一个 HTTP 绑定，纯 HTTPS 或多个 HTTP 绑定需单独配置。");
         note = bindings.Length > 1 ? "只导入 HTTP 端口，其他绑定和证书不会自动迁移。" : "";
-        var binding = (string?)http[0].Attribute("bindingInformation") ?? "";
+        var binding = (string?)http.FirstOrDefault()?.Attribute("bindingInformation") ?? "*:80:";
+        if (http.Count != 1)
+            note = "使用本机 HTTP 入口，原绑定须在代理中另行配置：" +
+                string.Join("、", bindings.Select(b => (string?)b.Attribute("protocol") + " " + (string?)b.Attribute("bindingInformation"))) + "。";
         var match = Regex.Match(binding, @"^.*:(\d+):[^:]*$");
         if (!match.Success || !int.TryParse(match.Groups[1].Value, out var port) || port is < 1 or > 65535)
             throw new InvalidDataException("HTTP 端口无效。");
@@ -101,6 +104,9 @@ internal sealed class ExpressSiteDiscovery
         }
 
         var site = new ExpressSite { Name = name, Port = port, LocalOnly = true, Applications = new() };
+        var limits = node.Element("limits") ?? node.Parent?.Element("siteDefaults")?.Element("limits");
+        if (TimeSpan.TryParse((string?)limits?.Attribute("connectionTimeout"), out var timeout) &&
+            timeout.TotalSeconds is >= 1 and <= 86400) site.TimeoutSeconds = (int)timeout.TotalSeconds;
         foreach (var app in node.Elements("application"))
         {
             var poolName = (string?)app.Attribute("applicationPool")
@@ -110,6 +116,18 @@ internal sealed class ExpressSiteDiscovery
             if (!string.IsNullOrEmpty(poolName) && pool == null) throw new InvalidDataException($"找不到应用池 {poolName}。");
             string Setting(string key, string fallback) => (string?)pool?.Attribute(key)
                 ?? (string?)pools?.Element("applicationPoolDefaults")?.Attribute(key) ?? fallback;
+            var periodic = pool?.Element("recycling")?.Element("periodicRestart")
+                ?? pools?.Element("applicationPoolDefaults")?.Element("recycling")?.Element("periodicRestart");
+            if (int.TryParse((string?)periodic?.Attribute("privateMemory"), out var kb) && kb >= 65536)
+                site.MemoryMb = Math.Min(site.MemoryMb ?? int.MaxValue, kb / 1024);
+            if (TimeSpan.TryParse((string?)periodic?.Attribute("time"), out var cycle) && cycle.TotalMinutes is >= 0 and <= 525600)
+            {
+                int minutes = (int)Math.Ceiling(cycle.TotalMinutes);
+                if (site.RecycleMinutes is null or 0 || minutes > 0 && minutes < site.RecycleMinutes)
+                    site.RecycleMinutes = minutes;
+            }
+            if (pool?.Element("processModel")?.Attribute("userName") != null)
+                note += $"应用池 {poolName} 的本机运行账户需重新设置。";
             var mounts = app.Elements("virtualDirectory").ToArray();
             var root = mounts.SingleOrDefault(m => (string?)m.Attribute("path") == "/")
                 ?? throw new InvalidDataException("应用缺少根虚拟目录。");
@@ -118,12 +136,20 @@ internal sealed class ExpressSiteDiscovery
             {
                 Path = (string?)app.Attribute("path") ?? "",
                 Folder = Folder(root),
+                PoolName = poolName ?? "",
                 Clr = clr == "" ? "None" : clr,
                 Pipeline = Setting("managedPipelineMode", "Integrated"),
                 Bits = Setting("enable32BitAppOnWin64", "false").Equals("true", StringComparison.OrdinalIgnoreCase) ? 32 : 64
             };
             foreach (var mount in mounts.Where(m => m != root))
                 model.Directories.Add(new ExpressMount { Path = (string?)mount.Attribute("path") ?? "", Folder = Folder(mount) });
+            var location = name + model.Path.TrimEnd('/');
+            var init = node.Document?.Root?.Elements("location")
+                .FirstOrDefault(l => string.Equals(((string?)l.Attribute("path"))?.TrimEnd('/'), location, StringComparison.OrdinalIgnoreCase))
+                ?.Element("system.webServer")?.Element("applicationInitialization")?.Element("add");
+            var page = (string?)init?.Attribute("initializationPage");
+            if (site.WarmupPath.Length == 0 && (page != null || (bool?)app.Attribute("preloadEnabled") == true))
+                site.WarmupPath = model.Path.TrimEnd('/') + "/" + (page ?? "").TrimStart('/');
             site.Applications.Add(model);
         }
         return site;

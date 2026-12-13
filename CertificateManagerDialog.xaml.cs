@@ -25,8 +25,22 @@ public partial class CertificateManagerDialog : PanelModalWindow
     {
         try
         {
-            var infos = await Task.Run(WebsiteCertificateStore.List);
-            var rows = infos.Select(info => new CertificateRow(info)).ToArray();
+            var rows = await Task.Run(() =>
+            {
+                var infos = WebsiteCertificateStore.List();
+                try
+                {
+                    var plans = WebsiteAcmeProfileStore.List().Where(p => !p.Staging).ToArray();
+                    var binding = NginxRuntimeManager.LoadOptions()?.GlobalWebsiteBinding?.Settings;
+                    var running = ManagedWindowsServiceController.IsRunning(WebsiteCertificateWindowsServiceManager.ServiceName);
+                    return infos.Select(info => new CertificateRow(info, RenewalStatus(info, plans, binding, running))).ToArray();
+                }
+                catch (Exception error)
+                {
+                    SuppressedErrorLog.Record("读取证书续期状态", error, "ACME");
+                    return infos.Select(info => new CertificateRow(info, "续期状态读取失败，请检查 ACME 配置")).ToArray();
+                }
+            });
             CertificateList.ItemsSource = rows;
             SummaryText.Text = $"已导入 {rows.Length} 张证书";
             if (_requiredDomain is not null)
@@ -38,11 +52,13 @@ public partial class CertificateManagerDialog : PanelModalWindow
 
     private async void Acme_Click(object sender, RoutedEventArgs e)
     {
-        var selected = (CertificateList.SelectedItem as CertificateRow)?.Info.Domains.FirstOrDefault(d => !d.StartsWith("*."));
-        var dialog = new AcmeProfileDialog(_requiredDomain ?? selected) { Owner = this };
+        var imported = (CertificateList.SelectedItem as CertificateRow)?.Info;
+        var selected = imported?.Domains.FirstOrDefault(d => !d.StartsWith("*."));
+        var dialog = new AcmeProfileDialog(_requiredDomain ?? selected, imported) { Owner = this };
         dialog.ApplyTheme(_dark);
         dialog.ShowDialog();
         await RefreshAsync();
+        StatusText.Text = "续期状态已刷新。仅已绑定的全局 HTTPS 域名支持自动部署。";
     }
 
     private async void Import_Click(object sender, RoutedEventArgs e)
@@ -57,7 +73,7 @@ public partial class CertificateManagerDialog : PanelModalWindow
         {
             var info = await Task.Run(() => WebsiteCertificateStore.Import(cert, key, _requiredDomain));
             await RefreshAsync();
-            StatusText.Text = $"导入成功，到期时间：{info.NotAfterUtc.ToLocalTime():yyyy-MM-dd HH:mm}。导入的外部证书尚未配置自动续期。";
+            StatusText.Text = $"导入成功，到期时间：{info.NotAfterUtc.ToLocalTime():yyyy-MM-dd HH:mm}。可通过“申请 / 自动续期”接管该域名。";
             CertificateList.SelectedItem = CertificateList.Items.Cast<CertificateRow>()
                 .FirstOrDefault(row => row.Info.CertificatePath == info.CertificatePath);
         }
@@ -88,9 +104,25 @@ public partial class CertificateManagerDialog : PanelModalWindow
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
+    internal static string RenewalStatus(WebsiteCertificateInfo info, IEnumerable<WebsiteAcmeProfile> plans,
+        GlobalWebsiteAccessSettings? binding, bool running)
+    {
+        var states = new List<string>();
+        foreach (var plan in plans)
+        {
+            var bound = binding?.Domain == plan.Domain && string.Equals(binding.CertificatePath, info.CertificatePath, StringComparison.OrdinalIgnoreCase);
+            if (!bound && !string.Equals(plan.CertificatePath, info.CertificatePath, StringComparison.OrdinalIgnoreCase)) continue;
+            var state = !plan.AutoRenew ? "自动续期已关闭" : !running ? "续期服务未运行" :
+                bound ? "自动续期并部署至全局入口" : "自动续期 · 未绑定此证书";
+            states.Add($"{plan.Domain} · {state} · {plan.LastStatus}");
+        }
+        return states.Count == 0 ? "未接管自动续期" : string.Join(Environment.NewLine, states);
+    }
+
     private sealed class CertificateRow
     {
-        public CertificateRow(WebsiteCertificateInfo info) { Info = info; }
+        public CertificateRow(WebsiteCertificateInfo info, string renewal) { Info = info; Renewal = renewal; }
+        public string Renewal { get; }
         internal WebsiteCertificateInfo Info { get; }
         public string Domains => string.Join(", ", Info.Domains);
         public string Expiry => $"到期：{Info.NotAfterUtc.ToLocalTime():yyyy-MM-dd HH:mm} · " +

@@ -2,6 +2,13 @@ namespace MCPanel;
 
 public partial class MainWindow
 {
+    internal void RefreshProductBindings()
+    {
+        foreach (var item in _model.InstalledProducts)
+            item.RefreshRuntime();
+        _model.RefreshWebsiteFilterForRuntimeChange();
+    }
+
     private async Task RefreshProductRuntimeBindingsAsync(bool force)
     {
         if (_productRouteSyncInFlight || _isClosed)
@@ -24,11 +31,7 @@ public partial class MainWindow
                 return;
             }
 
-            foreach (var item in _model.InstalledProducts)
-            {
-                item.RefreshRuntime();
-            }
-            _model.RefreshWebsiteFilterForRuntimeChange();
+            RefreshProductBindings();
         }
         catch (Exception ex)
         {

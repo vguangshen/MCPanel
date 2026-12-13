@@ -6,8 +6,11 @@ public partial class AcmeProfileDialog : PanelModalWindow
 {
     private string? _loadedDomain;
 
-    internal AcmeProfileDialog(string? initialDomain)
+    private readonly WebsiteCertificateInfo? _imported;
+
+    internal AcmeProfileDialog(string? initialDomain, WebsiteCertificateInfo? imported = null)
     {
+        _imported = imported;
         InitializeComponent();
         DomainBox.Text = initialDomain ?? "";
         LoadExisting();
@@ -30,7 +33,9 @@ public partial class AcmeProfileDialog : PanelModalWindow
             AutomaticBox.IsChecked = profile?.AutoRenew ?? false;
             TokenBox.Clear();
             TermsBox.IsChecked = false;
-            StatusText.Text = profile?.LastStatus ?? "尚未配置该域名的 ACME 账户。";
+            StatusText.Text = profile?.LastStatus ?? (_imported?.Covers(domain) == true
+                ? "勾选自动续期并保存可接管现有证书。优先使用该域名已绑定的证书，仅全局 HTTPS 入口自动部署。"
+                : "尚未配置该域名的 ACME 账户。");
         }
         catch (Exception error) { StatusText.Text = error.Message; }
     }
@@ -51,7 +56,7 @@ public partial class AcmeProfileDialog : PanelModalWindow
         try
         {
             StatusText.Text = await Task.Run(() => WebsiteCertificateRenewal.ConfigureAsync(domain, zone, email, secret,
-                automatic, staging: false, acceptTerms: terms, issueNow: issue));
+                automatic, staging: false, acceptTerms: terms, issueNow: issue, imported: _imported));
             TokenBox.Clear();
         }
         catch (Exception error) { StatusText.Text = error.Message; }

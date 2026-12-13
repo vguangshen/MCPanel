@@ -40,12 +40,31 @@ internal static class ExpressInstaller
             try
             {
                 if (args[1] == "remove") Remove();
+                else if (args[1] is "start" or "stop" or "restart" or "recycle")
+                {
+                    var command = JsonSerializer.Deserialize<Change>(File.ReadAllText(path))!;
+                    if (!Running || command.Revision != FileUtil.Sha256Hex(Read()))
+                        throw new IOException("请确认服务运行中并重新载入网站。");
+                    var reply = Path.Combine(Logs, args[2] + ".result");
+                    try
+                    {
+                        AtomicFile.WriteAllText(ExpressService.CommandFile, JsonSerializer.Serialize(
+                            new ExpressOperation(args[2], command.Port, args[1], command.Revision)));
+                        for (int i = 0; i < 350 && !File.Exists(reply); i++) Thread.Sleep(100);
+                        if (!File.Exists(reply)) throw new IOException("网站操作超时，请检查服务版本和运行日志。");
+                        var error = File.ReadAllText(reply);
+                        if (error.Length > 0) throw new IOException(error);
+                    }
+                    finally { PathUtil.TryDeleteFile(ExpressService.CommandFile); PathUtil.TryDeleteFile(reply); }
+                }
                 else if (args[1] is "install" or "save")
                 {
                     var request = JsonSerializer.Deserialize<Change>(File.ReadAllText(path))!;
                     if (request.Revision != FileUtil.Sha256Hex(Read()))
                         throw new InvalidOperationException("配置已在其他窗口更改，请重新载入。");
-                    Apply(request.Settings, args[1] == "install");
+                    // A periodic product refresh must not publish tentative ports before the probes finish.
+                    NginxConfigurationCoordinator.RunAsync(() => Task.Run(() => Apply(request.Settings, args[1] == "install", request.Secrets)))
+                        .GetAwaiter().GetResult();
                 }
                 else return 2;
                 return 0;
@@ -60,13 +79,14 @@ internal static class ExpressInstaller
         }
     }
 
-    private sealed record Change(string Revision, ExpressConfiguration Settings);
+    private sealed record Change(string Revision, ExpressConfiguration Settings, int Port, Dictionary<string, byte[]> Secrets);
 
-    internal static async Task ExecuteAsync(string action, ExpressConfiguration settings, string revision)
+    internal static async Task ExecuteAsync(string action, ExpressConfiguration settings, string revision, int port = 0)
     {
         var id = Guid.NewGuid().ToString("N");
         var path = Path.Combine(ComponentPaths.WorkRoot, "express-" + id);
-        AtomicFile.WriteAllText(path, JsonSerializer.Serialize(new Change(revision, settings)));
+        var secrets = settings.Apps.Where(a => a.Pending != null).ToDictionary(a => a.CredentialId, a => a.Pending!);
+        AtomicFile.WriteAllText(path, JsonSerializer.Serialize(new Change(revision, settings, port, secrets)));
         try
         {
             var result = await ProcessRunner.RunAsync(Executable, $"{Command} {action} {id}", AppRoot,
@@ -81,7 +101,7 @@ internal static class ExpressInstaller
         }
     }
 
-    private static void Apply(ExpressConfiguration next, bool repair)
+    private static void Apply(ExpressConfiguration next, bool repair, Dictionary<string, byte[]> secrets)
     {
         if (!Environment.Is64BitOperatingSystem) throw new PlatformNotSupportedException("需要 64 位 Windows。");
         if (Sc.IsInstalled(Name) && !Installed) throw new InvalidOperationException("服务已属于其他安装目录。");
@@ -108,7 +128,13 @@ internal static class ExpressInstaller
         try
         {
             var replace = ExpressLocalRuntime.Prepare(AppRoot, stage, next.Apps.Select(app => app.Bits), Extract);
-            if (repair && File.Exists(Config)) BackupConfiguration(Root, old);
+            if (next.Sites.Any(s => s.DirectNginx) && new ComponentLocator().FindNginxExecutable() == null)
+                throw new InvalidOperationException("请先安装 Nginx，再启用直连。");
+            if (File.Exists(Config))
+            {
+                if (repair) BackupConfiguration(Root, old);
+                ConfigurationHistory.Save(Root, path => BackupConfiguration(Root, old, path));
+            }
             if (hadService) Sc.Stop(Name, Title, elevated: false);
             var used = OtherPorts();
             ReserveHttpPorts(used, old);
@@ -116,6 +142,7 @@ internal static class ExpressInstaller
             if (repair)
                 Sc.EnsureRegistered(Name, Title, "MCGoPanel IIS Express 共享应用服务", Executable,
                     Argument, AppRoot, elevated: false, virtualAccount: true);
+            ExpressRecovery.ConfigureService(Name);
             if (replace)
             {
                 DeletePrivate(previous);
@@ -123,10 +150,15 @@ internal static class ExpressInstaller
                 swapped = true;
                 Directory.Move(stage, Engine);
             }
+            foreach (var app in next.Apps)
+                ExpressIdentity.Save(app, secrets.TryGetValue(app.CredentialId, out var secret) ? secret : null);
             changed = true;
             Configure(old, next);
             Sc.Start(Name, Title, elevated: false);
             WaitReady(next);
+            // Keep the original runtime available until the reverse proxy accepts the new routes.
+            NginxProductProxyService.SyncAsync(forceRender: old.Sites.Concat(next.Sites).Any(s => s.DirectNginx))
+                .GetAwaiter().GetResult();
         }
         catch
         {
@@ -142,14 +174,24 @@ internal static class ExpressInstaller
             if (wasRunning && !Running) Sc.Start(Name, Title, elevated: false);
             throw;
         }
-        finally { DeletePrivate(stage); }
+        finally
+        {
+            DeletePrivate(stage);
+            if (Directory.Exists(Root))
+            {
+                var keep = Parse(Read()).Apps.Select(a => a.CredentialId).ToHashSet();
+                foreach (var file in Directory.EnumerateFiles(Root, "*.credential"))
+                    if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out _) &&
+                        !keep.Contains(Path.GetFileNameWithoutExtension(file))) PathUtil.TryDeleteFile(file);
+            }
+        }
         DeletePrivate(previous);
     }
 
-    internal static void BackupConfiguration(string root, ExpressConfiguration current)
+    internal static void BackupConfiguration(string root, ExpressConfiguration current, string? destination = null)
     {
         // Preserve the original bytes, including settings not represented by the editor.
-        var backup = Path.Combine(root, "before-repair");
+        var backup = destination ?? Path.Combine(root, "before-repair");
         Directory.CreateDirectory(backup);
         WebDirectorySecurity.RejectReparseAncestors(backup);
         void Save(string source, string file)
@@ -196,36 +238,92 @@ internal static class ExpressInstaller
         }
         if (!Running || pending.Count != 0)
             throw new InvalidOperationException("IIS Express 未完成监听，请检查日志和 .NET Framework 安装情况。");
+        VerifyApplicationsAsync(settings).GetAwaiter().GetResult();
     }
 
-    private static IEnumerable<string> Folders(ExpressConfiguration settings) => settings.Apps
+    internal static async Task VerifyApplicationsAsync(ExpressConfiguration settings)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var client = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false });
+        using var gate = new SemaphoreSlim(8);
+        await Task.WhenAll(settings.Sites.SelectMany(site => site.Applications.Select(async app =>
+        {
+            await gate.WaitAsync(timeout.Token);
+            try
+            {
+                var uri = $"http://127.0.0.1:{site.Port}{app.Path.TrimEnd('/')}/";
+                for (int attempt = 1; ; attempt++)
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Head, uri);
+                    using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+                    // Authentication, disabled directory browsing and apps without HEAD support are valid.
+                    if ((int)response.StatusCode < 500) return;
+                    if (attempt == 3) throw new IOException($"{site.Name} {uri} 访问验证失败，HTTP {(int)response.StatusCode}。");
+                    await Task.Delay(600, timeout.Token);
+                }
+            }
+            finally { gate.Release(); }
+        })));
+    }
+
+    private static IEnumerable<string> Folders(ExpressConfiguration settings) => settings.Apps.Where(a => a.Account == "")
         .SelectMany(app => new ExpressMount[] { app }.Concat(app.Directories)).Select(mount => mount.Folder).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    internal static IEnumerable<string> WritableFolders(ExpressConfiguration settings)
+    {
+        foreach (var app in settings.Apps.Where(a => a.Account == ""))
+            foreach (var path in app.WritePaths(false))
+                if (Directory.Exists(path)) yield return path;
+        foreach (var root in Folders(settings))
+        {
+            foreach (var name in new[] { "App_Data", "Data", "Log", "Logs" })
+            {
+                var folder = Path.Combine(root, name);
+                if (!Directory.Exists(folder)) continue;
+                WebDirectorySecurity.RejectReparseAncestors(folder);
+                yield return folder;
+            }
+        }
+    }
+
+    private static void ApplyAccess(ExpressConfiguration old, ExpressConfiguration next, SecurityIdentifier sid)
+    {
+        ExpressIdentity.ApplyGrants(next);
+        var roots = Folders(next).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var writable = WritableFolders(next).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var previous = Folders(old).Concat(WritableFolders(old));
+        foreach (var folder in previous.Except(roots.Concat(writable), StringComparer.OrdinalIgnoreCase))
+            Access(folder, sid, false);
+        foreach (var folder in roots) Access(folder, sid, true);
+        foreach (var folder in writable)
+            if (!roots.Contains(folder)) Access(folder, sid, true, FileSystemRights.Modify);
+    }
 
     private static void Configure(ExpressConfiguration old, ExpressConfiguration next)
     {
         Directory.CreateDirectory(Logs);
+        PathUtil.TryDeleteFile(ExpressService.CommandFile);
         var sid = PanelBootServices.ServiceSid(Name);
         WebDirectorySecurity.EnsureTreeAccess(Logs, new[] { sid }, false);
         foreach (var group in next.Apps.GroupBy(app => app.Key))
             Generate(Path.Combine(Root, "groups", group.Key), group, Bin(group.First().Bits), Logs);
-        foreach (var folder in Folders(next)) Access(folder, sid, true);
-        foreach (var folder in Folders(old).Except(Folders(next), StringComparer.OrdinalIgnoreCase)) Access(folder, sid, false);
+        ApplyAccess(old, next, sid);
         var desired = next.Sites.Select(site => site.Port).ToArray();
         foreach (var port in old.Sites.Select(site => site.Port).Except(desired)) Bind(port, sid, false);
-        foreach (var site in next.Sites) Bind(site.Port, sid, true, site.LocalOnly);
+        foreach (var site in next.Sites) Bind(site.Port, sid, true, site.LocalOnly || site.DirectNginx);
         foreach (var key in old.Apps.Select(a => a.Key).Except(next.Apps.Select(a => a.Key)))
             DeletePrivate(Path.Combine(Root, "groups", key));
         if (!File.Exists(Config) || Parse(Read()).Serialize() != next.Serialize())
             AtomicFile.WriteAllText(Config, next.Serialize());
     }
 
-    private static void Access(string folder, SecurityIdentifier sid, bool grant)
+    private static void Access(string folder, SecurityIdentifier sid, bool grant, FileSystemRights rights = FileSystemRights.ReadAndExecute)
     {
         if (!Directory.Exists(folder)) return;
         WebDirectorySecurity.RejectReparseAncestors(folder);
         var acl = Directory.GetAccessControl(folder);
         acl.PurgeAccessRules(sid);
-        if (grant) acl.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.ReadAndExecute,
+        if (grant) acl.AddAccessRule(new FileSystemAccessRule(sid, rights,
             InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
         Directory.SetAccessControl(folder, acl);
     }
@@ -280,7 +378,7 @@ internal static class ExpressInstaller
             var current = Parse(Read());
             var sid = PanelBootServices.ServiceSid(Name);
             foreach (var site in current.Sites) Bind(site.Port, sid, false);
-            foreach (var folder in Folders(current)) Access(folder, sid, false);
+            ApplyAccess(current, new ExpressConfiguration(), sid);
             Sc.Delete(Name, Title, elevated: false);
         }
         DeletePrivate(Root);

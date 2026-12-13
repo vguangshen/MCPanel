@@ -8,18 +8,22 @@ using static MCPanel.ExpressConfiguration;
 
 namespace MCPanel;
 
-internal sealed record ExpressSample(string Group, int Pid, double Cpu, long Memory, int Requests, string State);
+internal sealed record ExpressSample(string Group, int Pid, double Cpu, long Memory, int Requests, string State)
+{
+    public Dictionary<int, int>? Ports { get; init; }
+}
 
-internal sealed class ExpressService : ServiceBase
+internal sealed partial class ExpressService : ServiceBase
 {
     private readonly HttpListener _listener = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly Dictionary<int, ExpressSite> _sites = new();
-    private readonly Dictionary<string, Worker> _workers = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Worker> _workers = new();
+    private readonly List<Worker> _draining = new();
     private readonly HttpClient _client = new(new HttpClientHandler
     {
         UseProxy = false, AllowAutoRedirect = false, UseCookies = false
-    }) { Timeout = TimeSpan.FromMinutes(10) };
+    }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
     private readonly ExpressWorkerJob _job = new();
     private Task? _monitor;
 
@@ -30,11 +34,12 @@ internal sealed class ExpressService : ServiceBase
     }
 
     private static void Log(string text, Exception? error = null) =>
-        PanelLog.Write(Path.Combine(Logs, "service.log"), text, error);
+        PanelLog.Write(ExpressTelemetry.ServiceLog, ExpressTelemetry.WithoutQuery(text), error);
 
     protected override void OnStart(string[] args)
     {
         RequestAdditionalTime(120000);
+        ServiceMode = true;
         StartWorkers(Parse(Read()), "+");
     }
 
@@ -42,30 +47,36 @@ internal sealed class ExpressService : ServiceBase
     {
         try
         {
-            foreach (var site in settings.Sites)
-            {
-                _listener.Prefixes.Add($"http://{host}:{site.Port}/");
-                _sites.Add(site.Port, site);
-            }
-            // The monitor starts and retries each group independently.
-            foreach (var group in settings.Apps.GroupBy(app => app.Key))
-            {
-                var worker = new Worker(_job, group.Key, group.First().Bits, group.Select(app => app.Backend).ToArray());
-                _workers.Add(group.Key, worker);
-            }
-            if (_sites.Count > 0)
-            {
-                _listener.Start();
-                _ = AcceptAsync();
-            }
+            if (ServiceMode) AtomicFile.WriteAllText(StoppedFile, "[]");
+            StartListener(settings, host);
             _monitor = Task.Run(() => MonitorAsync(settings, _stop.Token));
-            Log($"已启动 {_sites.Count} 个网站，{_workers.Count} 个共享进程。");
+            Log($"已启动 {_sites.Count} 个网站，{_workers.Count} 个工作进程。");
         }
         catch (Exception error)
         {
             Log("启动失败", error);
             OnStop();
             throw;
+        }
+    }
+
+    internal void StartListener(ExpressConfiguration settings, string host)
+    {
+        foreach (var site in settings.Sites)
+        {
+            _listener.Prefixes.Add($"http://{host}:{site.Port}/");
+            _sites.Add(site.Port, site);
+        }
+        // The monitor starts and retries each group independently.
+        foreach (var group in settings.Apps.GroupBy(app => app.Key))
+        {
+            var worker = new Worker(this, _job, group.Key, group.First().Bits, group.ToArray());
+            _workers[group.Key] = worker;
+        }
+        if (_sites.Count > 0)
+        {
+            _listener.Start();
+            _ = AcceptAsync();
         }
     }
 
@@ -85,19 +96,34 @@ internal sealed class ExpressService : ServiceBase
         _client.Dispose();
         try { _monitor?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
         catch (Exception error) { Log("停止采样失败", error); }
-        try { foreach (var worker in _workers.Values) worker.Stop(); }
+        try { foreach (var worker in _workers.Values.Concat(_draining)) worker.Stop(); }
         finally { _job.Dispose(); }
-        Log("服务停止。");
+        if (_monitor != null) Log("服务停止。");
     }
 
     private async Task MonitorAsync(ExpressConfiguration settings, CancellationToken token)
     {
+        var telemetry = new ExpressTelemetry();
         while (!token.IsCancellationRequested)
         {
             try
             {
-                await Task.WhenAll(_workers.Values.Select(worker => worker.CheckAsync(settings, token)));
-                AtomicFile.WriteAllText(Status, JsonSerializer.Serialize(_workers.Values.Select(worker => worker.Sample())));
+                await _operations.WaitAsync(token);
+                try
+                {
+                    foreach (var old in _draining.Where(w => w.Requests == 0 || !w.Alive).ToArray())
+                    {
+                        old.Stop();
+                        _draining.Remove(old);
+                    }
+                    if (ServiceMode) await ReadOperationAsync(token);
+                    await Task.WhenAll(_workers.Values.Select(worker => worker.CheckAsync(settings, token)));
+                    foreach (var site in settings.Sites) TryWarmup(site);
+                    AtomicFile.WriteAllText(Status, JsonSerializer.Serialize(_workers.Values.Select(worker => worker.Sample())
+                        .Concat(_draining.Select(worker => worker.Sample() with { State = "等待连接结束", Ports = null }))));
+                }
+                finally { _operations.Release(); }
+                if (ServiceMode) telemetry.Poll(settings);
             }
             catch (Exception error) when (!token.IsCancellationRequested) { Log("采样失败", error); }
             await Task.Delay(1500, token);
@@ -140,17 +166,23 @@ internal sealed class ExpressService : ServiceBase
         try
         {
             var site = _sites[request.LocalEndPoint.Port];
-            if (site.LocalOnly && !IPAddress.IsLoopback(request.RemoteEndPoint.Address))
+            if ((site.LocalOnly || site.DirectNginx) && !IPAddress.IsLoopback(request.RemoteEndPoint.Address))
             {
                 response.StatusCode = 403;
                 return;
             }
+            using var session = OpenRequest(site);
+            if (session == null) { response.StatusCode = 503; return; }
             var url = request.Url!;
             var app = Match(site, url.AbsolutePath);
-            worker = _workers[app.Key];
-            Interlocked.Increment(ref worker.Requests);
-            var target = new Uri($"http://localhost:{app.Backend}{url.PathAndQuery}");
-            ServicePointManager.FindServicePoint(target, null).ConnectionLimit = 256;
+            lock (_sessions)
+            {
+                worker = _workers[app.Key];
+                Interlocked.Increment(ref worker.Requests);
+            }
+            var target = new Uri($"http://localhost:{worker.Port(app)}{url.PathAndQuery}");
+            // Long-lived SSE and SignalR sessions share this endpoint with normal requests.
+            ServicePointManager.FindServicePoint(target, null).ConnectionLimit = 4096;
             using var message = new HttpRequestMessage(new HttpMethod(request.HttpMethod), target);
             if (request.HasEntityBody)
             {
@@ -170,7 +202,14 @@ internal sealed class ExpressService : ServiceBase
             message.Headers.TryAddWithoutValidation("X-Forwarded-Host", request.UserHostName);
             message.Headers.TryAddWithoutValidation("X-Forwarded-Proto", local && request.Headers["X-Forwarded-Proto"] == "https" ? "https" : "http");
             message.Headers.TryAddWithoutValidation("X-Forwarded-For", local ? request.Headers["X-Forwarded-For"] ?? "127.0.0.1" : request.RemoteEndPoint.Address.ToString());
-            using var result = await _client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, _stop.Token);
+            if (request.IsWebSocketRequest)
+            {
+                await BridgeAsync(context, message, session.Token, site.TimeoutSeconds);
+                return;
+            }
+            session.CancelAfter(TimeSpan.FromSeconds(site.TimeoutSeconds));
+            using var result = await _client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, session.Token);
+            using var cancel = session.Token.Register(() => { try { result.Dispose(); response.Abort(); } catch (ObjectDisposedException) { } });
             response.StatusCode = (int)result.StatusCode;
             foreach (var header in result.Headers.Concat(result.Content.Headers))
             {
@@ -185,12 +224,30 @@ internal sealed class ExpressService : ServiceBase
             if (result.Content.Headers.ContentLength is long length) response.ContentLength64 = length;
             else if (request.ProtocolVersion >= HttpVersion.Version11) response.SendChunked = true;
             else response.KeepAlive = false;
-            if (request.HttpMethod != "HEAD") await result.Content.CopyToAsync(response.OutputStream);
+            if (request.HttpMethod == "HEAD") return;
+            if (string.Equals(result.Content.Headers.ContentType?.MediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase))
+            {
+                session.CancelAfter(System.Threading.Timeout.Infinite);
+                response.AppendHeader("X-Accel-Buffering", "no");
+                using var stream = await result.Content.ReadAsStreamAsync();
+                var buffer = new byte[16384];
+                int count;
+                while ((count = await stream.ReadAsync(buffer, 0, buffer.Length, _stop.Token)) > 0)
+                {
+                    await response.OutputStream.WriteAsync(buffer, 0, count, _stop.Token);
+                    await response.OutputStream.FlushAsync(_stop.Token);
+                }
+            }
+            else await result.Content.CopyToAsync(response.OutputStream);
         }
         catch (Exception error)
         {
-            if (!_stop.IsCancellationRequested) Log("请求转发失败：" + error.Message);
-            try { response.StatusCode = 502; } catch { response.Abort(); }
+            if (_monitor != null && !_stop.IsCancellationRequested)
+            {
+                if (request.IsWebSocketRequest) ExpressTelemetry.Socket(request.LocalEndPoint.Port, "握手或连接中断 " + error.GetType().Name);
+                else Log("请求转发失败：" + error.Message);
+            }
+            try { response.StatusCode = error is OperationCanceledException ? 504 : 502; } catch { response.Abort(); }
         }
         finally
         {
@@ -199,22 +256,29 @@ internal sealed class ExpressService : ServiceBase
         }
     }
 
-    private sealed class Worker(ExpressWorkerJob job, string key, int bits, int[] ports)
+    private sealed class Worker(ExpressService service, ExpressWorkerJob job, string key, int bits, ExpressApp[] apps)
     {
+        internal readonly ExpressApp[] Members = apps;
+        internal readonly Dictionary<int, int> Bindings = new();
+        internal int Port(ExpressApp app) => Bindings.TryGetValue(app.Backend, out var port) ? port : app.Backend;
+        private string? _activeConfig;
+        internal readonly ExpressSite[] Sites = apps.Select(a => a.Owner!).Distinct().ToArray();
+        internal bool Alive => _process is { HasExited: false };
         private Process? _process;
         private DateTime _started;
         private DateTime _nextProbe;
-        private DateTime _retry;
+        private ExpressRecovery _recovery = new();
+        internal void Resume() => _recovery = new();
         private DateTime _lastSample;
         private TimeSpan _cpu;
         private int _failures;
-        private int _attempts;
         internal int Requests;
 
-        private void Start()
+        internal void Start()
         {
             var home = Path.Combine(Root, "groups", key);
             var config = Path.Combine(home, "config", "applicationhost.config");
+            if (Bindings.Count != 0 || Sites.Length > 1 && Sites.Any(service.IsStopped)) config = _activeConfig = SharedConfig(service, key, this);
             var info = new ProcessStartInfo(Path.Combine(Bin(bits), "iisexpress.exe"),
                 $"/config:\"{config}\" /apppool:Plus /userhome:\"{home}\" /systray:false")
             {
@@ -223,13 +287,16 @@ internal sealed class ExpressService : ServiceBase
             };
             info.EnvironmentVariables["TEMP"] = info.EnvironmentVariables["TMP"] = Path.Combine(Logs, key);
             Directory.CreateDirectory(Path.Combine(Logs, key));
+            using var credential = ExpressIdentity.Configure(info, Members[0]);
             _process = Process.Start(info) ?? throw new InvalidOperationException("无法创建 IIS Express 进程。");
             try { job.Add(_process); }
             catch { Stop(); throw; }
             _process.ErrorDataReceived += (_, line) => { if (line.Data != null) Log(key + " " + line.Data); };
             _process.OutputDataReceived += (_, line) =>
             {
-                if (line.Data?.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0) Log(key + " " + line.Data);
+                if (line.Data is { } text && !text.StartsWith("Request started:", StringComparison.OrdinalIgnoreCase)
+                    && !text.StartsWith("Response sent:", StringComparison.OrdinalIgnoreCase)
+                    && text.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0) Log(key + " " + text);
             };
             _process.BeginErrorReadLine();
             _process.BeginOutputReadLine();
@@ -237,6 +304,7 @@ internal sealed class ExpressService : ServiceBase
             _cpu = TimeSpan.Zero;
             _nextProbe = _started.AddSeconds(10);
             _failures = 0;
+            foreach (var site in Sites) service._cold[site] = true;
             Log($"{key} 启动 PID {_process.Id}。");
         }
 
@@ -251,23 +319,28 @@ internal sealed class ExpressService : ServiceBase
             }
             _process.Dispose();
             _process = null;
+            if (_activeConfig != null) PathUtil.TryDeleteFile(_activeConfig);
         }
 
         internal async Task CheckAsync(ExpressConfiguration settings, CancellationToken token)
         {
             try
             {
+                if (Sites.All(service.IsStopped)) return;
+                var memory = Sites[0].MemoryMb ?? settings.MemoryMb;
+                var recycle = Sites[0].RecycleMinutes ?? settings.RecycleMinutes;
                 var now = DateTime.UtcNow;
+                if (!_recovery.Ready(now)) return;
                 if (_process == null)
                 {
-                    if (now >= _retry) Start();
+                    Start();
                     return;
                 }
                 _process.Refresh();
                 string? cause = null;
                 if (_process.HasExited) cause = $"进程退出 {_process.ExitCode}";
-                else if (_process.PrivateMemorySize64 > settings.MemoryMb * 1048576L) cause = "内存超限";
-                else if (settings.RecycleMinutes > 0 && now >= _started.AddMinutes(settings.RecycleMinutes)) cause = "定时回收";
+                else if (_process.PrivateMemorySize64 > memory * 1048576L) cause = "内存超限";
+                else if (recycle > 0 && now >= _started.AddMinutes(recycle)) cause = "定时回收";
                 else if (now >= _nextProbe)
                 {
                     _nextProbe = now.AddSeconds(settings.HealthSeconds);
@@ -275,40 +348,48 @@ internal sealed class ExpressService : ServiceBase
                         { Timeout = TimeSpan.FromSeconds(4) };
                     try
                     {
-                        using var reply = await probe.SendAsync(new HttpRequestMessage(HttpMethod.Head,
-                            $"http://localhost:{ports[0]}/__mcgo_liveness"), HttpCompletionOption.ResponseHeadersRead, token);
-                        _failures = reply.StatusCode == HttpStatusCode.ServiceUnavailable ? _failures + 1 : 0;
+                        var results = await Task.WhenAll(Members.Where(a => !service.IsStopped(a.Owner!)).Select(async app =>
+                        {
+                            using var request = new HttpRequestMessage(HttpMethod.Head,
+                                $"http://localhost:{Port(app)}{app.Path.TrimEnd('/')}/__mcgo_liveness");
+                            using var reply = await probe.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+                            return (int)reply.StatusCode < 500;
+                        }));
+                        _failures = results.All(ok => ok) ? 0 : _failures + 1;
                     }
                     catch (Exception) when (!token.IsCancellationRequested) { _failures++; }
                     if (_failures >= 3) cause = "连续三次探测失败";
                 }
-                if (cause == null)
-                {
-                    if (now >= _started.AddMinutes(1)) _attempts = 0;
-                    return;
-                }
-                Log($"{key} {cause}，正在重启。");
+                if (cause == null) return;
+                Log($"{key} {cause}。");
                 Stop();
-                if (cause == "定时回收") { _attempts = 0; Start(); }
-                else _retry = now + WatchdogRecoveryBudget.GetDelay(_attempts++);
+                if (cause == "定时回收") Start();
+                else ScheduleRecovery(now);
             }
             catch (Exception error) when (!token.IsCancellationRequested)
             {
                 Log(key + " 重启失败", error);
-                _retry = DateTime.UtcNow + WatchdogRecoveryBudget.GetDelay(_attempts++);
+                ScheduleRecovery(DateTime.UtcNow);
             }
+        }
+
+        private void ScheduleRecovery(DateTime now)
+        {
+            if (!_recovery.Schedule(now))
+                Log($"{key} 10 分钟内已尝试恢复 5 次，已暂停自动重启，请排查后手动重启。");
         }
 
         internal ExpressSample Sample()
         {
-            if (_process == null || _process.HasExited) return new(key, 0, 0, 0, Requests, "等待重启");
+            if (_process == null || _process.HasExited) return new(key, 0, 0, 0, Requests, Sites.All(service.IsStopped) ? "已停止" : _recovery.Paused ? "频繁失败，已暂停" : "等待重启");
             var now = DateTime.UtcNow;
             var cpu = _process.TotalProcessorTime;
             var usage = (cpu - _cpu).TotalSeconds / Math.Max(0.001, (now - _lastSample).TotalSeconds) / Environment.ProcessorCount;
             _lastSample = now;
             _cpu = cpu;
             return new(key, _process.Id, Math.Round(Math.Min(100, usage * 100), 1),
-                _process.PrivateMemorySize64 / 1048576, Requests, _failures > 0 ? "探测异常" : "运行中");
+                _process.PrivateMemorySize64 / 1048576, Requests, _failures > 0 ? "探测异常" : "运行中")
+            { Ports = Members.Where(a => !service.IsStopped(a.Owner!)).ToDictionary(a => a.Backend, Port) };
         }
     }
 }

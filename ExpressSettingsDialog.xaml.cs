@@ -15,15 +15,19 @@ public partial class ExpressSettingsDialog : PanelModalWindow
     private readonly ExpressSite? _site;
     private readonly List<string> _sources = new();
     private int _scan;
+    private readonly Dictionary<string, string> _originalAccounts = new();
+    private bool _changingApp;
+    private (string Id, byte[]? Pending) _originalCredential;
 
     internal ExpressSettingsDialog(ExpressConfiguration settings, ExpressEditor mode, int index = -1)
     {
         InitializeComponent();
-        Draft = Parse(settings.Serialize());
+        Draft = settings.CloneDraft();
         _mode = mode;
         switch (mode)
         {
             case ExpressEditor.Site:
+                Surface.Height = 570;
                 Heading.Text = index < 0 ? "新增网站" : "编辑网站";
                 if (index < 0)
                 {
@@ -33,12 +37,19 @@ public partial class ExpressSettingsDialog : PanelModalWindow
                     index = Draft.Sites.Count - 1;
                 }
                 _site = Draft.Sites[index];
+                foreach (var app in _site.Applications.Where(a => a.CredentialId != ""))
+                    _originalAccounts[app.CredentialId] = app.Account;
                 Bits.ItemsSource = new[] { 64, 32 };
                 Versions.ItemsSource = new[] { "v4.0", "v2.0", "None" };
                 Modes.ItemsSource = new[] { "Integrated", "Classic" };
                 Access.SelectedIndex = _site.LocalOnly ? 0 : _site.Publish ? 2 : 1;
                 Apps.SelectionChanged += (_, _) =>
                 {
+                    _changingApp = true;
+                    AccountPassword.Clear();
+                    if (Apps.SelectedItem is ExpressApp selected)
+                        _originalCredential = (selected.CredentialId, selected.Pending);
+                    _changingApp = false;
                     var root = Apps.SelectedItem is ExpressApp { Path: "/" };
                     AppPath.IsReadOnly = root;
                     RemoveApp.IsEnabled = !root;
@@ -56,7 +67,7 @@ public partial class ExpressSettingsDialog : PanelModalWindow
                 PolicyForm.Visibility = Visibility.Visible;
                 break;
             case ExpressEditor.Import:
-                Heading.Text = "导入 IIS Express 网站";
+                Heading.Text = "导入 IIS / IIS Express 网站";
                 Surface.Width = 620;
                 Surface.Height = 400;
                 ImportForm.Visibility = Visibility.Visible;
@@ -77,9 +88,10 @@ public partial class ExpressSettingsDialog : PanelModalWindow
         DiscoveryHint.Text = "正在查找已有网站…";
         try
         {
-            var paths = ExpressSiteDiscovery.Locations(ComponentPaths.ApplicationRoot,
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)).Concat(_sources).ToArray();
-            var result = await Task.Run(() => ExpressSiteDiscovery.Scan(paths, Draft, SystemProbe.GetActiveTcpPorts()));
+            var manual = _sources.Count > 0;
+            var paths = manual ? _sources.ToArray() : ExpressSiteDiscovery.Locations(ComponentPaths.ApplicationRoot,
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)).ToArray();
+            var result = await Task.Run(() => ExpressSiteDiscovery.Scan(paths, Draft, SystemProbe.GetActiveTcpPorts(), manual));
             if (version != _scan || !IsVisible) return;
             Candidates.ItemsSource = result.Candidates;
             Candidates.SelectedIndex = 0;
@@ -101,8 +113,32 @@ public partial class ExpressSettingsDialog : PanelModalWindow
             Error.Text = "请选择原版 IIS Express 配置，不能导入 Plus 自动生成的配置。";
             return;
         }
+        _sources.Clear();
         _sources.Add(dialog.FileName);
         Scan();
+    }
+
+    private void PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (_changingApp || Apps.SelectedItem is not ExpressApp app) return;
+        if (AccountPassword.Password.Length == 0)
+        {
+            (app.CredentialId, app.Pending) = _originalCredential;
+            return;
+        }
+        ExpressIdentity.Stage(app, AccountPassword.Password);
+    }
+
+    private async void CheckAccess(object sender, RoutedEventArgs e)
+    {
+        if (_site == null) return;
+        try
+        {
+            var copy = Draft.CloneDraft().Sites[Draft.Sites.IndexOf(_site)];
+            var report = await Task.Run(() => ExpressDiagnostics.Access(copy));
+            MessageBox.Show(report, "网站权限检测");
+        }
+        catch (Exception error) { Error.Text = error.Message; }
     }
 
     private void NewApp(object sender, RoutedEventArgs e)
@@ -174,6 +210,16 @@ public partial class ExpressSettingsDialog : PanelModalWindow
                 if (Invalid(this)) throw new InvalidDataException("端口、内存和时间须填写整数。");
                 if (_site is not null)
                 {
+                    foreach (var app in _site.Applications.Where(a => a.Account == ""))
+                    {
+                        app.CredentialId = "";
+                        app.Pending = null;
+                    }
+                    if (Apps.SelectedItem is ExpressApp selectedApp && selectedApp.Account != "" && AccountPassword.Password.Length > 0)
+                        ExpressIdentity.Stage(selectedApp, AccountPassword.Password);
+                    if (_site.Applications.Any(a => a.Account != "" && (a.CredentialId == "" ||
+                        _originalAccounts.TryGetValue(a.CredentialId, out var previous) && previous != a.Account)))
+                        throw new InvalidDataException("请为自定义运行身份输入密码。");
                     _site.LocalOnly = Access.SelectedIndex == 0;
                     _site.Publish = Access.SelectedIndex == 2;
                     // Validate the edited site independently of other restored folders.

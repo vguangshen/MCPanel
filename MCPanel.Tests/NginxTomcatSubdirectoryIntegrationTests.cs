@@ -188,8 +188,7 @@ public sealed class NginxTomcatSubdirectoryIntegrationTests
             GlobalWebsiteBinding = new GlobalWebsiteBindingProfile(plan.Settings, Array.Empty<string>())
         };
         NginxRuntimeManager.ValidateOptions(options);
-        File.WriteAllText(Path.Combine(nginxRoot, "conf", "nginx.conf"), NginxRuntimeManager.BuildManagedConfig(options),
-            new UTF8Encoding(false));
+        var probe = NginxRuntimeManager.WriteManagedConfig(nginxRoot, options);
         var exe = Path.Combine(nginxRoot, "nginx.exe");
         var test = Run(exe, "-p \"" + nginxRoot + "/\" -t", nginxRoot);
         Assert.AreEqual(0, test.ExitCode, "nginx -t failed:" + Environment.NewLine + test.Output);
@@ -199,6 +198,82 @@ public sealed class NginxTomcatSubdirectoryIntegrationTests
         });
         var port = settings.Mode == GlobalWebsiteIngressMode.PublicNginx ? settings.HttpsPort : settings.HttpPort;
         await WaitForAsync(() => Task.FromResult(IsListening(port)), TimeSpan.FromSeconds(30), "nginx did not start listening.");
+        await EnvironmentRuntimeService.VerifyListenersAsync(nginxRoot, options, probe, default);
+        var custom = Path.Combine(nginxRoot, "conf", "custom",
+            $"server-{legacy.ListenPort}-{FileUtil.Sha256Hex("localhost").Substring(0, 12)}-test.conf");
+        File.WriteAllText(custom, "location = /custom-test { return 202; }", new UTF8Encoding(false));
+        probe = NginxRuntimeManager.WriteManagedConfig(nginxRoot, options);
+        var reload = Run(exe, "-p \"" + nginxRoot + "/\" -s reload", nginxRoot);
+        Assert.AreEqual(0, reload.ExitCode, reload.Output);
+        await EnvironmentRuntimeService.VerifyListenersAsync(nginxRoot, options, probe, default);
+        Assert.AreEqual(202, (await SendAsync(legacy.ListenPort, "localhost", null, "GET", "/custom-test")).Status);
+    }
+
+    internal static async Task ThroughNginxAsync(string bundle, int backend, Func<int, Task> run, ExpressConfiguration? direct = null, bool checkFrp = false)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mcgo-hub-nginx-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            CopyDirectory(Directory.GetDirectories(Path.Combine(bundle, "nginx")).Single(), root);
+            var port = FreePort();
+            var options = new NginxRuntimeOptions { Rules = { new NginxProxyRule
+                { ListenPort = port, ProxyTarget = $"http://127.0.0.1:{backend}" } } };
+            var frpPort = 0;
+            if (checkFrp)
+            {
+                do { frpPort = FreePort(); } while (frpPort == port);
+                var plan = GlobalWebsiteRoutePlanner.Build(
+                    new GlobalWebsiteAccessSettings(Domain, GlobalWebsiteIngressMode.FrpHttpsToHttp,
+                        frpPort, 8443, Path.Combine(root, "cert.pem"), Path.Combine(root, "key.pem")),
+                    options.Rules, new[] { new NginxProductProxyService.ProductRoute("express-YX030105", "/YX030105/", backend, true) });
+                options = new NginxRuntimeOptions { Rules = plan.Rules.ToList() };
+            }
+            var probe = NginxRuntimeManager.WriteManagedConfig(root, options);
+            var file = Path.Combine(root, "conf", "nginx.conf");
+            var config = direct == null ? File.ReadAllText(file) :
+                NginxRuntimeManager.BuildManagedConfig(options, probe, NginxUpstreams.From(direct));
+            if (direct != null)
+            {
+                StringAssert.Contains(config, $"proxy_pass http://127.0.0.1:{direct.Sites.Single(s => s.Port == backend).Applications[0].Backend};");
+                Assert.IsFalse(config.Contains($"proxy_pass http://127.0.0.1:{backend};"));
+            }
+            File.WriteAllText(file, config.Replace($"listen       {port};", $"listen       127.0.0.1:{port};"),
+                new UTF8Encoding(false));
+            Process.Start(new ProcessStartInfo(Path.Combine(root, "nginx.exe"), "-p \"" + root + "/\"")
+                { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true });
+            await EnvironmentRuntimeService.VerifyListenersAsync(root, options, probe, default);
+            try
+            {
+                await run(port);
+                if (checkFrp)
+                {
+                    var page = await SendAsync(frpPort, Domain, null, "GET", "/YX030105/headers.aspx");
+                    Assert.AreEqual(200, page.Status);
+                    StringAssert.Contains(page.Body, Domain + ":8443|https|/YX030105/");
+                    foreach (var status in new[] { 502, 504 })
+                        Assert.AreEqual(status, (await SendAsync(frpPort, Domain, null, "GET",
+                            $"/YX030105/error{status}.aspx?token=private-test-value")).Status);
+                }
+            }
+            finally { await StopNginxAsync(root); }
+            if (direct != null)
+            {
+                var log = Directory.GetFiles(Path.Combine(root, "logs"), "mcgo-gateway-????-??-??.log").Single();
+                var records = File.ReadAllText(log);
+                StringAssert.Contains(records, " 101 upstream=127.0.0.1:");
+                if (checkFrp)
+                {
+                    StringAssert.Contains(records, " 502 upstream=");
+                    StringAssert.Contains(records, " 504 upstream=");
+                    Assert.IsFalse(records.Contains("private-test-value"));
+                }
+            }
+        }
+        finally
+        {
+            KillProcessesUnder(root);
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
     }
 
     private static async Task StopNginxAsync(string nginxRoot)

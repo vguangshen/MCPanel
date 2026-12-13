@@ -181,14 +181,31 @@ public static class NginxRuntimeManager
         WriteManagedConfig(nginxRoot, options);
     }
 
-    public static void WriteManagedConfig(string nginxRoot, NginxRuntimeOptions options)
+    internal static string CustomPrefix(int port, string serverName) =>
+        $"server-{port}-{FileUtil.Sha256Hex(serverName.ToLowerInvariant()).Substring(0, 12)}-";
+
+    public static string WriteManagedConfig(string nginxRoot, NginxRuntimeOptions options)
     {
         var normalized = NormalizeOptions(options);
         ValidateOptions(normalized);
         var confDirectory = Path.Combine(nginxRoot, "conf");
         Directory.CreateDirectory(confDirectory);
+        Directory.CreateDirectory(Path.Combine(confDirectory, "custom"));
         var confFile = Path.Combine(confDirectory, "nginx.conf");
-        AtomicFile.WriteAllText(confFile, BuildManagedConfig(normalized), new UTF8Encoding(false));
+        var backup = Path.Combine(confDirectory, "nginx.conf.before-custom");
+        if (File.Exists(confFile) && !File.Exists(backup) && !File.ReadAllText(confFile).Contains("include custom/http-*.conf"))
+            File.Copy(confFile, backup);
+        var probe = "/.__mcgo_" + Guid.NewGuid().ToString("N");
+        var config = BuildManagedConfig(normalized, probe, NginxUpstreams.From(ExpressConfiguration.Parse(ExpressConfiguration.Read())));
+        if (File.Exists(confFile))
+        {
+            WebDirectorySecurity.RejectReparseAncestors(confDirectory);
+            if ((File.GetAttributes(confFile) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Nginx 配置文件不能是链接。");
+            ConfigurationHistory.Save(nginxRoot, path => File.Copy(confFile, Path.Combine(path, "nginx.conf")));
+        }
+        AtomicFile.WriteAllText(confFile, config, new UTF8Encoding(false));
+        return probe;
     }
 
     public static NginxRuntimeOptions NormalizeOptions(NginxRuntimeOptions options)
@@ -593,8 +610,10 @@ public static class NginxRuntimeManager
         SaveOptions(options);
     }
 
-    internal static string BuildManagedConfig(NginxRuntimeOptions options)
+    internal static string BuildManagedConfig(NginxRuntimeOptions options, string? probe = null, NginxUpstreams? upstreams = null)
     {
+        upstreams ??= new NginxUpstreams();
+        var check = probe == null ? "" : $"if ($uri = {probe}) {{ return 204; }}";
         var enabledRules = options.EnabledRules.Select(NormalizeRule).ToArray();
         // Nginx uses the first server of a listen port as its default server.
         // Generated global-domain servers are emitted after every existing
@@ -606,12 +625,12 @@ public static class NginxRuntimeManager
             .OrderBy(group => group.Any(GlobalWebsiteRoutePlanner.IsManagedRule) ? 1 : 0)
             .ThenBy(group => group.Key.ListenPort)
             .ThenBy(group => group.Key.ServerName)
-            .SelectMany(group => BuildServerBlocks(group.Key.ListenPort, group.First().ServerName, group))
+            .SelectMany(group => BuildServerBlocks(group.Key.ListenPort, group.First().ServerName, group, check, upstreams))
             .ToArray();
 
         var serverBlocks = servers.Length > 0
             ? string.Join(Environment.NewLine + Environment.NewLine, servers)
-            : BuildFallbackServerBlock(options.ListenPort);
+            : BuildFallbackServerBlock(options.ListenPort, check);
         if (enabledRules.Any(rule => GlobalWebsiteRoutePlanner.IsManagedRule(rule) && rule.SslEnabled))
             serverBlocks = GlobalPublicPortMap + Environment.NewLine + Environment.NewLine + serverBlocks;
 
@@ -627,6 +646,23 @@ public static class NginxRuntimeManager
 
             http {
                 include       mime.types;
+                map $http_upgrade $mcgo_connection {
+                    default upgrade;
+                    ''      '';
+                }
+                map $time_iso8601 $mcgo_day {
+                    ~^(....-..-..) $1;
+                    default unknown;
+                }
+                map "$status:$http_upgrade" $mcgo_track {
+                    default 0;
+                    ~^(502|504): 1;
+                    ~*^[0-9]+:websocket 1;
+                }
+                log_format mcgo_gateway '$time_iso8601 $server_port $status upstream=$upstream_addr status=$upstream_status duration=$request_time upgrade=$http_upgrade $uri';
+                access_log logs/access.log combined;
+                access_log logs/mcgo-gateway-$mcgo_day.log mcgo_gateway if=$mcgo_track;
+                include custom/http-*.conf;
                 default_type  application/octet-stream;
                 sendfile        on;
                 keepalive_timeout  65;
@@ -636,14 +672,18 @@ public static class NginxRuntimeManager
             """;
     }
 
-    private static IEnumerable<string> BuildServerBlocks(int listenPort, string serverName, IEnumerable<NginxProxyRule> rules)
+    private static IEnumerable<string> BuildServerBlocks(int listenPort, string serverName, IEnumerable<NginxProxyRule> rules, string check, NginxUpstreams upstreams)
     {
         var normalizedRules = rules.ToArray();
         var first = normalizedRules[0];
         var locations = string.Join(Environment.NewLine, normalizedRules
             .OrderByDescending(rule => rule.LocationPath.Length)
             .ThenBy(rule => rule.LocationPath)
-            .Select(BuildLocationBlock));
+            .SelectMany(rule => upstreams.Resolve(rule)
+                .Where(route => route.Location == rule.LocationPath || !normalizedRules.Any(r =>
+                    r.LocationPath.Length > rule.LocationPath.Length &&
+                    route.Location.StartsWith(r.LocationPath, StringComparison.Ordinal)))
+                .Select(route => BuildLocationBlock(rule, route))));
         if (GlobalWebsiteRoutePlanner.IsManagedRule(first))
         {
             if (!normalizedRules.Any(GlobalWebsiteRoutePlanner.IsEmptyIngress))
@@ -651,6 +691,7 @@ public static class NginxRuntimeManager
             locations += Environment.NewLine + "            location = " + GlobalWebsiteTlsProbe.HealthPath + " { return 204; }";
         }
 
+        locations = "        " + check + Environment.NewLine + locations;
         if (!first.SslEnabled)
         {
             yield return BuildProxyServerBlock(listenPort, serverName, locations, sslDirectives: string.Empty,
@@ -666,6 +707,7 @@ public static class NginxRuntimeManager
                     listen       {{listenPort}};
                     server_name  {{EscapeNginxToken(serverName)}};
 
+                    {{check}}
                     return 301 https://{{httpsAuthority}}$request_uri;
                 }
             """;
@@ -723,19 +765,23 @@ public static class NginxRuntimeManager
                     server_name  {{EscapeNginxToken(serverName)}};
             {{localDirectives}}{{sslDirectives}}
 
+                    include custom/{{CustomPrefix(listenPort, serverName)}}*.conf;
             {{locations}}
                 }
             """;
     }
 
-    private static string BuildLocationBlock(NginxProxyRule rule)
+    private static string BuildLocationBlock(NginxProxyRule rule, NginxUpstream route)
     {
         if (GlobalWebsiteRoutePlanner.IsEmptyIngress(rule))
             return "            location / { return 404; }";
         var upgradeHeaders = rule.WebSocket
             ? """
                         proxy_set_header Upgrade $http_upgrade;
-                        proxy_set_header Connection "upgrade";
+                        proxy_set_header Connection $mcgo_connection;
+                        proxy_read_timeout 3600s;
+                        proxy_send_timeout 3600s;
+                        proxy_buffering off;
             """
             : """
                         proxy_set_header Connection "";
@@ -777,9 +823,23 @@ public static class NginxRuntimeManager
                 cookiePathDirective = $"            proxy_cookie_path / {prefix};{Environment.NewLine}";
             }
         }
+        if (route.DirectPort is int backend)
+        {
+            if (!GlobalWebsiteRoutePlanner.IsManagedRule(rule))
+                globalDirectives += "            proxy_set_header X-Forwarded-Host $http_host;" + Environment.NewLine;
+            forwardedHost = $"localhost:{backend}";
+            globalDirectives += $"            proxy_connect_timeout {route.TimeoutSeconds}s;{Environment.NewLine}";
+            if (!rule.WebSocket)
+                globalDirectives += $"            proxy_read_timeout {route.TimeoutSeconds}s;{Environment.NewLine}" +
+                    $"            proxy_send_timeout {route.TimeoutSeconds}s;{Environment.NewLine}";
+            var originalPath = rule.ProxyTarget.IndexOf('/', "http://".Length) < 0
+                ? rule.LocationPath.TrimEnd('/') + "/"
+                : new Uri(rule.ProxyTarget).AbsolutePath.TrimEnd('/') + "/";
+            globalDirectives += $"            proxy_redirect http://localhost:{backend}{originalPath} {rule.LocationPath.TrimEnd('/')}/;" + Environment.NewLine;
+        }
         return $$"""
-                    location {{EscapeNginxLocation(rule.LocationPath)}} {
-                        proxy_pass {{rule.ProxyTarget}};
+                    location {{EscapeNginxLocation(route.Location)}} {
+                        proxy_pass {{route.Target}};
                         proxy_http_version 1.1;
                         proxy_set_header Host {{forwardedHost}};
                         proxy_set_header X-Real-IP $remote_addr;
@@ -826,13 +886,14 @@ public static class NginxRuntimeManager
         return (host, directives);
     }
 
-    private static string BuildFallbackServerBlock(int listenPort)
+    private static string BuildFallbackServerBlock(int listenPort, string check)
     {
         var port = listenPort is > 0 and <= 65535 ? listenPort : DefaultListenPort;
         return $$"""
                 server {
                     listen       {{port}};
                     server_name  localhost;
+                    {{check}}
 
                     location / {
                         return 200 "MCPanel Nginx is running.\n";

@@ -8,7 +8,8 @@ internal static class WebsiteCertificateRenewal
         CrossProcessFileLock.AcquireAsync(Path.Combine(WebsiteCertificateStore.GetProtectedRoot(), "acme-operation.lock"), token);
 
     internal static async Task<string> ConfigureAsync(string domain, string zone, string email, string apiToken,
-        bool automatic, bool staging, bool acceptTerms, bool issueNow, CancellationToken token = default)
+        bool automatic, bool staging, bool acceptTerms, bool issueNow, CancellationToken token = default,
+        WebsiteCertificateInfo? imported = null)
     {
         domain = GlobalWebsiteRoutePlanner.NormalizeDomain(domain);
         zone = WebsiteAcmeProfileStore.NormalizeZone(zone, domain);
@@ -41,9 +42,11 @@ internal static class WebsiteCertificateRenewal
         if (!staging && WebsiteAcmeIssuance.CurrentCertificate(profile) is null)
         {
             var active = GetActiveCertificate(domain);
+            if (automatic && (active == null || !active.IsValidAt(DateTime.UtcNow)) && imported?.Covers(domain) == true)
+                active = WebsiteCertificateStore.Inspect(imported.CertificatePath, imported.PrivateKeyPath, domain, requireCurrent: true);
             if (active is not null && active.IsValidAt(DateTime.UtcNow))
                 profile = profile with { CertificatePath = active.CertificatePath,
-                    PrivateKeyPath = active.PrivateKeyPath, LastStatus = "已接管现有证书的续期计划" };
+                    PrivateKeyPath = active.PrivateKeyPath, LastStatus = automatic ? "已接管现有证书的续期计划" : "已关联现有证书，未启用自动续期" };
         }
         WebsiteAcmeProfileStore.Save(profile);
         if (automatic) WebsiteCertificateWindowsServiceManager.EnsureStarted();

@@ -65,10 +65,11 @@ public sealed partial class EnvironmentRuntimeService
         {
             changed = true;
             NginxRuntimeManager.CleanConfigFiles(nginxRoot);
-            NginxRuntimeManager.WriteManagedConfig(nginxRoot, candidate);
+            var probe = NginxRuntimeManager.WriteManagedConfig(nginxRoot, candidate);
             await RunFileAsync(nginxExe, "-t", nginxRoot, false, token);
             await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, token);
 
+            await VerifyListenersAsync(nginxRoot, candidate, probe, token);
             if (settings.Mode == GlobalWebsiteIngressMode.FrpHttpsToHttp)
             {
                 // Save Nginx state before entering FRP's transaction. If FRP
@@ -130,9 +131,13 @@ public sealed partial class EnvironmentRuntimeService
             try
             {
                 NginxRuntimeManager.CleanConfigFiles(nginxRoot);
-                NginxRuntimeManager.WriteManagedConfig(nginxRoot, candidate);
+                var probe = NginxRuntimeManager.WriteManagedConfig(nginxRoot, candidate);
                 await RunFileAsync(nginxExe, "-t", nginxRoot, false, token);
-                if (running) await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, token);
+                if (running)
+                {
+                    await RunFileAsync(nginxExe, "-s reload", nginxRoot, false, token);
+                    await VerifyListenersAsync(nginxRoot, candidate, probe, token);
+                }
                 NginxRuntimeManager.SaveOptions(candidate);
             }
             catch (Exception error)

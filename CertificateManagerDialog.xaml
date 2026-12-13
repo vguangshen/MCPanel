@@ -32,6 +32,7 @@
                                 <StackPanel Margin="8,7">
                                     <TextBlock Text="{Binding Domains}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource DialogTextBrush}" />
                                     <TextBlock Text="{Binding Expiry}" Foreground="{DynamicResource DialogMutedBrush}" Margin="0,3,0,0" />
+                                    <TextBlock Text="{Binding Renewal}" Foreground="{DynamicResource DialogMutedBrush}" TextWrapping="Wrap" FontSize="12" />
                                     <TextBlock Text="{Binding Issuer}" Foreground="{DynamicResource DialogMutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </DataTemplate>
