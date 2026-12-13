@@ -121,7 +121,22 @@ public sealed partial class ReliabilityTests
                         random.Next(5, 50), 120 + i + random.Next(12), random.Next(15), "运行中") });
                 window.UpdateLayout();
                 Assert.AreEqual(30, ((System.Windows.Shapes.Polyline)page.FindName("CpuTrend")).Points.Count);
+                var details = (Expander)page.FindName("TrafficPanel");
+                Assert.IsFalse(details.IsExpanded);
+                var rows = (ItemsControl)page.FindName("TrafficRows");
+                var measured = new ExpressTrafficSample(286, 186, 12, 18, 0, 126, 32, 105, 0, 2,
+                    84 * 3600, DateTime.Today, 1, 0);
+                page.DisplaySamples(new[] { new ExpressSample("x64-v4.0-Integrated", 1234,
+                    12.4, 228, 216, "运行中") }, measured);
+                Assert.AreEqual("18", ((TextBlock)page.FindName("Requests")).Text);
+                Assert.AreEqual(10, rows.Items.Count);
+                Assert.AreEqual("3 天 12 小时", ((ExpressPage.Metric)rows.Items[5]).Value);
+                Assert.IsTrue(((ExpressPage.Metric)rows.Items[9]).Alert);
+                window.UpdateLayout();
                 SaveVectorIconPreview(window, 800, 632, "express-metrics");
+                details.IsExpanded = true;
+                window.UpdateLayout();
+                SaveVectorIconPreview(window, 800, 632, "express-monitor-expanded");
                 window.Width = 600;
                 window.UpdateLayout();
                 SaveVectorIconPreview(window, 600, 632, "express-narrow");
@@ -358,6 +373,8 @@ public sealed partial class ReliabilityTests
                     using var deadline = new System.Threading.CancellationTokenSource(15000);
                     socket.Options.Proxy = null;
                     await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/echo.ashx"), deadline.Token);
+                    for (int i = 0; i < 40 && service.Traffic.Capture().WebSockets == 0; i++) await Task.Delay(50);
+                    Assert.AreEqual(1, service.Traffic.Capture().WebSockets);
                     var data = new ArraySegment<byte>(new byte[] { 67 });
                     await socket.SendAsync(data, System.Net.WebSockets.WebSocketMessageType.Text, true, deadline.Token);
                     data.Array![0] = 0;
@@ -367,6 +384,13 @@ public sealed partial class ReliabilityTests
                     await service.ChangeSiteAsync(config.Sites[2].Port, "recycle", deadline.Token);
                     Assert.AreEqual("gamma", await client.GetStringAsync($"http://127.0.0.1:{port}/index.txt"));
                 }, config, checkFrp: true);
+            if (!string.IsNullOrEmpty(bundle))
+            {
+                var traffic = service.Traffic.Capture();
+                Assert.AreEqual(0, traffic.WebSockets);
+                Assert.AreEqual(0, traffic.SilentSites);
+                Assert.IsTrue(traffic.GatewayErrors >= 2);
+            }
             Assert.IsFalse(File.ReadAllText(ExpressTelemetry.ServiceLog).Contains("private-test-value"));
             var slow = config.Sites.Take(2).Select(site =>
                 client.GetStringAsync($"http://127.0.0.1:{site.Port}/slow.aspx")).ToArray();

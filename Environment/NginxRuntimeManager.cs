@@ -659,6 +659,14 @@ public static class NginxRuntimeManager
                     ~^(502|504): 1;
                     ~*^[0-9]+:websocket 1;
                 }
+                map $request_id $mcgo_id { default $request_id; }
+                map "$http_upgrade:$http_accept" $mcgo_kind {
+                    default h;
+                    ~*^websocket: w;
+                    ~*text/event-stream s;
+                }
+                log_format mcgo_begin 'mcstat B $mcgo_id $pid:$connection $mcgo_kind';
+                log_format mcgo_end 'mcstat E $mcgo_id $status $request_time';
                 log_format mcgo_gateway '$time_iso8601 $server_port $status upstream=$upstream_addr status=$upstream_status duration=$request_time upgrade=$http_upgrade $uri';
                 access_log logs/access.log combined;
                 access_log logs/mcgo-gateway-$mcgo_day.log mcgo_gateway if=$mcgo_track;
@@ -676,14 +684,24 @@ public static class NginxRuntimeManager
     {
         var normalizedRules = rules.ToArray();
         var first = normalizedRules[0];
-        var locations = string.Join(Environment.NewLine, normalizedRules
+        var routes = normalizedRules
             .OrderByDescending(rule => rule.LocationPath.Length)
             .ThenBy(rule => rule.LocationPath)
             .SelectMany(rule => upstreams.Resolve(rule)
                 .Where(route => route.Location == rule.LocationPath || !normalizedRules.Any(r =>
                     r.LocationPath.Length > rule.LocationPath.Length &&
                     route.Location.StartsWith(r.LocationPath, StringComparison.Ordinal)))
-                .Select(route => BuildLocationBlock(rule, route))));
+                .Select(route => (rule, route))).ToArray();
+        var locations = string.Join(Environment.NewLine, routes.Select(r => BuildLocationBlock(r.rule, r.route)));
+        foreach (var port in routes.Select(r => r.route.MonitorPort).Where(p => p > 0).Distinct())
+            locations += Environment.NewLine + $$"""
+                        location = /.__mcgo_begin_{{port}} {
+                            internal;
+                            log_subrequest on;
+                            access_log syslog:server=127.0.0.1:{{port}},tag=mcgo mcgo_begin;
+                            return 204;
+                        }
+                """;
         if (GlobalWebsiteRoutePlanner.IsManagedRule(first))
         {
             if (!normalizedRules.Any(GlobalWebsiteRoutePlanner.IsEmptyIngress))
@@ -828,6 +846,15 @@ public static class NginxRuntimeManager
             if (!GlobalWebsiteRoutePlanner.IsManagedRule(rule))
                 globalDirectives += "            proxy_set_header X-Forwarded-Host $http_host;" + Environment.NewLine;
             forwardedHost = $"localhost:{backend}";
+            // A local 204 subrequest emits only metadata, without reading or duplicating the body.
+            globalDirectives += $$"""
+                        set $mcgo_id $request_id;
+                        mirror /.__mcgo_begin_{{route.MonitorPort}};
+                        mirror_request_body off;
+                        access_log logs/access.log combined;
+                        access_log logs/mcgo-gateway-$mcgo_day.log mcgo_gateway if=$mcgo_track;
+                        access_log syslog:server=127.0.0.1:{{route.MonitorPort}},tag=mcgo mcgo_end;
+            """ + Environment.NewLine;
             globalDirectives += $"            proxy_connect_timeout {route.TimeoutSeconds}s;{Environment.NewLine}";
             if (!rule.WebSocket)
                 globalDirectives += $"            proxy_read_timeout {route.TimeoutSeconds}s;{Environment.NewLine}" +

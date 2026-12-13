@@ -26,6 +26,8 @@ internal sealed partial class ExpressService : ServiceBase
     }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
     private readonly ExpressWorkerJob _job = new();
     private Task? _monitor;
+    private Task? _sampling;
+    internal ExpressTraffic Traffic { get; } = new();
 
     public ExpressService()
     {
@@ -50,6 +52,7 @@ internal sealed partial class ExpressService : ServiceBase
             if (ServiceMode) AtomicFile.WriteAllText(StoppedFile, "[]");
             StartListener(settings, host);
             _monitor = Task.Run(() => MonitorAsync(settings, _stop.Token));
+            _sampling = Task.Run(() => Traffic.RunAsync(_stop.Token));
             Log($"已启动 {_sites.Count} 个网站，{_workers.Count} 个工作进程。");
         }
         catch (Exception error)
@@ -62,6 +65,7 @@ internal sealed partial class ExpressService : ServiceBase
 
     internal void StartListener(ExpressConfiguration settings, string host)
     {
+        Traffic.Start(settings, ServiceMode);
         foreach (var site in settings.Sites)
         {
             _listener.Prefixes.Add($"http://{host}:{site.Port}/");
@@ -94,10 +98,16 @@ internal sealed partial class ExpressService : ServiceBase
         _stop.Cancel();
         _listener.Close();
         _client.Dispose();
-        try { _monitor?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
+        try { Task.WhenAll(_monitor ?? Task.CompletedTask, _sampling ?? Task.CompletedTask).GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { }
         catch (Exception error) { Log("停止采样失败", error); }
         try { foreach (var worker in _workers.Values.Concat(_draining)) worker.Stop(); }
-        finally { _job.Dispose(); }
+        finally
+        {
+            _job.Dispose();
+            Traffic.Dispose();
+            if (ServiceMode && _monitor != null) Traffic.Publish();
+        }
         if (_monitor != null) Log("服务停止。");
     }
 
@@ -137,7 +147,8 @@ internal sealed partial class ExpressService : ServiceBase
             try
             {
                 var context = await _listener.GetContextAsync();
-                _ = ForwardAsync(context);
+                Traffic.Enqueue();
+                _ = Task.Run(() => ForwardAsync(context));
             }
             catch (Exception error)
             {
@@ -160,6 +171,10 @@ internal sealed partial class ExpressService : ServiceBase
 
     private async Task ForwardAsync(HttpListenerContext context)
     {
+        Traffic.Begin();
+        var watch = Stopwatch.StartNew();
+        var kind = 'h';
+        var status = 200;
         var response = context.Response;
         var request = context.Request;
         Worker? worker = null;
@@ -168,11 +183,11 @@ internal sealed partial class ExpressService : ServiceBase
             var site = _sites[request.LocalEndPoint.Port];
             if ((site.LocalOnly || site.DirectNginx) && !IPAddress.IsLoopback(request.RemoteEndPoint.Address))
             {
-                response.StatusCode = 403;
+                response.StatusCode = status = 403;
                 return;
             }
             using var session = OpenRequest(site);
-            if (session == null) { response.StatusCode = 503; return; }
+            if (session == null) { response.StatusCode = status = 503; return; }
             var url = request.Url!;
             var app = Match(site, url.AbsolutePath);
             lock (_sessions)
@@ -204,13 +219,17 @@ internal sealed partial class ExpressService : ServiceBase
             message.Headers.TryAddWithoutValidation("X-Forwarded-For", local ? request.Headers["X-Forwarded-For"] ?? "127.0.0.1" : request.RemoteEndPoint.Address.ToString());
             if (request.IsWebSocketRequest)
             {
-                await BridgeAsync(context, message, session.Token, site.TimeoutSeconds);
+                await BridgeAsync(context, message, session.Token, site.TimeoutSeconds, () =>
+                {
+                    status = 101;
+                    Traffic.Upgrade(kind = 'w');
+                });
                 return;
             }
             session.CancelAfter(TimeSpan.FromSeconds(site.TimeoutSeconds));
             using var result = await _client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, session.Token);
             using var cancel = session.Token.Register(() => { try { result.Dispose(); response.Abort(); } catch (ObjectDisposedException) { } });
-            response.StatusCode = (int)result.StatusCode;
+            response.StatusCode = status = (int)result.StatusCode;
             foreach (var header in result.Headers.Concat(result.Content.Headers))
             {
                 if (HopHeaders.Contains(header.Key)) continue;
@@ -227,6 +246,7 @@ internal sealed partial class ExpressService : ServiceBase
             if (request.HttpMethod == "HEAD") return;
             if (string.Equals(result.Content.Headers.ContentType?.MediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase))
             {
+                Traffic.Upgrade(kind = 's');
                 session.CancelAfter(System.Threading.Timeout.Infinite);
                 response.AppendHeader("X-Accel-Buffering", "no");
                 using var stream = await result.Content.ReadAsStreamAsync();
@@ -247,10 +267,13 @@ internal sealed partial class ExpressService : ServiceBase
                 if (request.IsWebSocketRequest) ExpressTelemetry.Socket(request.LocalEndPoint.Port, "握手或连接中断 " + error.GetType().Name);
                 else Log("请求转发失败：" + error.Message);
             }
-            try { response.StatusCode = error is OperationCanceledException ? 504 : 502; } catch { response.Abort(); }
+            if (kind == 'h' && !_stop.IsCancellationRequested && status < 500)
+                status = error is OperationCanceledException ? 504 : 502;
+            try { if (kind == 'h') response.StatusCode = status; else response.Abort(); } catch { response.Abort(); }
         }
         finally
         {
+            Traffic.End(kind, status, watch.Elapsed.TotalMilliseconds);
             if (worker != null) Interlocked.Decrement(ref worker.Requests);
             try { response.Close(); } catch { }
         }

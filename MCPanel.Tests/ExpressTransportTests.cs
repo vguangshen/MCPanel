@@ -31,10 +31,11 @@ public class ExpressTransportTests
         using var app = Process.Start(new ProcessStartInfo("dotnet",
             $"\"{fixture}\" --urls http://127.0.0.1:{site.Applications[0].Backend}")
             { UseShellExecute = false, CreateNoWindow = true })!;
+        using var service = new ExpressService();
         try
         {
-            using var service = new ExpressService();
             if (!direct) service.StartListener(settings, "localhost");
+            else service.Traffic.Start(settings, false);
             if (string.IsNullOrEmpty(bundle)) await RunSessions(site.Port);
             else await NginxTomcatSubdirectoryIntegrationTests.ThroughNginxAsync(bundle!, site.Port, RunSessions, direct ? settings : null);
         }
@@ -74,6 +75,11 @@ public class ExpressTransportTests
                 Assert.AreEqual("{}\u001e", await Exchange("""{"protocol":"json","version":1}"""));
                 if (Interlocked.Increment(ref connected) == total) ready.TrySetResult(true);
                 await ready.Task;
+                if (id == 0)
+                {
+                    for (int i = 0; i < 40 && service.Traffic.Capture().WebSockets != total; i++) await Task.Delay(50, token);
+                    Assert.AreEqual(total, service.Traffic.Capture().WebSockets);
+                }
                 await Task.Delay(TimeSpan.FromSeconds(65), token);
                 var answer = await Exchange($$"""{"type":1,"invocationId":"1","target":"Ping","arguments":["client-{{id}}"]}""");
                 StringAssert.Contains(answer, $"\"result\":\"client-{id}\"");
@@ -112,6 +118,9 @@ public class ExpressTransportTests
         using var server = (await request.AcceptWebSocketAsync("json")).WebSocket;
         await opening;
         Assert.AreEqual("json", client.SubProtocol);
+        for (int i = 0; i < 30 && service.Traffic.Capture().WebSockets == 0; i++) await Task.Delay(25);
+        Assert.AreEqual(1, service.Traffic.Capture().WebSockets);
+        Assert.AreEqual(0, service.Traffic.Capture().Executing);
         var buffer = new ArraySegment<byte>(new byte[] { 42, 43 });
         await client.SendAsync(buffer, WebSocketMessageType.Binary, false, token);
         await client.SendAsync(buffer, WebSocketMessageType.Binary, true, token);
@@ -134,6 +143,10 @@ public class ExpressTransportTests
         using var reply = await pending;
         Assert.AreEqual("no", string.Join("", reply.Headers.GetValues("X-Accel-Buffering")));
         Assert.AreEqual(65, (await reply.Content.ReadAsStreamAsync()).ReadByte());
+        Assert.AreEqual(1, service.Traffic.Capture().Streams);
         events.Close();
+        for (int i = 0; i < 30 && service.Traffic.Capture().Streams != 0; i++) await Task.Delay(25);
+        Assert.AreEqual(0, service.Traffic.Capture().Streams);
+        Assert.IsNull(service.Traffic.Capture().AverageMs);
     }
 }

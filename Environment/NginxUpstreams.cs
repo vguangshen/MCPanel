@@ -5,7 +5,7 @@ namespace MCPanel;
 
 // A snapshot of logical loopback endpoints. Persisted rules always keep the
 // stable site address, so switching modes never edits an operator's rule.
-internal sealed record NginxUpstream(string Location, string Target, int? DirectPort = null, int TimeoutSeconds = 600);
+internal sealed record NginxUpstream(string Location, string Target, int? DirectPort = null, int TimeoutSeconds = 600, int MonitorPort = 0);
 
 internal sealed class NginxUpstreams
 {
@@ -46,12 +46,12 @@ internal sealed class NginxUpstreams
         var selected = apps.Keys.Where(p => p == "/" || path.Equals(p, StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith(p + "/", StringComparison.OrdinalIgnoreCase)).OrderByDescending(p => p.Length).First();
         var port = apps[selected];
-        yield return new(rule.LocationPath, $"http://127.0.0.1:{port}{suffix}", port, site.Timeout);
+        yield return new(rule.LocationPath, $"http://127.0.0.1:{port}{suffix}", port, site.Timeout, uri.Port);
         var prefix = path + "/";
         foreach (var item in apps.Where(p => p.Key != "/" && p.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
         {
             var location = rule.LocationPath.TrimEnd('/') + "/" + item.Key.Substring(prefix.Length) + "/";
-            yield return new(location, $"http://127.0.0.1:{item.Value}{item.Key}/", item.Value, site.Timeout);
+            yield return new(location, $"http://127.0.0.1:{item.Value}{item.Key}/", item.Value, site.Timeout, uri.Port);
         }
     }
 }

@@ -6,7 +6,7 @@ namespace MCPanel;
 
 internal sealed partial class ExpressService
 {
-    internal static async Task BridgeAsync(HttpListenerContext context, HttpRequestMessage message, CancellationToken stop, int timeoutSeconds = 30)
+    internal static async Task BridgeAsync(HttpListenerContext context, HttpRequestMessage message, CancellationToken stop, int timeoutSeconds = 30, Action? connected = null)
     {
         using var upstream = new ClientWebSocket();
         upstream.Options.Proxy = null;
@@ -27,6 +27,7 @@ internal sealed partial class ExpressService
             await upstream.ConnectAsync(new UriBuilder(message.RequestUri!) { Scheme = "ws" }.Uri, handshake.Token);
         }
         using var downstream = (await context.AcceptWebSocketAsync(upstream.SubProtocol)).WebSocket;
+        connected?.Invoke();
         async Task Relay(WebSocket source, WebSocket destination)
         {
             var buffer = new ArraySegment<byte>(new byte[16384]);

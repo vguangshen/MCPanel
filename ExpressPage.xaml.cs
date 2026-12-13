@@ -19,6 +19,7 @@ public partial class ExpressPage : UserControl
     public ExpressPage()
     {
         InitializeComponent();
+        DisplayTraffic(null);
         _timer.Tick += (_, _) => Refresh();
         IsVisibleChanged += (_, _) =>
         {
@@ -197,7 +198,14 @@ public partial class ExpressPage : UserControl
                 return;
             }
             var samples = JsonSerializer.Deserialize<ExpressSample[]>(ReadSnapshot(Status))!;
-            DisplaySamples(samples);
+            ExpressTrafficSample? traffic = null;
+            var path = ExpressTraffic.FilePath;
+            if (File.Exists(path) && DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < TimeSpan.FromSeconds(12))
+            {
+                try { traffic = JsonSerializer.Deserialize<ExpressTrafficSample>(ReadSnapshot(path)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+            }
+            DisplaySamples(samples, traffic);
         }
         catch (Exception error) { ClearSamples(); Summary.Text = error.Message; }
     }
@@ -219,12 +227,52 @@ public partial class ExpressPage : UserControl
         Workers.Text = Cpu.Text = Memory.Text = Requests.Text = "—";
         WorkersTrend.Visibility = CpuTrend.Visibility = MemoryTrend.Visibility = RequestsTrend.Visibility = Visibility.Collapsed;
         Processes.ItemsSource = null;
+        RequestTitle.Text = "执行中请求";
+        DisplayTraffic(null);
     }
 
-    internal void DisplaySamples(ExpressSample[] samples)
+    internal sealed record Metric(string Label, string Value, string Description, bool Alert = false);
+
+    private void DisplayTraffic(ExpressTrafficSample? sample)
+    {
+        static string Number(long? count) => count?.ToString("N0") ?? "—";
+        static string Milliseconds(double? value) => value.HasValue ? $"{value:0.#} ms" : "—";
+        static string Uptime(long? seconds)
+        {
+            if (!seconds.HasValue) return "—";
+            var span = TimeSpan.FromSeconds(seconds.Value);
+            if (span.Days > 0) return $"{span.Days} 天 {span.Hours} 小时";
+            if (span.Hours > 0) return $"{span.Hours} 小时 {span.Minutes} 分";
+            return $"{span.Minutes} 分 {span.Seconds} 秒";
+        }
+        var today = sample?.Day == DateTime.Today ? sample : null;
+        TrafficRows.ItemsSource = new Metric[]
+        {
+            new("当前在线连接", Number(sample?.Connections), "Plus 入口已建立的 TCP 连接，加上直连活动请求对应的 Nginx 连接。包含长连接，不等于登录人数。"),
+            new("排队请求（Plus）", Number(sample?.Queued), "Plus 已接收、等待调度的请求，不含 HTTP.sys 和 Nginx 内部队列。"),
+            new("WebSocket 长连接", Number(sample?.WebSockets), "Plus 握手成功后计数，直连按 Upgrade 请求估算。"),
+            new("SSE 长连接", Number(sample?.Streams), "Plus 按响应类型统计，直连按 Accept: text/event-stream 估算。"),
+            new("每秒请求量", sample == null ? "—" : $"{sample.Rate:N1} /s", "最近 10 秒内开始处理的请求数折算为每秒平均值。"),
+            new("连续运行时间", Uptime(sample?.UptimeSeconds), "从 Plus 服务本次启动开始计算，单独回收网站不会重置。"),
+            new("平均响应时间", Milliseconds(sample?.AverageMs), "最近 60 秒内完成的普通请求，最多保留最新 8192 个样本。"),
+            new("P95 响应时间", Milliseconds(sample?.P95Ms), "同一批样本中，至少 95% 的请求耗时不超过此值。"),
+            new("今日 500 错误", Number(today?.Errors500), "按服务器本地日期累计 HTTP 500 响应。", today?.Errors500 > 0),
+            new("今日 502 / 504 错误", Number(today?.GatewayErrors), "Plus 转发和 Nginx 直连的 HTTP 502、504 合计。", today?.GatewayErrors > 0)
+        };
+        TrafficHint.Text = sample == null ? "等待流量采样。升级后请保存并应用网站配置。" :
+            "请求量取近 10 秒，耗时取近 60 秒，长连接不计入耗时。" +
+            (sample.DirectSites > 0 ? "直连长连接按请求头估算。" : "") +
+            (sample.SilentSites > 0 ? $"有 {sample.SilentSites} 个直连网站尚未收到监控事件，统计可能不完整。" : "");
+    }
+
+    internal void DisplaySamples(ExpressSample[] samples, ExpressTrafficSample? traffic = null)
     {
         var values = new double[] { samples.Count(s => s.Pid != 0), samples.Sum(s => s.Cpu),
-            samples.Sum(s => s.Memory), samples.Sum(s => s.Requests) };
+            samples.Sum(s => s.Memory), traffic?.Executing ?? samples.Sum(s => s.Requests) };
+        RequestTitle.Text = traffic == null ? "Plus 转发中" : "执行中请求";
+        RequestTitle.ToolTip = traffic == null ? "旧版采样仅包含经过 Plus 的请求和长连接。" :
+            "正在处理的普通请求，不含已识别的 WebSocket 和 SSE 长连接。";
+        DisplayTraffic(traffic);
         Summary.Text = "全部工作进程合计，每 2 秒刷新一次。";
         Workers.Text = values[0].ToString("0");
         Cpu.Text = $"{values[1]:F1}%";

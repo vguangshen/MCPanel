@@ -94,13 +94,49 @@
                             <StackPanel HorizontalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                     <Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Stroke="#DA8A34" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,12 H7 L10,3 L14,21 L17,12 H22"/></Canvas></Viewbox>
-                                    <TextBlock Text="Plus 转发中" ToolTip="仅统计经过 Plus 的请求。直连流量请查看 Nginx 与 IIS 访问日志。" Style="{StaticResource Hint}" Margin="6,0,0,0"/>
+                                    <TextBlock x:Name="RequestTitle" Text="执行中请求" ToolTip="正在处理的普通请求，不含已识别的 WebSocket 与 SSE 长连接。" Style="{StaticResource Hint}" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="Requests" Style="{StaticResource Number}"/>
                                 <Polyline x:Name="RequestsTrend" Stroke="#DA8A34"/>
                             </StackPanel>
                         </Border>
                         </UniformGrid>
+                        <Border Margin="0,12,0,0" BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="0,1,0,0" Padding="0,9,0,0">
+                            <Expander x:Name="TrafficPanel" IsExpanded="False" Foreground="{DynamicResource TextBrush}"
+                                      Header="更多实时指标" AutomationProperties.Name="更多实时指标">
+                                <StackPanel Margin="0,7,0,0">
+                                    <ItemsControl x:Name="TrafficRows">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Margin="7,0" Padding="3,8" ToolTip="{Binding Description}"
+                                                        BorderBrush="{DynamicResource CardLineBrush}" BorderThickness="0,0,0,1">
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Margin="6,0,0,0">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                                    <Setter Property="FontSize" Value="15"/>
+                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding Alert}" Value="True">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                        <TextBlock Text="{Binding Label}" Style="{StaticResource Hint}"/>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock x:Name="TrafficHint" Style="{StaticResource Hint}" Margin="10,9,10,0"/>
+                                </StackPanel>
+                            </Expander>
+                        </Border>
                     </StackPanel>
                 </Border>
                 <Border Style="{DynamicResource Card}" Padding="16,13" Margin="0,10,0,0">
