@@ -76,24 +76,27 @@ public sealed class TomcatProductInstanceManager
             return new TomcatProductRuntimeInfo(TomcatProductRuntimeMode.Stopped, deployment?.Port ?? 0, false);
         }
 
-        var port = deployment.Port;
+        return InspectRuntime(deployment.Port, FindTomcatRoot(), GetInstanceRoot(productId));
+    }
+
+    internal static TomcatProductRuntimeInfo InspectRuntime(int port, string? tomcatHome, string instanceRoot)
+    {
         var portListening = SystemProbe.IsTcpPortListening(port);
-        var tomcatHome = FindTomcatRoot();
-        var instanceRoot = GetInstanceRoot(productId);
         var instanceProcessIds = Directory.Exists(instanceRoot)
             ? GetJavaProcessIdsForBase(instanceRoot).ToArray()
             : Array.Empty<int>();
 
-        if (tomcatHome is not null && portListening &&
-            IsSharedTomcatRunning() &&
-            instanceProcessIds.Length == 0)
-        {
-            return new TomcatProductRuntimeInfo(TomcatProductRuntimeMode.Shared, port, true);
-        }
-
         var listeningProcessIds = portListening
             ? GetListeningProcessIds(new[] { port })
             : Array.Empty<int>();
+        // A running shared JVM does not own every occupied product port.
+        if (tomcatHome is not null && portListening && instanceProcessIds.Length == 0)
+        {
+            var sharedPid = GetJavaProcessIdsForBase(tomcatHome).FirstOrDefault(listeningProcessIds.Contains);
+            if (sharedPid > 0)
+                return new TomcatProductRuntimeInfo(TomcatProductRuntimeMode.Shared, port, true, sharedPid);
+        }
+
         var processId = instanceProcessIds.FirstOrDefault();
         if (processId <= 0)
         {

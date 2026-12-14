@@ -58,7 +58,7 @@ internal static class ProductInstallWorker
                 pauseController,
                 cancellation,
                 stopPath);
-            var stoppedTomcatForUpdate = false;
+            var updateMode = TomcatProductRuntimeMode.Stopped;
             var completed = false;
             try
             {
@@ -72,18 +72,14 @@ internal static class ProductInstallWorker
                     cancellation.Token.ThrowIfCancellationRequested();
                 }
 
-                if (request.IsUpdate &&
-                    IsTomcatProduct(product) &&
-                    ProductDeploymentService.LoadTomcatDeploymentInfo(product.ProductId) is not null)
+                if (request.IsUpdate && IsTomcatProduct(product))
                 {
-                    reporter.Write(
-                        "running",
-                        0,
-                        "正在停止产品服务并准备更新...",
-                        stage: InstallProgressStage.Preparing,
-                        stagePercent: 0);
-                    await new TomcatProductInstanceManager().StopAsync(product.ProductId, cancellation.Token);
-                    stoppedTomcatForUpdate = true;
+                    var runtime = TomcatProductInstanceManager.GetRuntimeInfo(product.ProductId);
+                    updateMode = await PrepareTomcatUpdateAsync(product.ProductId, runtime,
+                        new TomcatProductInstanceManager().StopAsync, cancellation.Token);
+                    if (updateMode == TomcatProductRuntimeMode.Shared)
+                        reporter.Write("running", 0, "共享 Tomcat 保持运行，更新完成后请统一重启。",
+                            force: true, stage: InstallProgressStage.Preparing, stagePercent: 0);
                 }
 
                 if (request.IsUpdate)
@@ -128,16 +124,26 @@ internal static class ProductInstallWorker
                 var deploymentService = new ProductDeploymentService();
                 var result = await deploymentService.DeployAsync(product, target, cancellation.Token);
                 completed = true;
+                var completion = updateMode == TomcatProductRuntimeMode.Shared
+                    ? "文件已更新，需重启共享 Tomcat 才能完整生效。"
+                    : "产品文件与运行服务已处理完成。";
                 reporter.Write(
                     "completed",
                     100,
-                    "产品文件与运行服务已处理完成。",
+                    completion,
                     force: true,
                     stage: InstallProgressStage.Completed,
                     stagePercent: 100,
                     resultPath: result.DeployPath,
-                    resultMessage: result.Message);
+                    resultMessage: updateMode == TomcatProductRuntimeMode.Shared
+                        ? completion + Environment.NewLine + result.Message : result.Message);
                 return 0;
+            }
+            catch (Exception error) when (updateMode == TomcatProductRuntimeMode.Shared &&
+                error is not OperationCanceledException && IsFileInUse(error))
+            {
+                throw new IOException("更新文件被占用。请在维护窗口停止共享 Tomcat 后重试，完成后再启动。" +
+                    Environment.NewLine + error.Message, error);
             }
             finally
             {
@@ -150,11 +156,11 @@ internal static class ProductInstallWorker
                 {
                 }
 
-                if (stoppedTomcatForUpdate && !completed)
+                if (!completed && updateMode is TomcatProductRuntimeMode.Independent or TomcatProductRuntimeMode.Catalina)
                 {
                     try
                     {
-                        await new TomcatProductInstanceManager().StartAsync(product.ProductId, catalinaMode: false);
+                        await new TomcatProductInstanceManager().StartAsync(product.ProductId, catalinaMode: updateMode == TomcatProductRuntimeMode.Catalina);
                     }
                     catch (Exception restoreError)
                     {
@@ -182,6 +188,37 @@ internal static class ProductInstallWorker
             WriteFailure(reporter, request.ProductId, ex);
             return 1;
         }
+    }
+
+    // Shared products have no independent shutdown endpoint. The queue owns the
+    // optional batch restart. Only restore an instance we actually stopped.
+    internal static async Task<TomcatProductRuntimeMode> PrepareTomcatUpdateAsync(
+        string productId, TomcatProductRuntimeInfo runtime,
+        Func<string, CancellationToken, Task<string>> stop, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        switch (runtime.Mode)
+        {
+            case TomcatProductRuntimeMode.Shared:
+            case TomcatProductRuntimeMode.Stopped:
+                return runtime.Mode;
+            case TomcatProductRuntimeMode.Independent:
+            case TomcatProductRuntimeMode.Catalina:
+                await stop(productId, token);
+                return runtime.Mode;
+            default:
+                throw new InvalidOperationException(
+                    $"{productId} 的端口 {runtime.Port} 被其他程序占用或无法确认归属，请检查端口后重试。");
+        }
+    }
+
+    internal static bool IsFileInUse(Exception error)
+    {
+        for (Exception? current = error; current != null; current = current.InnerException)
+            if (current.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021) ||
+                current is Win32Exception { NativeErrorCode: 32 or 33 })
+                return true;
+        return false;
     }
 
     private static async Task EnsureRequiredDatabaseServicesAsync(

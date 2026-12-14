@@ -71,6 +71,23 @@ public sealed class NginxTomcatSubdirectoryIntegrationTests
                 (await SendAsync(tomcatPort, "127.0.0.1", null, "GET", "/" + Product + "/index.jsp")).Status == 200,
                 TimeSpan.FromMinutes(2), "Tomcat did not serve the test product.");
 
+            // Updating a product in the shared JVM must never request an individual stop.
+            var runtime = TomcatProductInstanceManager.InspectRuntime(tomcatPort,
+                Path.Combine(work, "tomcat-base"), Path.Combine(work, "independent"));
+            Assert.AreEqual(tomcat.Id, runtime.ProcessId);
+            var mode = await ProductInstallWorker.PrepareTomcatUpdateAsync(Product, runtime,
+                (_, _) => throw new AssertFailedException("Shared Tomcat must remain online."), default);
+            Assert.AreEqual(TomcatProductRuntimeMode.Shared, mode);
+            var occupied = new TcpListener(IPAddress.Loopback, 0);
+            occupied.Start();
+            try
+            {
+                var conflict = TomcatProductInstanceManager.InspectRuntime(
+                    ((IPEndPoint)occupied.LocalEndpoint).Port, Path.Combine(work, "tomcat-base"), Path.Combine(work, "independent"));
+                Assert.AreEqual(TomcatProductRuntimeMode.PortConflict, conflict.Mode);
+            }
+            finally { occupied.Stop(); }
+
             var legacy = new NginxProxyRule
             {
                 Name = "legacy", ListenPort = legacyPort, ServerName = "localhost",

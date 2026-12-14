@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -8,6 +10,46 @@ namespace MCPanel.Tests;
 
 public sealed partial class ReliabilityTests
 {
+    [DataTestMethod]
+    [DataRow(TomcatProductRuntimeMode.Stopped, 0)]
+    [DataRow(TomcatProductRuntimeMode.Shared, 0)]
+    [DataRow(TomcatProductRuntimeMode.Independent, 1)]
+    [DataRow(TomcatProductRuntimeMode.Catalina, 1)]
+    public async Task TomcatUpdateStopsOnlyIndependentProducts(TomcatProductRuntimeMode mode, int expectedStops)
+    {
+        var calls = 0;
+        var runtime = new TomcatProductRuntimeInfo(mode, 9001, mode != TomcatProductRuntimeMode.Stopped);
+        var result = await ProductInstallWorker.PrepareTomcatUpdateAsync("PT0402", runtime, (id, _) =>
+        {
+            Assert.AreEqual("PT0402", id);
+            calls++;
+            return Task.FromResult("stopped");
+        }, default);
+        Assert.AreEqual(expectedStops, calls);
+        Assert.AreEqual(mode, result);
+    }
+
+    [TestMethod]
+    public async Task TomcatUpdateRejectsConflictsAndCancellationBeforeStop()
+    {
+        Task<string> UnexpectedStop(string id, CancellationToken token) => throw new AssertFailedException(id);
+        await Assert.ThrowsExceptionAsync<InvalidOperationException>(() =>
+            ProductInstallWorker.PrepareTomcatUpdateAsync("PT0402",
+                new(TomcatProductRuntimeMode.PortConflict, 9001, true), UnexpectedStop, default));
+        await Assert.ThrowsExceptionAsync<OperationCanceledException>(() =>
+            ProductInstallWorker.PrepareTomcatUpdateAsync("PT0402",
+                new(TomcatProductRuntimeMode.Independent, 9001, true), UnexpectedStop, new CancellationToken(true)));
+    }
+
+    [TestMethod]
+    public void TomcatUpdateDistinguishesSharingViolationsFromPermissionErrors()
+    {
+        Assert.IsTrue(ProductInstallWorker.IsFileInUse(new InvalidOperationException("wrapped",
+            new System.IO.IOException("locked", unchecked((int)0x80070020)))));
+        Assert.IsTrue(ProductInstallWorker.IsFileInUse(new System.ComponentModel.Win32Exception(33)));
+        Assert.IsFalse(ProductInstallWorker.IsFileInUse(new UnauthorizedAccessException()));
+    }
+
     [TestMethod]
     public void TomcatRestartsOnlyWhenTheQueueEmptiesAfterATomcatProductSucceeded()
     {
