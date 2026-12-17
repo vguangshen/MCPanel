@@ -351,4 +351,73 @@ public sealed class GlobalWebsiteRoutePlannerTests
         Assert.AreEqual(72, removed.ListenPort);
         Assert.IsFalse(NginxRuntimeManager.GetEffectiveListenPorts(removed).Contains(17443));
     }
+
+    private static string ServerBlock(string config, string listen)
+    {
+        var at = config.IndexOf(listen, StringComparison.Ordinal);
+        Assert.IsTrue(at >= 0, listen);
+        var start = config.LastIndexOf("server {", at, StringComparison.Ordinal);
+        var end = config.IndexOf("server {", at, StringComparison.Ordinal);
+        return config.Substring(start, (end < 0 ? config.Length : end) - start);
+    }
+
+    [TestMethod]
+    public void FrpEntranceForwardsOnlyTheRealClientAddress()
+    {
+        // FRP https2http already sets X-Forwarded-For to the client. Appending
+        // 127.0.0.1 made old ASP.NET products (YX030322) fail with "指定了无效的 IP 地址".
+        var plan = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443),
+            new[] { Existing("YX030105") }, new[] { Route("YX030322", 9287), Route("YT00127", 8080) });
+        var options = new NginxRuntimeOptions { Rules = plan.Rules.ToList() };
+        NginxRuntimeManager.ValidateOptions(options);
+        var config = NginxRuntimeManager.BuildManagedConfig(options);
+
+        var frp = ServerBlock(config, "listen       127.0.0.1:17443;");
+        StringAssert.Contains(frp, "set_real_ip_from 127.0.0.1;");
+        StringAssert.Contains(frp, "real_ip_header X-Forwarded-For;");
+        StringAssert.Contains(frp, "real_ip_recursive off;");
+        StringAssert.Contains(frp, "proxy_set_header X-Real-IP $remote_addr;");
+        StringAssert.Contains(frp, "proxy_set_header X-Forwarded-For $remote_addr;");
+        Assert.IsFalse(frp.Contains("$proxy_add_x_forwarded_for"), "FRP 入口不能再追加 127.0.0.1。");
+        Assert.AreEqual(2, System.Text.RegularExpressions.Regex.Matches(frp, @"X-Forwarded-For \$remote_addr;").Count,
+            "每个产品路径都只转发真实客户端 IP。");
+        // Real IP must be resolved before the per-location directives use $remote_addr.
+        Assert.IsTrue(frp.IndexOf("real_ip_header", StringComparison.Ordinal) < frp.IndexOf("location ", StringComparison.Ordinal));
+
+        // A plain direct rule in the same configuration is unchanged.
+        var direct = ServerBlock(config, "listen       72;");
+        StringAssert.Contains(direct, "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;");
+        Assert.IsFalse(direct.Contains("real_ip_header"));
+    }
+
+    [TestMethod]
+    public void PublicNginxAndDirectRulesKeepAppendingForwardedFor()
+    {
+        var plan = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.PublicNginx),
+            new[] { Existing("YX030105") }, new[] { Route("YX030322", 9287) });
+        var config = NginxRuntimeManager.BuildManagedConfig(new NginxRuntimeOptions { Rules = plan.Rules.ToList() });
+        Assert.IsFalse(config.Contains("real_ip_header"), "公网直连模式由 Nginx 自己接收客户端连接，不能信任请求头。");
+        Assert.IsFalse(config.Contains("X-Forwarded-For $remote_addr;"));
+        StringAssert.Contains(config, "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;");
+    }
+
+    [TestMethod]
+    public void PanelConfigWithoutFrpRealIpIsRegeneratedOnce()
+    {
+        var frp = new NginxRuntimeOptions
+        {
+            Rules = GlobalWebsiteRoutePlanner.Build(Settings(GlobalWebsiteIngressMode.FrpHttpsToHttp, 17443),
+                Array.Empty<NginxProxyRule>(), new[] { Route("YX030322", 9287) }).Rules.ToList()
+        };
+        var current = NginxRuntimeManager.BuildManagedConfig(frp);
+        Assert.IsFalse(NginxRuntimeManager.NeedsFrpRealIpUpgrade(current, frp), "已是新配置，不需要再生成。");
+
+        var old = current.Replace(NginxRuntimeManager.FrpRealIpDirectives, string.Empty)
+            .Replace("X-Forwarded-For $remote_addr;", "X-Forwarded-For $proxy_add_x_forwarded_for;");
+        Assert.IsTrue(NginxRuntimeManager.NeedsFrpRealIpUpgrade(old, frp), "升级前生成的 FRP 配置需要重新生成一次。");
+        Assert.IsFalse(NginxRuntimeManager.NeedsFrpRealIpUpgrade("worker_processes 1; # hand written", frp), "不改动非面板生成的配置。");
+
+        var plain = new NginxRuntimeOptions();
+        Assert.IsFalse(NginxRuntimeManager.NeedsFrpRealIpUpgrade(old, plain), "没有 FRP 入口时不迁移。");
+    }
 }

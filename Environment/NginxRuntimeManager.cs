@@ -693,7 +693,10 @@ public static class NginxRuntimeManager
                     r.LocationPath.Length > rule.LocationPath.Length &&
                     route.Location.StartsWith(r.LocationPath, StringComparison.Ordinal)))
                 .Select(route => (rule, route))).ToArray();
-        var locations = string.Join(Environment.NewLine, routes.Select(r => BuildLocationBlock(r.rule, r.route)));
+        // The FRP entrance (loopback listener behind https2http) restores the client
+        // address itself, so every location in it forwards exactly that one address.
+        var frpEntrance = !first.SslEnabled && GlobalWebsiteRoutePlanner.IsLoopbackRule(first);
+        var locations = string.Join(Environment.NewLine, routes.Select(r => BuildLocationBlock(r.rule, r.route, frpEntrance)));
         var monitorChecks = new StringBuilder();
         foreach (var port in routes.Select(r => r.route.MonitorPort).Where(p => p > 0).Distinct())
         {
@@ -796,6 +799,41 @@ public static class NginxRuntimeManager
                 }
             """;
 
+    // FRP entrance: requests reach this loopback listener only through frpc's
+    // https2http plugin, which already puts the client address in
+    // X-Forwarded-For. Take that address as $remote_addr (only from 127.0.0.1,
+    // and only the last entry, which the plugin wrote: anything a client sent
+    // itself comes before it) and forward it alone. Appending with
+    // $proxy_add_x_forwarded_for sent "client, 127.0.0.1"; older ASP.NET
+    // applications parse the header as one address and fail with
+    // "指定了无效的 IP 地址". Logs, rate limits and the 127.0.0.1-only probe
+    // locations now see the real client as well; the panel's own probes send
+    // no X-Forwarded-For and stay 127.0.0.1.
+    internal const string FrpRealIpDirectives = """
+                    set_real_ip_from 127.0.0.1;
+                    real_ip_header X-Forwarded-For;
+                    real_ip_recursive off;
+
+        """;
+
+    /// <summary>
+    /// A panel-generated nginx.conf written before <see cref="FrpRealIpDirectives"/>
+    /// existed still appends 127.0.0.1 to X-Forwarded-For at the FRP entrance.
+    /// Regenerate it once after an update instead of waiting for the next edit.
+    /// Third-party configurations are left alone.
+    /// </summary>
+    internal static bool NeedsFrpRealIpUpgrade(string config, NginxRuntimeOptions options) =>
+        options.EnabledRules.Any(GlobalWebsiteRoutePlanner.IsLoopbackRule) &&
+        config.Contains("include custom/http-*.conf;") &&
+        config.Contains("listen       127.0.0.1:") &&
+        !config.Contains("real_ip_header X-Forwarded-For;");
+
+    internal static bool NeedsFrpRealIpUpgradeOnDisk(string nginxExecutable, NginxRuntimeOptions options)
+    {
+        var path = Path.Combine(Path.GetDirectoryName(nginxExecutable)!, "conf", "nginx.conf");
+        return File.Exists(path) && NeedsFrpRealIpUpgrade(ExpressConfiguration.ReadSnapshot(path), options);
+    }
+
     private static string BuildProxyServerBlock(
         int listenPort,
         string serverName,
@@ -806,7 +844,8 @@ public static class NginxRuntimeManager
         var sslSuffix = ssl ? " ssl" : string.Empty;
         var listenAddress = loopbackOnly ? "127.0.0.1:" : string.Empty;
         var localDirectives = loopbackOnly
-            ? "            absolute_redirect off;" + Environment.NewLine + UpgradeInsecureRequestsDirective + Environment.NewLine
+            ? "            absolute_redirect off;" + Environment.NewLine + UpgradeInsecureRequestsDirective + Environment.NewLine +
+              FrpRealIpDirectives
             : string.Empty;
         return $$"""
                 server {
@@ -827,7 +866,7 @@ public static class NginxRuntimeManager
         return path;
     }
 
-    private static string BuildLocationBlock(NginxProxyRule rule, NginxUpstream route)
+    private static string BuildLocationBlock(NginxProxyRule rule, NginxUpstream route, bool frpEntrance = false)
     {
         if (GlobalWebsiteRoutePlanner.IsEmptyIngress(rule))
             return "            location / { return 404; }";
@@ -931,7 +970,7 @@ public static class NginxRuntimeManager
                         proxy_http_version 1.1;
                         proxy_set_header Host {{forwardedHost}};
                         proxy_set_header X-Real-IP $remote_addr;
-                        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                        proxy_set_header X-Forwarded-For {{(frpEntrance ? "$remote_addr" : "$proxy_add_x_forwarded_for")}};
                         proxy_set_header X-Forwarded-Proto {{forwardedProto}};
             {{globalDirectives}}{{rateDirective}}{{cookiePathDirective}}{{upgradeHeaders}}
                     }
