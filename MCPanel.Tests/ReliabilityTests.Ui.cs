@@ -225,6 +225,7 @@ public sealed partial class ReliabilityTests
                     flyout.Visibility = Visibility.Collapsed;
                 }
                 window?.Close();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
                 completed.Set();
             }
         });
@@ -316,6 +317,7 @@ public sealed partial class ReliabilityTests
                     flyout.Visibility = Visibility.Collapsed;
                 }
                 window?.Close();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
                 completed.Set();
             }
         });
@@ -386,6 +388,7 @@ public sealed partial class ReliabilityTests
             finally
             {
                 window?.Close();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
                 completed.Set();
             }
         });
@@ -466,6 +469,7 @@ public sealed partial class ReliabilityTests
             finally
             {
                 window?.Close();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
                 completed.Set();
             }
         });
@@ -590,6 +594,7 @@ public sealed partial class ReliabilityTests
             {
                 dialog?.Close();
                 window?.Close();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
                 completed.Set();
             }
         });
@@ -658,6 +663,7 @@ public sealed partial class ReliabilityTests
             {
                 dialog?.Close();
                 window?.Close();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
                 completed.Set();
             }
         });
@@ -714,6 +720,7 @@ public sealed partial class ReliabilityTests
             finally
             {
                 dialog?.Close();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
                 completed.Set();
             }
         });
@@ -767,6 +774,7 @@ public sealed partial class ReliabilityTests
                     }
                 }
 
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
                 completed.Set();
             }
         });
@@ -806,6 +814,7 @@ public sealed partial class ReliabilityTests
             {
                 logPage?.Dispose();
                 accountPage?.Dispose();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
                 completed.Set();
             }
         });

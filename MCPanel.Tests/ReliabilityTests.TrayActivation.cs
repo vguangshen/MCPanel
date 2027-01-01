@@ -124,7 +124,11 @@ public sealed partial class ReliabilityTests
         {
             try { action(); }
             catch (Exception ex) { failure = ex; }
-            finally { completed.Set(); }
+            finally
+            {
+                Dispatcher.CurrentDispatcher.InvokeShutdown();
+                completed.Set();
+            }
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();

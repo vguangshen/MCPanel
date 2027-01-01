@@ -37,7 +37,11 @@ public sealed partial class ReliabilityTests
                 encoder.Save(stream);
             }
             catch (Exception ex) { failure = ex; }
-            finally { window?.Close(); }
+            finally
+            {
+                window?.Close();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();

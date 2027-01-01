@@ -80,6 +80,7 @@ public sealed partial class ReliabilityTests
                 }
 
                 window?.Close();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
                 completed.Set();
             }
         });
