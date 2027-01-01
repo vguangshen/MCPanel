@@ -9,6 +9,9 @@ internal sealed record DownloadProgressSnapshot(
     double BytesPerSecond,
     TimeSpan Elapsed);
 
+internal sealed class InterruptedTransferException(string message, Exception? cause = null)
+    : IOException(message, cause);
+
 internal sealed record DownloadResult(
     long BytesReceived,
     long? TotalBytes,
@@ -38,7 +41,8 @@ internal static class DownloadService
         long? expectedBytes = null,
         Action<string>? validatePartial = null,
         string? emptyFileMessage = null,
-        Func<long, long, string>? incompleteFileMessage = null)
+        Func<long, long, string>? incompleteFileMessage = null,
+        bool classifyInterruptedTransfers = false)
     {
         if (response is null)
         {
@@ -120,7 +124,17 @@ internal static class DownloadService
                 while (true)
                 {
                     await WaitForPermissionAsync(pauseController, cancellationToken);
-                    var read = await source.ReadAsync(buffer, 0, buffer.Length, cancellationToken);
+                    int read;
+                    try
+                    {
+                        read = await source.ReadAsync(buffer, 0, buffer.Length, cancellationToken);
+                    }
+                    catch (Exception error) when (classifyInterruptedTransfers &&
+                        error is IOException or HttpRequestException or System.Net.WebException)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        throw new InterruptedTransferException($"读取下载流中断，已接收 {received} 字节。", error);
+                    }
                     if (read == 0)
                     {
                         break;
@@ -137,6 +151,7 @@ internal static class DownloadService
 
             if (received <= 0)
             {
+                if (classifyInterruptedTransfers) throw new InterruptedTransferException(emptyFileMessage ?? "下载文件为空。");
                 throw new InvalidDataException(emptyFileMessage ?? "下载文件为空。");
             }
 
@@ -144,6 +159,8 @@ internal static class DownloadService
             {
                 var message = incompleteFileMessage?.Invoke(declaredLength.Value, received)
                     ?? $"下载文件不完整：应为 {declaredLength.Value} 字节，实际 {received} 字节。";
+                if (classifyInterruptedTransfers && received < declaredLength.Value)
+                    throw new InterruptedTransferException(message);
                 throw new InvalidDataException(message);
             }
 

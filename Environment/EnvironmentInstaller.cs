@@ -125,6 +125,32 @@ public sealed partial class EnvironmentInstaller : IDisposable
 
     internal async Task<string> DownloadCoreAsync(string url, string directory, string fileName, Action<InstallProgress> progress, double from, double to, CancellationToken cancellationToken, int? expectedProductMajor = null)
     {
+        bool nginx = fileName.Equals(EnvironmentComponentCatalog.NginxPackageFileName, StringComparison.OrdinalIgnoreCase);
+        const int maxAttempts = 3;
+        for (var attempt = 1; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return await DownloadOnceAsync(url, directory, fileName, progress, from, to, cancellationToken, expectedProductMajor, nginx);
+            }
+            catch (InterruptedTransferException error) when (nginx)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (attempt >= maxAttempts)
+                    throw new IOException($"Nginx 下载连续 {attempt} 次中断。{error.Message}尚未停止服务或替换程序。" +
+                        $"可手动下载 {DescribeDownloadSource(new Uri(url))}，不解压，保存为 {Path.Combine(directory, fileName)} 后重试。", error);
+
+                progress(new InstallProgress(from, $"Nginx 下载中断，{attempt} 秒后重新下载（第 {attempt + 1}/{maxAttempts} 次）。",
+                    InstallProgressStage.Downloading, 0));
+                await Task.Delay(TimeSpan.FromSeconds(attempt), cancellationToken);
+            }
+        }
+    }
+
+    private async Task<string> DownloadOnceAsync(string url, string directory, string fileName, Action<InstallProgress> progress,
+        double from, double to, CancellationToken cancellationToken, int? expectedProductMajor, bool nginx)
+    {
         Directory.CreateDirectory(directory);
         var target = Path.Combine(directory, fileName);
         if (File.Exists(target) && ValidateEnvironmentPackage(target, throwOnFailure: false, expectedProductMajor: expectedProductMajor))
@@ -185,7 +211,8 @@ public sealed partial class EnvironmentInstaller : IDisposable
                 expectedProductMajor: expectedProductMajor),
             emptyFileMessage: $"下载文件为空：{fileName}",
             incompleteFileMessage: (expected, actual) =>
-                $"下载不完整：{fileName} 应为 {expected} 字节，实际 {actual} 字节。");
+                $"下载不完整：{fileName} 应为 {expected} 字节，实际 {actual} 字节。",
+            classifyInterruptedTransfers: nginx);
 
         progress(new InstallProgress(
             to,
