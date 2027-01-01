@@ -13,19 +13,44 @@ namespace MCPanel.Tests;
 
 public sealed partial class ReliabilityTests
 {
-    [DataTestMethod]
-    [DataRow(560d)]
-    [DataRow(760d)]
-    [DataRow(780d)]
-    [DataRow(1280d)]
-    public void TomcatBackContentCannotStretchEnvironmentCards(double width)
+    [TestMethod]
+    public void NginxActionsFitTheFixedEnvironmentCard()
     {
         RunEnvironmentCardUiTest(() =>
         {
             var window = CreateUiTestWindow();
             try
             {
-                var items = ShowInstalledEnvironmentCards(window, width);
+                var items = ShowInstalledEnvironmentCards(window);
+                var card = EnvironmentCardBorders(items).Single(element => ((EnvironmentItem)element.DataContext).Kind == EnvironmentKind.Nginx);
+                var nginx = (EnvironmentItem)card.DataContext;
+                foreach (var rollback in new[] { false, true })
+                {
+                    nginx.ApplyRuntimeState(new EnvironmentRuntimeState(true, true, "正在运行", RuntimeStatusKind.Running,
+                        NginxVersion: rollback ? NginxUpgrade.Target : "1.17.8.1",
+                        NginxAction: rollback ? NginxUpgrade.Rollback : NginxUpgrade.Upgrade));
+                    PumpEnvironmentCardUi(window);
+                    var action = FindVisualChildren<Button>(card).Single(button =>
+                        button.IsVisible && Equals(button.Content, rollback ? "回滚" : "升级"));
+                    var rect = action.TransformToAncestor(card).TransformBounds(new Rect(action.RenderSize));
+                    Assert.IsTrue(action.IsEnabled && rect.Width > 0 && rect.Height > 0 &&
+                        rect.Right <= card.ActualWidth + 1 && rect.Bottom <= card.ActualHeight + 1);
+                    SaveVectorIconPreview(window, 800, 632, rollback ? "nginx-rollback" : "nginx-upgrade");
+                }
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [TestMethod]
+    public void TomcatBackContentCannotStretchEnvironmentCards()
+    {
+        RunEnvironmentCardUiTest(() =>
+        {
+            var window = CreateUiTestWindow();
+            try
+            {
+                var items = ShowInstalledEnvironmentCards(window);
                 var cards = EnvironmentCardBorders(items);
                 var before = CaptureEnvironmentCardBounds(items);
                 var outerScroll = FindVisualChildren<ScrollViewer>((Grid)window.FindName("EnvironmentPage")).First();
@@ -71,8 +96,6 @@ public sealed partial class ReliabilityTests
                         "The last port must remain reachable within the card's scroll viewport.");
                 }
 
-                SetEnvironmentCardViewport(window, width == 1280d ? 560d : 1280d);
-                SetEnvironmentCardViewport(window, width);
                 AssertEnvironmentCardBounds(before, CaptureEnvironmentCardBounds(items));
             }
             finally { window.Close(); }
@@ -90,7 +113,7 @@ public sealed partial class ReliabilityTests
             var window = CreateUiTestWindow();
             try
             {
-                var items = ShowInstalledEnvironmentCards(window, 1280d);
+                var items = ShowInstalledEnvironmentCards(window);
                 var card = EnvironmentCardBorders(items).Single(element => ((EnvironmentItem)element.DataContext).Kind == kind);
                 var item = (EnvironmentItem)card.DataContext;
                 var before = CaptureEnvironmentCardBounds(items);
@@ -123,7 +146,7 @@ public sealed partial class ReliabilityTests
             var window = CreateUiTestWindow();
             try
             {
-                var items = ShowInstalledEnvironmentCards(window, 760d);
+                var items = ShowInstalledEnvironmentCards(window);
                 var card = EnvironmentCardBorders(items).Single(element => ((EnvironmentItem)element.DataContext).Kind == kind);
                 var item = (EnvironmentItem)card.DataContext;
                 var before = CaptureEnvironmentCardBounds(items);
@@ -174,31 +197,21 @@ public sealed partial class ReliabilityTests
         card.UpdateLayout();
     }
 
-    private static ItemsControl ShowInstalledEnvironmentCards(MainWindow window, double width)
+    private static ItemsControl ShowInstalledEnvironmentCards(MainWindow window)
     {
         window.Show();
         PumpEnvironmentCardUi(window);
-        // SourceInitialized fits the initial window to the monitor; apply the test
-        // viewport afterwards so every data row exercises its requested layout.
-        SetEnvironmentCardViewport(window, width);
+        CheckEnvironmentCardViewport(window);
         foreach (var item in ((MainViewModel)window.DataContext).EnvironmentItems) item.IsInstalled = true;
         FindVisualChildren<RadioButton>(window).Single(button => Equals(button.CommandParameter, "Environment")).IsChecked = true;
         PumpEnvironmentCardUi(window);
         return (ItemsControl)window.FindName("EnvironmentItemsControl");
     }
 
-    private static void SetEnvironmentCardViewport(MainWindow window, double width)
+    private static void CheckEnvironmentCardViewport(MainWindow window)
     {
-        // CI can have a 1024-pixel desktop. An explicit minimum lets the test
-        // exercise a real wider viewport instead of the OS tracking-size cap.
-        window.MinWidth = width;
-        window.Width = width;
-        window.Height = 640d;
         PumpEnvironmentCardUi(window);
-        Assert.AreEqual(width, window.ActualWidth, 1d);
-        Assert.AreEqual(640d, window.ActualHeight, 1d);
-        Assert.AreEqual(width < 592d ? 1 : width < 772d ? 2 : 3,
-            ((MainViewModel)window.DataContext).EnvironmentColumnCount);
+        Assert.AreEqual(3, ((MainViewModel)window.DataContext).EnvironmentColumnCount);
     }
 
     private static Border[] EnvironmentCardBorders(DependencyObject items) =>

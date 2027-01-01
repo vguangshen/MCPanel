@@ -39,7 +39,8 @@ public partial class MainWindow
         _model.SetEnvironmentColumnCount(contentWidth >= 740d ? 3 : contentWidth >= 560d ? 2 : 1);
         // Two account fields side by side need about 300 DIP inside a card.
         _model.SetEnvironmentCredentialColumnCount(contentWidth / _model.EnvironmentColumnCount - 40d >= 300d ? 2 : 1);
-        _model.SetHomeServiceColumnCount(contentWidth >= 850d ? 3 : contentWidth >= 620d ? 2 : 1);
+        // At 800 DIP each service tile has room for all three controls.
+        _model.SetHomeServiceColumnCount(3);
         // Disk bars sit beside the 240 DIP gauges; two columns once each bar keeps ~400 DIP.
         _model.SetHomeDriveColumnCount(contentWidth >= 1100d ? 2 : 1);
 

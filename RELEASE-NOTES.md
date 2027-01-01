@@ -1,3 +1,9 @@
+# MCGoPanel 1.4.51
+
+- 主窗口固定为 800 × 632 逻辑像素，取消拖边缩放、最大化和双击标题栏放大，保留拖动、最小化和托盘恢复。小屏幕等比缩小，避免页面重新排版。
+- 修复经过 Nginx 和 FRP HTTPS 上传较大文件时返回 HTTP 413 的问题。面板生成的 Nginx 配置将请求体上限从默认 1 MiB 调整为 1 GiB，包含表单开销。已有自定义上限继续有效。IIS、ASP.NET 和 Java 应用自身的限制仍然有效。
+- 已有站点请在维护窗口以管理员身份启动面板，等待配置同步，或在 Nginx 管理中保存并应用。无需重新安装 Nginx。需要限制上传时，可在 conf/custom/http-upload.conf 中设置 client_max_body_size 100m; 后重新应用配置。
+
 # MCGoPanel 1.4.50
 
 - 新安装使用 Nginx 官方 Windows 版 1.31.11，通过 HTTPS 下载并验证 SHA-256。旧默认地址自动迁移。自定义镜像须提供相同的官方 ZIP。

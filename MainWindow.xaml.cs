@@ -54,7 +54,9 @@ public partial class MainWindow : Window
     private readonly ApplicationUpdateService _applicationUpdateService = new();
     private bool _isDarkThemeActive;
     private bool _monitoringStarted;
-    private readonly bool _monitorAwareScaling;
+    private Rect _panelWorkArea = Rect.Empty;
+    private bool _fitSmallScreen;
+    private bool _settingPanelBounds;
     private bool _runtimeRefreshInFlight;
     private DateTime _nextRuntimeRefreshUtc = DateTime.MinValue;
     private bool _productRouteSyncInFlight;
@@ -69,12 +71,16 @@ public partial class MainWindow : Window
 
     internal bool IsDarkThemeActive => _isDarkThemeActive;
 
+    static MainWindow()
+    {
+        WindowStateProperty.OverrideMetadata(typeof(MainWindow), new FrameworkPropertyMetadata(
+            WindowState.Normal, null, (_, value) => (WindowState)value == WindowState.Maximized ? WindowState.Normal : value));
+    }
+
     public MainWindow() : this(true, null) { }
 
     internal MainWindow(bool initializeRuntime, string? queueDataRoot)
     {
-        // Tests build windows at fixed sizes; only the real panel follows the monitor.
-        _monitorAwareScaling = initializeRuntime;
         _model = new MainViewModel(initializeRuntime);
         _model.ComponentOperations.BusyChanged += (_, _) =>
         {
@@ -99,13 +105,12 @@ public partial class MainWindow : Window
         SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
         SourceInitialized += (_, _) =>
         {
-            HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(ResponsiveWindowSizing.LimitMaximizedToWorkArea);
             FitWindowToMonitor();
             ApplyWindowCornerPreference();
         };
-        StateChanged += (_, _) => UpdateWindowStateChrome();
-        DpiChanged += (_, _) => UpdateUiScaleForMonitor();
-        LocationChanged += (_, _) => UpdateUiScaleForMonitor();
+        StateChanged += (_, _) => FitWindowToMonitor();
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(FitWindowToMonitor, DispatcherPriority.Loaded);
+        LocationChanged += (_, _) => FitWindowToMonitor();
         Closing += MainWindow_Closing;
         ContentRendered += (_, _) =>
         {
@@ -122,7 +127,6 @@ public partial class MainWindow : Window
                 new Action(FocusActiveNavigationItem),
                 DispatcherPriority.ApplicationIdle);
         };
-        UpdateWindowStateChrome();
         Closed += (_, _) =>
         {
             _isClosed = true;
@@ -264,9 +268,26 @@ public partial class MainWindow : Window
 
     private void FitWindowToMonitor()
     {
-        var scale = _monitorAwareScaling ? ResponsiveWindowSizing.UiScaleForCurrentMonitor(this) : 1d;
-        ResponsiveWindowSizing.FitToCurrentMonitor(this, scale);
-        ApplyUiScale(scale);
+        if (_settingPanelBounds || WindowState != WindowState.Normal ||
+            !ResponsiveWindowSizing.TryGetWorkArea(this, out var area) || area == _panelWorkArea) return;
+        _settingPanelBounds = true;
+        try
+        {
+            _panelWorkArea = area;
+            var bounds = ResponsiveWindowSizing.DefaultBounds(area);
+            var design = ResponsiveWindowSizing.DefaultWindowSize;
+            _fitSmallScreen = bounds.Width < design.Width || bounds.Height < design.Height;
+            MinWidth = MaxWidth = bounds.Width;
+            MinHeight = MaxHeight = bounds.Height;
+            Width = bounds.Width;
+            Height = bounds.Height;
+            Left = bounds.Left;
+            Top = bounds.Top;
+            DesignSurface.LayoutTransform = PanelUiScale.Set(1d);
+            Resources[PanelUiScale.TransformResourceKey] = PanelUiScale.Transform;
+            ApplyResponsiveLayout();
+        }
+        finally { _settingPanelBounds = false; }
     }
 
     private void ApplySelectedTheme()
@@ -377,44 +398,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (e.ClickCount == 2)
-        {
-            ToggleWindowState();
-            return;
-        }
-
-        if (WindowState != WindowState.Maximized)
-        {
-            DragMove();
-        }
+        if (e.ClickCount == 1 && WindowState == WindowState.Normal) DragMove();
     }
 
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-
-    private void Maximize_Click(object sender, RoutedEventArgs e) => ToggleWindowState();
-
-    private void ToggleWindowState() => WindowState = WindowState == WindowState.Maximized
-        ? WindowState.Normal
-        : WindowState.Maximized;
-
-    private void UpdateWindowStateChrome()
-    {
-        if (MaximizeButton is null)
-        {
-            return;
-        }
-
-        var maximized = WindowState == WindowState.Maximized;
-        MaximizeButton.Content = maximized ? "\uE923" : "\uE922";
-        MaximizeButton.ToolTip = maximized ? "还原" : "最大化";
-        AutomationProperties.SetName(MaximizeButton, maximized ? "还原" : "最大化");
-        var chrome = WindowChrome.GetWindowChrome(this);
-        if (chrome is not null)
-        {
-            chrome.CornerRadius = maximized ? new CornerRadius(0) : new CornerRadius(12);
-        }
-        ApplyWindowCornerPreference();
-    }
 
     private void ApplyWindowCornerPreference()
     {

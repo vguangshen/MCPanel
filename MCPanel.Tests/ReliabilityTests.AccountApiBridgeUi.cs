@@ -82,8 +82,6 @@ public sealed partial class ReliabilityTests
     {
         RunAccountApiUiTest((window, page, root) =>
         {
-            window.Width = 1280;
-            window.Height = 820;
             page.ApplySnapshot(AccountUiSnapshot(root));
             RenderAccountUi(window);
             Assert.IsTrue(page.RuntimeState.IsVisible);
@@ -111,7 +109,7 @@ public sealed partial class ReliabilityTests
                 CollectionAssert.Contains(labels, "MySQL");
                 CollectionAssert.Contains(labels, "SQL Server");
                 CollectionAssert.Contains(labels, healthy ? "18 ms" : "连接超时");
-                SaveVectorIconPreview(window, 1280, 820, healthy ? "account-light-online" : "account-light-degraded");
+                SaveVectorIconPreview(window, 800, 632, healthy ? "account-light-online" : "account-light-degraded");
             }
 
             page.ApplySnapshot(AccountUiSnapshot(root, reachable: false));
@@ -119,15 +117,13 @@ public sealed partial class ReliabilityTests
             Assert.AreEqual("Offline", page.ServiceStatusKind);
             Assert.AreNotEqual("本地桥接在线", page.RuntimeState.Text);
 
-            window.Width = 600;
-            window.Height = 632;
             page.ApplySnapshot(AccountUiSnapshot(root, enabled: false));
             RenderAccountUi(window);
             Assert.AreEqual("未启用", page.RuntimeState.Text);
             Assert.AreEqual(false, page.ServiceToggle.IsChecked);
             Assert.IsFalse(page.DetectButton.IsEnabled);
             Assert.AreEqual(0, page.Providers.Count);
-            SaveVectorIconPreview(window, 600, 632, "account-narrow-disabled");
+            SaveVectorIconPreview(window, 800, 632, "account-disabled");
         });
     }
 
@@ -136,8 +132,6 @@ public sealed partial class ReliabilityTests
     {
         RunAccountApiUiTest((window, page, root) =>
         {
-            window.Width = 1024;
-            window.Height = 720;
             var online = AccountUiSnapshot(root);
             page.ApplySnapshot(online);
             RenderAccountUi(window);

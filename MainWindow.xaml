@@ -10,11 +10,11 @@
         Icon="Assets/AppIcon/mcpanel-logo.ico"
         Width="800"
         Height="632"
-        MinWidth="600"
-        MinHeight="360"
+        MinWidth="800" MaxWidth="800"
+        MinHeight="632" MaxHeight="632"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
-        ResizeMode="CanResize"
+        ResizeMode="CanMinimize"
         FocusManager.FocusedElement="{Binding ElementName=HomeNavButton}"
         PreviewMouseLeftButtonDown="MainWindow_PreviewMouseLeftButtonDown"
         SnapsToDevicePixels="True"
@@ -24,7 +24,7 @@
         Background="{DynamicResource PageBrush}">
         <shell:WindowChrome.WindowChrome>
             <shell:WindowChrome CaptionHeight="0"
-                                ResizeBorderThickness="6"
+                                ResizeBorderThickness="0"
                                 GlassFrameThickness="0"
                                 CornerRadius="12"
                                 UseAeroCaptionButtons="False" />
@@ -46,8 +46,8 @@
                  HorizontalAlignment="Center"
                  VerticalAlignment="Center">
         <Grid x:Name="DesignSurface"
-              Width="1280"
-              Height="820"
+              Width="800"
+              Height="632"
               HorizontalAlignment="Stretch"
               VerticalAlignment="Stretch"
               FocusManager.IsFocusScope="True"
@@ -115,8 +115,6 @@
                     <StackPanel x:Name="HeaderWindowButtons" Orientation="Horizontal" VerticalAlignment="Top">
                         <Button Style="{StaticResource TitleBarButton}" Width="40" Content="&#xE921;" Click="Minimize_Click"
                                 ToolTip="最小化" AutomationProperties.Name="最小化" />
-                        <Button x:Name="MaximizeButton" Style="{StaticResource TitleBarButton}" Width="40" Content="&#xE922;" Click="Maximize_Click"
-                                ToolTip="最大化" AutomationProperties.Name="最大化" />
                         <Button Style="{StaticResource TitleBarButton}" Width="40" Content="&#xE8BB;" Click="Close_Click"
                                 ToolTip="关闭到托盘" AutomationProperties.Name="关闭到托盘" />
                     </StackPanel>

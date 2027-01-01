@@ -90,7 +90,7 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void TrayRestorePreservesMaximizedStateAndFillsViewport()
+    public void TrayRestoreRejectsMaximizationAndPreservesMinimizeSupport()
     {
         RunTraySta(() =>
         {
@@ -101,21 +101,13 @@ public sealed partial class ReliabilityTests
                 window.WindowState = WindowState.Maximized;
                 window.Hide();
                 App.RestoreAndActivate(window);
-                Assert.AreEqual(WindowState.Maximized, window.WindowState);
-                window.WindowState = WindowState.Normal;
-                foreach (var width in new[] { 1024d, 1440d, 1280d })
-                {
-                    window.Hide();
-                    window.Width = width;
-                    window.Height = 720;
-                    App.RestoreAndActivate(window);
-                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                    window.UpdateLayout();
-                    var viewport = (Viewbox)window.FindName("MainViewbox");
-                    var surface = (Grid)window.FindName("DesignSurface");
-                    Assert.AreEqual(viewport.ActualWidth, surface.ActualWidth, 1d);
-                    Assert.AreEqual(viewport.ActualHeight, surface.ActualHeight, 1d);
-                }
+                Assert.AreEqual(WindowState.Normal, window.WindowState);
+                Assert.AreEqual(ResizeMode.CanMinimize, window.ResizeMode);
+                Assert.IsNull(window.FindName("MaximizeButton"));
+                var surface = (Grid)window.FindName("DesignSurface");
+                window.UpdateLayout();
+                Assert.AreEqual(800d, surface.ActualWidth, 1d);
+                Assert.AreEqual(632d, surface.ActualHeight, 1d);
                 window.WindowState = WindowState.Minimized;
                 App.RestoreAndActivate(window);
                 Assert.AreEqual(WindowState.Normal, window.WindowState);

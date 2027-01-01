@@ -16,7 +16,6 @@ public sealed partial class ReliabilityTests
             var window = CreateUiTestWindow();
             try
             {
-                window.Width = 1200; window.Height = 760;
                 window.Show();
                 WaitOnDispatcher(System.Threading.Tasks.Task.Delay(1500));
                 window.UpdateLayout();

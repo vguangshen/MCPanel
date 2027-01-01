@@ -31,7 +31,6 @@ public sealed partial class ReliabilityTests
             var window = CreateUiTestWindow();
             try
             {
-                window.Width = 1280; window.Height = 800;
                 window.Show();
                 WaitOnDispatcher(System.Threading.Tasks.Task.Delay(1500)); // let the window finish loading before navigating
                 var model = (MainViewModel)window.DataContext;

@@ -56,8 +56,6 @@ public partial class ReliabilityTests
             try
             {
                 window.Show();
-                window.Width = 1024;
-                window.Height = 640;
                 var progress = ((MainViewModel)window.DataContext).InstallationProgress;
                 progress.BeginUninstall(new ProductItem("UI-PROBE", "卸载界面测试", "测试", string.Empty, ProductSource.Online));
                 progress.ReportUninstallProgress(new ProductUninstallProgress(78,

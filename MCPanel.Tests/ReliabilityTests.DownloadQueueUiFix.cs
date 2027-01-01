@@ -38,8 +38,6 @@ public sealed partial class ReliabilityTests
             var window = CreateUiTestWindow();
             try
             {
-                window.Width = 1280;
-                window.Height = 820;
                 window.Show();
                 ((FrameworkElement)window.FindName("HomePage")).Visibility = Visibility.Collapsed;
                 ((FrameworkElement)window.FindName("ProductsPage")).Visibility = Visibility.Visible;
@@ -67,7 +65,7 @@ public sealed partial class ReliabilityTests
                 Assert.AreEqual(progress.ActiveQueueCount.ToString(), badge.Text, "角标应显示当前任务数，不能因绑定失效而显示为空。");
                 StringAssert.StartsWith(badge.FontFamily.Source, "Segoe UI");
 
-                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(1280, 820, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(800, 632, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
                 bitmap.Render(window);
                 var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
                 encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));

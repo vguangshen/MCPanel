@@ -39,7 +39,7 @@ try {
         Get-Verified 'jdk' $jdk.link 'SHA256' $jdk.checksum
     }
     $env:MCPANEL_NGINX_TOMCAT_ROOT = $BundleRoot
-    & dotnet test MCPanel.Tests/MCPanel.Tests.csproj --configuration Release --framework net462 --no-build --filter 'TestCategory=NginxTomcatIntegration' --logger 'console;verbosity=normal'
+    & dotnet test MCPanel.Tests/MCPanel.Tests.csproj --configuration Release --framework net462 --no-build --filter 'TestCategory=NginxTomcatIntegration' --logger 'console;verbosity=detailed'
     if ($LASTEXITCODE -ne 0) { throw 'Real nginx + Tomcat subdirectory validation failed.' }
 }
 finally {

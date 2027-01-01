@@ -83,8 +83,6 @@ public sealed partial class ReliabilityTests
             var window = CreateUiTestWindow();
             try
             {
-                window.Width = 800;
-                window.Height = 632;
                 window.Show();
                 window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 var page = (RustDeskPage)window.FindName("RustDeskPageControl");
@@ -118,18 +116,15 @@ public sealed partial class ReliabilityTests
                 Assert.IsTrue(page.CanInstall);
                 Assert.IsTrue(page.InstallButton.IsVisible);
                 SaveVectorIconPreview(window, 800, 632, "remote-install");
-                window.Width = 600;
                 page.ApplySnapshot(new RustDeskSnapshot(true, true, true, "1.5.3", "123456789", "", server, false, true, null, DateTime.Now)
                 { SessionCount = 0, Online = true }, "demo-password");
                 Render();
                 Assert.AreEqual(System.Windows.Visibility.Collapsed, page.RetryVisibility);
                 Assert.IsFalse(page.InstallButton.IsVisible);
                 Assert.AreEqual("demo-password", page.PasswordDisplayText, "The fixed password shows without a click.");
-                SaveVectorIconPreview(window, 600, 632, "remote-narrow");
+                SaveVectorIconPreview(window, 800, 632, "remote-connected");
 
                 // 链接远程: active, expired and turned off.
-                window.Width = 820;
-                window.Height = 1040;
                 page.ApplySnapshot(new RustDeskSnapshot(true, true, true, "1.5.3", "123456789", "", server, false, true, null, DateTime.Now)
                 { SessionCount = 0, Online = true }, "482913");
                 const string url = "https://rustdesk.mcgo.app:18843/?id=123456789#k=AbCdEfGhIjKlMnOpQrStUvWxYz012345";
@@ -139,18 +134,16 @@ public sealed partial class ReliabilityTests
                 Assert.IsTrue(page.RemoteLinkCard.IsVisible);
                 Assert.AreEqual("Active", page.LinkState);
                 Assert.IsTrue(page.IsValidity168);
-                SaveVectorIconPreview(window, 820, 1040, "remote-link-active");
+                SaveVectorIconPreview(window, 800, 632, "remote-link-active");
                 page.PreviewLink(new RustDeskRemoteLink(url, DateTime.UtcNow.AddHours(-2), 24));
                 Render();
                 Assert.AreEqual("Expired", page.LinkState);
                 Assert.AreEqual("续期 1 天", page.RenewText);
-                SaveVectorIconPreview(window, 820, 1040, "remote-link-expired");
+                SaveVectorIconPreview(window, 800, 632, "remote-link-expired");
                 page.PreviewLink(null);
                 Render();
                 Assert.AreEqual("None", page.LinkState);
-                SaveVectorIconPreview(window, 820, 1040, "remote-link-off");
-                window.Width = 600;
-                window.Height = 632;
+                SaveVectorIconPreview(window, 800, 632, "remote-link-off");
 
                 page.PageScroll.MaxHeight = 120;
                 Render();

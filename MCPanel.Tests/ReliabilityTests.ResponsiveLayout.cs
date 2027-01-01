@@ -14,7 +14,7 @@ namespace MCPanel.Tests;
 public sealed partial class ReliabilityTests
 {
     [TestMethod]
-    public void NarrowPagesReflowWithoutHorizontalOverflowAndRestoreColumns()
+    public void FixedPanelPagesKeepToolbarsAndCardsInsideTheDefaultWidth()
     {
         RunWebsiteUiTest(() =>
         {
@@ -24,46 +24,40 @@ public sealed partial class ReliabilityTests
                 window.Show();
                 var model = (MainViewModel)window.DataContext;
                 var logs = (LogViewerPage)window.FindName("LogViewerPageControl");
-                foreach (var width in new[] { 760d, 600d, 1280d })
+                const double width = 800d;
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                window.UpdateLayout();
+                const int expectedColumns = 2;
+                Assert.AreEqual(3, model.EnvironmentColumnCount);
+                Assert.AreEqual(3, model.HomeServiceColumnCount);
+                Assert.IsTrue(model.VisibleProductRows.Count > 0, "软件列表应包含测试产品。");
+                Assert.AreEqual(expectedColumns, model.VisibleProductRows[0].Items.Count, $"{width} DIP 下首行软件数量不符。");
+                foreach (var row in model.VisibleProductRows)
                 {
-                    window.Width = width;
-                    window.Height = 500d;
-                    window.UpdateLayout();
-                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                    window.UpdateLayout();
-                    // The navigation is in the header, so pages get the full width
-                    // (minus 32 DIP margins): 600 -> 568, 760 -> 728, 1280 -> 1232.
-                    var expectedColumns = width == 600d ? 1 : width == 760d ? 2 : 3;
-                    Assert.AreEqual(width == 600d ? 2 : expectedColumns, model.EnvironmentColumnCount);
-                    Assert.AreEqual(expectedColumns, model.HomeServiceColumnCount);
-                    Assert.IsTrue(model.VisibleProductRows.Count > 0, "软件列表应包含测试产品。");
-                    Assert.AreEqual(expectedColumns, model.VisibleProductRows[0].Items.Count, $"{width} DIP 下首行软件数量不符。");
-                    foreach (var row in model.VisibleProductRows)
-                    {
-                        Assert.AreEqual(expectedColumns >= 2 ? 1d : 0d, row.SecondColumnWidth.Value);
-                        Assert.AreEqual(expectedColumns >= 3 ? 1d : 0d, row.ThirdColumnWidth.Value);
-                    }
-
-                    // Page toolbars have no title to wrap under, so the search
-                    // boxes stay on one row and keep a usable width at every size.
-                    var siteSearch = (FrameworkElement)window.FindName("WebsiteSearchHost");
-                    Assert.AreEqual(0, Grid.GetRow(siteSearch));
-                    var productSearch = (FrameworkElement)window.FindName("ProductsSearchHost");
-                    Assert.AreEqual(0, Grid.GetRow(productSearch));
-                    var storeStatus = (FrameworkElement)window.FindName("ProductStoreStatusText");
-                    Assert.AreEqual(width < 1000d ? Visibility.Collapsed : Visibility.Visible, storeStatus.Visibility,
-                        "窄窗口的产品工具栏应隐藏状态文字，为搜索框留出空间。");
-
-                    logs.Visibility = Visibility.Visible;
-                    window.UpdateLayout();
-                    var logScroll = (ScrollViewer)logs.FindName("LogPageScroll");
-                    var logActions = (FrameworkElement)logs.FindName("LogActions");
-                    Assert.IsTrue(logScroll.ExtentWidth <= logScroll.ViewportWidth + 2d,
-                        $"{width} DIP 的日志页面出现横向溢出。");
-                    Assert.AreEqual(logScroll.ActualWidth < 760d ? 1 : 0, Grid.GetRow(logActions),
-                        "窄屏时日志操作按钮应换到文件列表下方。");
-                    logs.Visibility = Visibility.Collapsed;
+                    Assert.AreEqual(expectedColumns >= 2 ? 1d : 0d, row.SecondColumnWidth.Value);
+                    Assert.AreEqual(expectedColumns >= 3 ? 1d : 0d, row.ThirdColumnWidth.Value);
                 }
+
+                // Page toolbars have no title to wrap under, so the search
+                // boxes stay on one row and stay usable at the fixed width.
+                var siteSearch = (FrameworkElement)window.FindName("WebsiteSearchHost");
+                Assert.AreEqual(0, Grid.GetRow(siteSearch));
+                var productSearch = (FrameworkElement)window.FindName("ProductsSearchHost");
+                Assert.AreEqual(0, Grid.GetRow(productSearch));
+                var storeStatus = (FrameworkElement)window.FindName("ProductStoreStatusText");
+                Assert.AreEqual(Visibility.Collapsed, storeStatus.Visibility,
+                    "固定窗口的产品工具栏应隐藏状态文字，为搜索框留出空间。");
+
+                logs.Visibility = Visibility.Visible;
+                window.UpdateLayout();
+                var logScroll = (ScrollViewer)logs.FindName("LogPageScroll");
+                var logActions = (FrameworkElement)logs.FindName("LogActions");
+                Assert.IsTrue(logScroll.ExtentWidth <= logScroll.ViewportWidth + 2d,
+                    $"{width} DIP 的日志页面出现横向溢出。");
+                Assert.AreEqual(logScroll.ActualWidth < 760d ? 1 : 0, Grid.GetRow(logActions),
+                    "日志操作按钮应按列表宽度排列。");
+                logs.Visibility = Visibility.Collapsed;
             }
             finally { window.Close(); }
         });
@@ -74,8 +68,6 @@ public sealed partial class ReliabilityTests
     {
         RunAccountApiUiTest((window, page, root) =>
         {
-            window.Width = 800;
-            window.Height = 632;
             page.ApplySnapshot(new AccountApiSnapshot
             {
                 Configuration = AccountUiSnapshot(root, bind: "0.0.0.0", port: 18888).Configuration,
@@ -99,63 +91,52 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void AccountPageReflowsAndRecoversAcrossRepeatedResize()
+    public void AccountPageKeepsPanelsAlignedAndActionsReachable()
     {
         RunAccountApiUiTest((window, page, root) =>
         {
             page.ApplySnapshot(AccountUiSnapshot(root, secondDatabaseHealthy: false, bind: "0.0.0.0", port: 18888));
-            foreach (var width in new[] { 800d, 1280d, 1024d, 600d, 800d, 760d, 600d, 1280d })
+            const double width = 800d;
+            var scroll = page.PageScroll;
+            scroll.ScrollToTop();
+            RenderAccountUi(window);
+            Rect Bounds(FrameworkElement element) =>
+                element.TransformToAncestor(page).TransformBounds(new Rect(element.RenderSize));
+            var top = Bounds(page.ControlBar);
+            var left = Bounds(page.ConnectionPanel);
+            var right = Bounds(page.DiagnosticsPanel);
+            Assert.IsTrue(top.Bottom < left.Top && top.Width >= left.Width, $"控制栏位置不正确 {width}");
+            Assert.IsTrue(left.Right < right.Left && right.Right <= page.ActualWidth + 1, $"面板未并排显示 {width}");
+            Assert.AreEqual(left.Top, right.Top, 1);
+            Assert.AreEqual(left.Bottom, right.Bottom, 1);
+            Assert.IsTrue(scroll.ScrollableHeight <= 1, $"常规尺寸不应需要整页滚动 {width}");
+            Assert.IsTrue(page.LogText.ActualHeight >= 80, $"日志可视区域过小 {width}");
+            Assert.IsTrue(left.Contains(Bounds(page.PortButton)) && left.Contains(Bounds(page.SecretToggleButton)));
+            Assert.IsTrue(right.Contains(Bounds(page.DetectButton)) && right.Contains(Bounds(page.LogText)));
+            SaveVectorIconPreview(window, 800, 632, "account-default-panels");
+            Assert.IsTrue(scroll.ViewportWidth > 0 && scroll.ExtentWidth <= scroll.ViewportWidth + 1d,
+                $"{width} DIP 下账号 API 不应产生横向溢出。");
+            foreach (var action in new FrameworkElement[] { page.ServiceToggle, page.PortButton,
+                         page.DetectButton, page.SecretToggleButton, page.DetailsButton })
             {
-                window.Width = width;
-                window.Height = width <= 800d ? 632d : 720d;
-                var scroll = page.PageScroll;
-                scroll.ScrollToTop();
-                RenderAccountUi(window);
-                Rect Bounds(FrameworkElement element) =>
-                    element.TransformToAncestor(page).TransformBounds(new Rect(element.RenderSize));
-                var top = Bounds(page.ControlBar);
-                var left = Bounds(page.ConnectionPanel);
-                var right = Bounds(page.DiagnosticsPanel);
-                Assert.IsTrue(top.Bottom < left.Top && top.Width >= left.Width, $"控制栏位置不正确 {width}");
-                if (width == 600d)
-                {
-                    Assert.IsTrue(right.Top > left.Bottom && scroll.ScrollableHeight > 0, "窄窗口面板应上下排列。");
-                }
-                else
-                {
-                    Assert.IsTrue(left.Right < right.Left && right.Right <= page.ActualWidth + 1, $"面板未并排显示 {width}");
-                    Assert.AreEqual(left.Top, right.Top, 1);
-                    Assert.AreEqual(left.Bottom, right.Bottom, 1);
-                    Assert.IsTrue(scroll.ScrollableHeight <= 1, $"常规尺寸不应需要整页滚动 {width}");
-                    Assert.IsTrue(page.LogText.ActualHeight >= 80, $"日志可视区域过小 {width}");
-                    Assert.IsTrue(left.Contains(Bounds(page.PortButton)) && left.Contains(Bounds(page.SecretToggleButton)));
-                    Assert.IsTrue(right.Contains(Bounds(page.DetectButton)) && right.Contains(Bounds(page.LogText)));
-                }
-                if (width == 800d) SaveVectorIconPreview(window, 800, 632, "account-default-panels");
-                Assert.IsTrue(scroll.ViewportWidth > 0 && scroll.ExtentWidth <= scroll.ViewportWidth + 1d,
-                    $"{width} DIP 下账号 API 不应产生横向溢出。");
-                foreach (var action in new FrameworkElement[] { page.ServiceToggle, page.PortButton,
-                             page.DetectButton, page.SecretToggleButton, page.DetailsButton })
-                {
-                    Assert.IsTrue(action.IsVisible && action.ActualWidth > 0 && action.ActualHeight > 0, action.Name);
-                    var bounds = action.TransformToAncestor(page).TransformBounds(new Rect(action.RenderSize));
-                    Assert.IsTrue(bounds.Left >= -1 && bounds.Right <= page.ActualWidth + 1,
-                        $"{width} DIP 下 {action.Name} 不应被页面边缘裁切。");
-                }
-
-                scroll.ScrollToBottom();
-                RenderAccountUi(window);
-                Assert.AreEqual(top, Bounds(page.ControlBar), "控制栏应固定在顶部。");
-                var log = page.LogCard;
-                var bottom = log.TransformToAncestor(scroll).Transform(new Point(0d, log.ActualHeight));
-                Assert.IsTrue(log.IsVisible && bottom.Y > 0d && bottom.Y <= scroll.ActualHeight + 1d,
-                    $"{width} DIP 下日志卡片底部必须可以通过纵向滚动到达。");
+                Assert.IsTrue(action.IsVisible && action.ActualWidth > 0 && action.ActualHeight > 0, action.Name);
+                var bounds = action.TransformToAncestor(page).TransformBounds(new Rect(action.RenderSize));
+                Assert.IsTrue(bounds.Left >= -1 && bounds.Right <= page.ActualWidth + 1,
+                    $"{width} DIP 下 {action.Name} 不应被页面边缘裁切。");
             }
+
+            scroll.ScrollToBottom();
+            RenderAccountUi(window);
+            Assert.AreEqual(top, Bounds(page.ControlBar), "控制栏应固定在顶部。");
+            var log = page.LogCard;
+            var bottom = log.TransformToAncestor(scroll).Transform(new Point(0d, log.ActualHeight));
+            Assert.IsTrue(log.IsVisible && bottom.Y > 0d && bottom.Y <= scroll.ActualHeight + 1d,
+                $"{width} DIP 下日志卡片底部必须可以通过纵向滚动到达。");
         });
     }
 
     [TestMethod]
-    public void MainWindowResponsiveSurfaceUsesNativeScaleAtEverySupportedSize()
+    public void MainWindowUsesFixedLogicalSurfaceAndNativeTextRendering()
     {
         Exception? failure = null;
         var completed = new ManualResetEventSlim();
@@ -172,41 +153,32 @@ public sealed partial class ReliabilityTests
                     .GetValue(window) as DispatcherTimer;
                 timer?.Stop();
 
-                var sizes = new[]
+                var size = ResponsiveWindowSizing.DefaultWindowSize;
+                Assert.AreEqual(window.MinWidth, window.MaxWidth);
+                Assert.AreEqual(window.MinHeight, window.MaxHeight);
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                window.UpdateLayout();
+
+                var viewbox = (Viewbox)window.FindName("MainViewbox");
+                var surface = (Grid)window.FindName("DesignSurface");
+
+                Assert.AreEqual(size.Width, surface.ActualWidth, 1d);
+                Assert.AreEqual(size.Height, surface.ActualHeight, 1d);
+                if (viewbox.Stretch == Stretch.None)
                 {
-                    new Size(1088d, 643d),
-                    new Size(1024d, 640d),
-                    new Size(1440d, 900d),
-                    new Size(1600d, 820d),
-                    new Size(1280d, 1000d)
-                };
-
-                foreach (var size in sizes)
-                {
-                    window.WindowState = WindowState.Normal;
-                    window.Width = size.Width;
-                    window.Height = size.Height;
-                    window.UpdateLayout();
-                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                    window.UpdateLayout();
-
-                    var viewbox = (Viewbox)window.FindName("MainViewbox");
-                    var surface = (Grid)window.FindName("DesignSurface");
-
-                    Assert.AreEqual(Stretch.None, viewbox.Stretch,
-                        "主窗口不得再整体缩放视觉树，否则小字号会落在非整数像素上。");
-                    Assert.AreEqual(HorizontalAlignment.Stretch, viewbox.HorizontalAlignment);
-                    Assert.AreEqual(VerticalAlignment.Stretch, viewbox.VerticalAlignment);
-                    Assert.AreEqual(viewbox.ActualWidth, surface.ActualWidth, 1.0d,
-                        $"{size.Width}x{size.Height} 下设计面必须按 1:1 填满视口宽度。");
-                    Assert.AreEqual(viewbox.ActualHeight, surface.ActualHeight, 1.0d,
-                        $"{size.Width}x{size.Height} 下设计面必须按 1:1 填满视口高度。");
-
-                    Assert.AreEqual(TextFormattingMode.Display, TextOptions.GetTextFormattingMode(surface));
-                    Assert.AreEqual(TextRenderingMode.ClearType, TextOptions.GetTextRenderingMode(surface));
-                    Assert.AreEqual(TextHintingMode.Fixed, TextOptions.GetTextHintingMode(surface));
-                    Assert.AreEqual(ClearTypeHint.Enabled, RenderOptions.GetClearTypeHint(surface));
+                    Assert.AreEqual(viewbox.ActualWidth, surface.ActualWidth, 1d);
+                    Assert.AreEqual(viewbox.ActualHeight, surface.ActualHeight, 1d);
                 }
+                else Assert.AreEqual(Stretch.Uniform, viewbox.Stretch);
+                Assert.AreEqual(HorizontalAlignment.Stretch, viewbox.HorizontalAlignment);
+                Assert.AreEqual(VerticalAlignment.Stretch, viewbox.VerticalAlignment);
+
+
+                Assert.AreEqual(TextFormattingMode.Display, TextOptions.GetTextFormattingMode(surface));
+                Assert.AreEqual(TextRenderingMode.ClearType, TextOptions.GetTextRenderingMode(surface));
+                Assert.AreEqual(TextHintingMode.Fixed, TextOptions.GetTextHintingMode(surface));
+                Assert.AreEqual(ClearTypeHint.Enabled, RenderOptions.GetClearTypeHint(surface));
 
                 var contentHost = (Grid)((FrameworkElement)window.FindName("PageFocusSentinel")).Parent;
                 var accountPage = (FrameworkElement)window.FindName("AccountApiPageControl");
@@ -251,8 +223,6 @@ public sealed partial class ReliabilityTests
             {
                 window = CreateUiTestWindow();
                 window.Show();
-                window.Width = 1024d;
-                window.Height = 640d;
                 window.UpdateLayout();
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                 window.UpdateLayout();
@@ -267,7 +237,7 @@ public sealed partial class ReliabilityTests
                 Assert.AreEqual(Orientation.Horizontal, navItems.Orientation, "顶部导航应横向排列。");
                 Assert.IsTrue(navItems.Children.OfType<RadioButton>().All(button =>
                         !string.IsNullOrEmpty(button.Content as string)),
-                    "1024 宽度下顶部导航应显示文字标签。");
+                    "默认面板应显示导航文字。");
                 var lastNav = navItems.Children.OfType<RadioButton>().Last();
                 var lastRight = lastNav.TransformToAncestor(header).Transform(new Point(lastNav.ActualWidth, 0d)).X;
                 Assert.IsTrue(lastRight <= header.ActualWidth - 120d, "导航不能压到右上角窗口按钮。");
@@ -277,7 +247,7 @@ public sealed partial class ReliabilityTests
 
                 var pageSentinel = (Border)window.FindName("PageFocusSentinel");
                 Assert.AreEqual(new Thickness(16d), ((Grid)pageSentinel.Parent).Margin,
-                    "低高度或窄窗口应减少内容边距。");
+                    "固定窗口应保留紧凑内容边距。");
 
                 var homePage = (ScrollViewer)window.FindName("HomePage");
                 Assert.IsNull(window.FindName("HomeSystemSummaryCard"),
@@ -300,8 +270,9 @@ public sealed partial class ReliabilityTests
                     Assert.IsTrue(row.ActualHeight > 20d && bottom <= resourceCard.ActualHeight + 0.5d,
                         "每个磁盘行都必须完整显示在资源卡片内。");
                 }
+                SaveVectorIconPreview(window, 800, 632, "home-fixed");
                 Assert.IsTrue(homePage.ExtentHeight <= homePage.ViewportHeight + 3d,
-                    $"1024x640 首页正常状态不应出现整页滚动；Extent={homePage.ExtentHeight}, Viewport={homePage.ViewportHeight}。");
+                    $"首页不应出现整页滚动；Extent={homePage.ExtentHeight}, Viewport={homePage.ViewportHeight}。");
 
                 var environmentNav = navItems.Children
                     .OfType<RadioButton>()
@@ -313,7 +284,7 @@ public sealed partial class ReliabilityTests
 
                 var environmentPage = (Grid)window.FindName("EnvironmentPage");
                 var environmentItems = (ItemsControl)window.FindName("EnvironmentItemsControl");
-                Assert.IsTrue(environmentPage.ActualWidth >= 880d,
+                Assert.AreEqual(pageSentinelHost.ActualWidth, environmentPage.ActualWidth, 1d,
                     $"顶部导航时环境页应获得足够横向空间；实际 {environmentPage.ActualWidth:N1}。");
                 Assert.AreEqual(6, environmentItems.Items.Count);
 
@@ -351,7 +322,7 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void CompactShellRestoresFullNavigationAtWideSize()
+    public void FixedPanelNavigationRemainsCenteredAndClearOfWindowButtons()
     {
         Exception? failure = null;
         var completed = new ManualResetEventSlim();
@@ -363,60 +334,31 @@ public sealed partial class ReliabilityTests
                 window = CreateUiTestWindow();
                 window.Show();
 
-                var applyResponsiveLayout = typeof(MainWindow).GetMethod(
-                    "ApplyResponsiveLayout",
-                    BindingFlags.Instance | BindingFlags.NonPublic);
-                Assert.IsNotNull(applyResponsiveLayout, "必须存在主窗口响应式布局入口。");
-
                 var navItems = (StackPanel)window.FindName("NavItemsPanel");
                 var brandText = (TextBlock)window.FindName("HeaderBrandText");
                 bool IconOnly() => navItems.Children.OfType<RadioButton>().All(button =>
                     string.IsNullOrEmpty(button.Content as string));
 
-                // The default ITMC-size window (800) keeps labels and the brand text.
-                applyResponsiveLayout!.Invoke(window, new object[] { 800d, 632d });
                 window.UpdateLayout();
                 Assert.IsFalse(IconOnly(), "默认 800 宽度的顶部导航应显示文字标签。");
                 Assert.AreEqual(Visibility.Visible, brandText.Visibility);
-
-                applyResponsiveLayout.Invoke(window, new object[] { 560d, 480d });
-                window.UpdateLayout();
-                Assert.IsTrue(IconOnly(), "很窄的窗口中顶部导航应只显示图标。");
-                Assert.AreEqual(Visibility.Collapsed, brandText.Visibility, "很窄的窗口应隐藏品牌文字。");
-                Assert.IsTrue(navItems.Children.OfType<RadioButton>().All(button =>
-                        !string.IsNullOrEmpty(button.ToolTip as string) &&
-                        !string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(button))),
-                    "仅图标导航必须保留提示文字和无障碍名称。");
-
-                // Sweep the whole width range, growing and shrinking: the tiles stay
-                // centred on the header and never touch the brand or window buttons.
                 var header = (FrameworkElement)window.FindName("HeaderBar");
                 var rail = (FrameworkElement)window.FindName("NavRail");
                 var brand = (FrameworkElement)window.FindName("HeaderBrand");
                 var windowButtons = (FrameworkElement)window.FindName("HeaderRightArea");
                 double Left(FrameworkElement element) => element.TransformToAncestor(header).Transform(new Point(0d, 0d)).X;
-                var widths = Enumerable.Range(0, 21).Select(step => 600d + step * 50d).ToList();
-                widths.AddRange(Enumerable.Reverse(widths));
-                foreach (var width in widths)
-                {
-                    applyResponsiveLayout.Invoke(window, new object[] { width, 632d });
-                    window.UpdateLayout();
-                    var railLeft = Left(rail);
-                    var railRight = railLeft + rail.ActualWidth;
-                    Assert.AreEqual(header.ActualWidth / 2d, railLeft + rail.ActualWidth / 2d, 1d,
-                        $"{width} 宽度下顶部导航应在窗口居中。");
-                    Assert.IsTrue(railLeft >= Left(brand) + brand.ActualWidth - 0.5d,
-                        $"{width} 宽度下顶部导航不能压住左侧图标。");
-                    Assert.IsTrue(railRight <= Left(windowButtons) + 0.5d,
-                        $"{width} 宽度下顶部导航不能压住右侧工具区和窗口按钮。");
-                    Assert.AreEqual(rail.ActualWidth, navItems.ActualWidth, 0.5d,
-                        $"{width} 宽度下导航项不能被裁切。");
-                }
-
-                applyResponsiveLayout.Invoke(window, new object[] { 1440d, 900d });
+                const double width = 800d;
                 window.UpdateLayout();
-                Assert.IsFalse(IconOnly(), "从紧凑窗口恢复宽窗口后必须恢复导航文字。");
-                Assert.AreEqual(Visibility.Visible, brandText.Visibility);
+                var railLeft = Left(rail);
+                var railRight = railLeft + rail.ActualWidth;
+                Assert.AreEqual(header.ActualWidth / 2d, railLeft + rail.ActualWidth / 2d, 1d,
+                    $"{width} 宽度下顶部导航应在窗口居中。");
+                Assert.IsTrue(railLeft >= Left(brand) + brand.ActualWidth - 0.5d,
+                    $"{width} 宽度下顶部导航不能压住左侧图标。");
+                Assert.IsTrue(railRight <= Left(windowButtons) + 0.5d,
+                    $"{width} 宽度下顶部导航不能压住右侧工具区和窗口按钮。");
+                Assert.AreEqual(rail.ActualWidth, navItems.ActualWidth, 0.5d,
+                    $"{width} 宽度下导航项不能被裁切。");
 
                 Assert.IsNull(window.FindName("SettingsPage"), "面板设置已改为顶部齿轮按钮打开的弹窗。");
                 var gear = (FrameworkElement)window.FindName("PanelSettingsButton");
@@ -436,10 +378,10 @@ public sealed partial class ReliabilityTests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
 
-        Assert.IsTrue(completed.Wait(TimeSpan.FromSeconds(20)), "宽窄窗口恢复测试超时。");
+        Assert.IsTrue(completed.Wait(TimeSpan.FromSeconds(20)), "固定面板导航测试超时。");
         if (failure is not null)
         {
-            Assert.Fail($"宽窄窗口恢复验证失败：{failure}");
+            Assert.Fail($"固定面板导航验证失败：{failure}");
         }
     }
 

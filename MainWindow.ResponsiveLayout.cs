@@ -8,7 +8,6 @@ namespace MCPanel;
 
 public partial class MainWindow
 {
-    private const double ResponsiveLayoutEpsilon = 0.5d;
     private const double CompactShellBreakpoint = 1180d;
     /// <summary>Below this width the products toolbar hides its status text.</summary>
     private const double ProductsStatusTextBreakpoint = 1000d;
@@ -32,36 +31,10 @@ public partial class MainWindow
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
     {
         base.OnRenderSizeChanged(sizeInfo);
-        ApplyResponsiveLayout(sizeInfo.NewSize.Width, sizeInfo.NewSize.Height);
+        ApplyResponsiveLayout();
     }
 
-    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
-    {
-        base.OnPropertyChanged(e);
-
-        if ((e.Property == WidthProperty || e.Property == HeightProperty) &&
-            IsInitialized &&
-            !_applyingResponsiveLayout)
-        {
-            // Maximized, Width/Height hold the restore size, not what is on screen.
-            if (WindowState != WindowState.Normal)
-            {
-                ApplyResponsiveLayout();
-                return;
-            }
-
-            var requestedWidth = e.Property == WidthProperty && e.NewValue is double width
-                ? width
-                : Width;
-            var requestedHeight = e.Property == HeightProperty && e.NewValue is double height
-                ? height
-                : Height;
-
-            ApplyResponsiveLayout(requestedWidth, requestedHeight);
-        }
-    }
-
-    private void ApplyResponsiveLayout(double requestedWidth = double.NaN, double requestedHeight = double.NaN)
+    private void ApplyResponsiveLayout()
     {
         if (_applyingResponsiveLayout || MainViewbox is null || DesignSurface is null)
         {
@@ -71,73 +44,31 @@ public partial class MainWindow
         _applyingResponsiveLayout = true;
         try
         {
-            MainViewbox.Stretch = Stretch.None;
+            if (_fitSmallScreen) MainViewbox.Stretch = Stretch.Uniform;
+            else MainViewbox.Stretch = Stretch.None;
             MainViewbox.StretchDirection = StretchDirection.Both;
             MainViewbox.HorizontalAlignment = HorizontalAlignment.Stretch;
             MainViewbox.VerticalAlignment = VerticalAlignment.Stretch;
 
-            var viewportWidth = IsUsableDimension(requestedWidth)
-                ? requestedWidth
-                : MainViewbox.ActualWidth > 1d
-                    ? MainViewbox.ActualWidth
-                    : Math.Max(1d, ActualWidth);
-            var viewportHeight = IsUsableDimension(requestedHeight)
-                ? requestedHeight
-                : MainViewbox.ActualHeight > 1d
-                    ? MainViewbox.ActualHeight
-                    : Math.Max(1d, ActualHeight);
-
-            // The design surface is laid out at the logical size and drawn
-            // UiScale times larger by its LayoutTransform, filling the window.
-            var logicalWidth = viewportWidth / _uiScale;
-            var logicalHeight = viewportHeight / _uiScale;
-            if (IsUsableDimension(logicalWidth) &&
-                Math.Abs(DesignSurface.Width - logicalWidth) > ResponsiveLayoutEpsilon)
-            {
-                DesignSurface.Width = logicalWidth;
-            }
-
-            if (IsUsableDimension(logicalHeight) &&
-                Math.Abs(DesignSurface.Height - logicalHeight) > ResponsiveLayoutEpsilon)
-            {
-                DesignSurface.Height = logicalHeight;
-            }
-
+            var design = ResponsiveWindowSizing.DefaultWindowSize;
+            DesignSurface.Width = design.Width;
+            DesignSurface.Height = design.Height;
             DesignSurface.MinWidth = 0d;
             DesignSurface.MinHeight = 0d;
-
             ConfigureNativeTextRendering();
             ConfigureRenderingPerformancePolicy();
 
-            var useActualSize = WindowState != WindowState.Normal;
-            var responsiveWidth = IsUsableDimension(requestedWidth)
-                ? requestedWidth
-                : !useActualSize && IsUsableDimension(Width)
-                    ? Width
-                    : viewportWidth;
-            var responsiveHeight = IsUsableDimension(requestedHeight)
-                ? requestedHeight
-                : !useActualSize && IsUsableDimension(Height)
-                    ? Height
-                    : viewportHeight;
-
-            responsiveWidth /= _uiScale;
-            responsiveHeight /= _uiScale;
-
-            var compactWidth = responsiveWidth < CompactShellBreakpoint;
-            var compactShell = compactWidth || responsiveHeight < CompactShellHeightBreakpoint;
+            var compactWidth = design.Width < CompactShellBreakpoint;
+            var compactShell = compactWidth || design.Height < CompactShellHeightBreakpoint;
             ApplyShellDensity(compactShell);
-            ApplyProductsHeaderDensity(responsiveWidth);
-            ApplyResponsivePageDensity(responsiveWidth, responsiveHeight);
+            ApplyProductsHeaderDensity(design.Width);
+            ApplyResponsivePageDensity(design.Width, design.Height);
         }
         finally
         {
             _applyingResponsiveLayout = false;
         }
     }
-
-    private static bool IsUsableDimension(double value) =>
-        value > 1d && !double.IsNaN(value) && !double.IsInfinity(value);
 
     private void ConfigureNativeTextRendering()
     {

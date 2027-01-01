@@ -93,8 +93,6 @@ public sealed partial class ReliabilityTests
             try
             {
                 window.Show();
-                window.Width = 1280d;
-                window.Height = 800d;
                 window.UpdateLayout();
                 var progress = ((MainViewModel)window.DataContext).InstallationProgress;
                 var toggle = (ToggleButton)window.FindName("TomcatAutoRestartToggle");

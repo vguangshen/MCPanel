@@ -147,8 +147,6 @@ public sealed partial class ReliabilityTests
             try
             {
                 window.FontFamily = new FontFamily("MCPanel-Intentionally-Unavailable-Font");
-                window.Width = 1280;
-                window.Height = 820;
                 window.Show();
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                 FindVisualChildren<RadioButton>(window).First(button => Equals(button.CommandParameter, "Sites")).IsChecked = true;
@@ -161,11 +159,11 @@ public sealed partial class ReliabilityTests
                         .Count(button => button.Tag is string glyph && PanelIconCatalog.Find(glyph) is not null &&
                                          FindVisualChildren<PanelIcon>(button).Any(icon => icon.Text == glyph)));
                     Assert.IsTrue(FindVisualChildren<PanelIcon>(window).Any(icon => icon.Text == "\uE921"));
-                    Assert.IsTrue(FindVisualChildren<PanelIcon>(window).Any(icon => icon.Text == "\uE922"));
+                    Assert.IsFalse(FindVisualChildren<PanelIcon>(window).Any(icon => icon.Text == "\uE922"), "固定窗口不应显示最大化图标。");
                     Assert.IsTrue(FindVisualChildren<PanelIcon>(window).Any(icon => icon.Text == "\uE8BB"));
                     Assert.IsTrue(FindVisualChildren<PanelIcon>(window).Any(icon => icon.Text == "\uE713"), "顶部工具区的设置齿轮必须渲染为矢量图标。");
                     Assert.IsFalse(FindVisualChildren<TextBlock>(window).Any(text => text.Text.Any(IsPrivateIconCharacter)));
-                    SaveVectorIconPreview(window, 1280, 820, dark ? "main-dark" : "main-light");
+                    SaveVectorIconPreview(window, 800, 632, dark ? "main-dark" : "main-light");
                 }
 
                 var gallery = new UniformGrid { Columns = 6, Width = 720, Height = 400, Background = Brushes.White };
@@ -193,8 +191,6 @@ public sealed partial class ReliabilityTests
             var window = CreateUiTestWindow();
             try
             {
-                window.Width = 1280;
-                window.Height = 820;
                 window.FontFamily = new FontFamily("MCPanel-Intentionally-Unavailable-Font");
                 window.Show();
                 // Let the initial ContentRendered navigation complete before
@@ -226,7 +222,7 @@ public sealed partial class ReliabilityTests
                         StringAssert.Contains(button.ToolTip.ToString()!, "翻转卡片");
                         Assert.IsTrue(FindVisualChildren<PanelIcon>(button).Any(icon => icon.Text == "\uE8AB"));
                     }
-                    SaveVectorIconPreview(window, 1280, 820, flipped ? "environment-back" : "environment-front");
+                    SaveVectorIconPreview(window, 800, 632, flipped ? "environment-back" : "environment-front");
                 }
             }
             finally { window.Close(); }

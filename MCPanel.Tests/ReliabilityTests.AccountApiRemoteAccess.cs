@@ -24,8 +24,6 @@ public sealed partial class ReliabilityTests
     {
         RunAccountApiUiTest((window, page, root) =>
         {
-            window.Width = 1024;
-            window.Height = 720;
             page.ApplySnapshot(new AccountApiSnapshot());
             RenderAccountUi(window);
             Assert.AreEqual("未配置", page.AccessScope.Text);
@@ -35,8 +33,6 @@ public sealed partial class ReliabilityTests
             Assert.AreEqual("127.0.0.1:8088", page.AddressText.Text);
             Assert.AreEqual("仅本机", page.AccessScope.Text);
 
-            window.Width = 800;
-            window.Height = 632;
             page.ApplySnapshot(AccountUiSnapshot(root, bind: "0.0.0.0", port: 18888));
             RenderAccountUi(window);
             Assert.IsNull(page.FindName("RemoteAccessButton"));
@@ -59,8 +55,6 @@ public sealed partial class ReliabilityTests
                 Assert.AreEqual("公网 IPv4", page.AccessScope.Text);
             }
             SaveVectorIconPreview(window, 800, 632, "account-auto-address");
-            window.Width = 1024;
-            window.Height = 720;
 
             page.ApplySnapshot(AccountUiSnapshot(root, bind: "2409:1234:5678::1", port: 18888));
             RenderAccountUi(window);
@@ -79,7 +73,7 @@ public sealed partial class ReliabilityTests
             Assert.IsTrue(page.AddressText.IsVisible && page.AccessScope.IsVisible);
             Assert.AreEqual("127.0.0.1:8088", page.AddressText.Text);
             Assert.AreEqual("权限不足，已回退本机", page.AccessScope.Text);
-            SaveVectorIconPreview(window, 1024, 720, "account-dark-fallback");
+            SaveVectorIconPreview(window, 800, 632, "account-dark-fallback");
         });
     }
 

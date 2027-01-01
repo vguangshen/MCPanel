@@ -10,7 +10,7 @@ namespace MCPanel.Tests;
 public sealed partial class ReliabilityTests
 {
     [TestMethod]
-    public void MainWindowEnvironmentRendersAtCompactAndFullSize()
+    public void MainWindowEnvironmentRendersAtDefaultSize()
     {
         Exception? failure = null;
         var thread = new Thread(() =>
@@ -23,23 +23,18 @@ public sealed partial class ReliabilityTests
                 ((System.Windows.FrameworkElement)window.FindName("HomePage")).Visibility = System.Windows.Visibility.Collapsed;
                 var page = (System.Windows.FrameworkElement)window.FindName("EnvironmentPage");
                 page.Visibility = System.Windows.Visibility.Visible;
-                foreach (var width in new[] { 1024d, 1280d })
-                {
-                    window.Width = width;
-                    window.Height = width * 820d / 1280d;
-                    window.UpdateLayout();
-                    window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-                    Assert.IsTrue(page.ActualWidth > 0 && page.ActualHeight > 0);
-                    var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
-                        (int)window.ActualWidth, (int)window.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
-                    bitmap.Render(window);
-                    var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-                    var directory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "artifacts", "audit"));
-                    Directory.CreateDirectory(directory);
-                    using var stream = File.Create(Path.Combine(directory, $"environment-{width:0}.png"));
-                    encoder.Save(stream);
-                }
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                Assert.IsTrue(page.ActualWidth > 0 && page.ActualHeight > 0);
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                    (int)window.ActualWidth, (int)window.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                bitmap.Render(window);
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                var directory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "artifacts", "audit"));
+                Directory.CreateDirectory(directory);
+                using var stream = File.Create(Path.Combine(directory, "environment-800.png"));
+                encoder.Save(stream);
             }
             catch (Exception ex) { failure = ex; }
             finally { window?.Close(); }

@@ -31,15 +31,16 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void ScaledInterfaceGrowsTheDefaultWindowByTheSameFactor()
+    public void LargeMonitorDoesNotEnlargeTheDefaultWindow()
     {
-        var bounds = ResponsiveWindowSizing.DefaultBounds(new Rect(0, 0, 2560, 1400), uiScale: 1.3d);
+        var bounds = ResponsiveWindowSizing.DefaultBounds(new Rect(0, 0, 2560, 1400));
 
-        Assert.AreEqual(Math.Floor(ItmcWidth * 1.3d), bounds.Width);
-        Assert.AreEqual(Math.Floor(ItmcHeight * 1.3d), bounds.Height);
+        Assert.AreEqual(ItmcWidth, bounds.Width);
+        Assert.AreEqual(ItmcHeight, bounds.Height);
     }
 
     [DataTestMethod]
+    [DataRow(640d, 350d, DisplayName = "Small work area with high DPI")]
     [DataRow(1093d, 547d, DisplayName = "1366x768 at 125%")]
     [DataRow(800d, 560d, DisplayName = "1024x600 netbook at 125%")]
     public void SmallScreensShrinkTheItmcAspectToFit(double workWidth, double workHeight)
@@ -64,6 +65,9 @@ public sealed partial class ReliabilityTests
     public void MainWindowXamlDefaultsMatchTheItmcPanel()
     {
         var xaml = System.IO.File.ReadAllText(RepositorySource.Resolve("MainWindow.xaml"));
+        StringAssert.Contains(xaml, "ResizeMode=\"CanMinimize\"");
+        StringAssert.Contains(xaml, "ResizeBorderThickness=\"0\"");
+        Assert.IsFalse(xaml.Contains("MaximizeButton"));
         StringAssert.Contains(xaml, "Width=\"800\"");
         StringAssert.Contains(xaml, "Height=\"632\"");
     }
@@ -73,9 +77,7 @@ public sealed partial class ReliabilityTests
         Assert.IsTrue(bounds.Left >= workArea.Left && bounds.Top >= workArea.Top &&
                       bounds.Right <= workArea.Right && bounds.Bottom <= workArea.Bottom,
             $"Window {bounds} must stay inside the work area {workArea}.");
-        Assert.IsTrue(bounds.Width <= workArea.Width * ResponsiveWindowSizing.MaximumWorkAreaFill + 1d &&
-                      bounds.Height <= workArea.Height * ResponsiveWindowSizing.MaximumWorkAreaFill + 1d,
-            "The window must leave a margin around it.");
+        Assert.IsTrue(bounds.Width <= ItmcWidth && bounds.Height <= ItmcHeight);
         Assert.AreEqual(bounds.Left - workArea.Left, workArea.Right - bounds.Right, 1d, "The window must be centred horizontally.");
         Assert.AreEqual(bounds.Top - workArea.Top, workArea.Bottom - bounds.Bottom, 1d, "The window must be centred vertically, like the ITMC panel.");
     }

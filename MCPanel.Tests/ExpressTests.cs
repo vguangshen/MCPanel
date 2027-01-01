@@ -22,8 +22,6 @@ public sealed partial class ReliabilityTests
             var window = CreateUiTestWindow();
             try
             {
-                window.Width = 800;
-                window.Height = 632;
                 window.Show();
                 window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 window.UpdateLayout();
@@ -141,9 +139,6 @@ public sealed partial class ReliabilityTests
                 details.IsExpanded = true;
                 window.UpdateLayout();
                 SaveVectorIconPreview(window, 800, 632, "express-monitor-expanded");
-                window.Width = 600;
-                window.UpdateLayout();
-                SaveVectorIconPreview(window, 600, 632, "express-narrow");
                 page.DisplaySamples(Array.Empty<ExpressSample>(), measured with
                 {
                     SilentSites = 1, MonitorIssue = "YX030105（18088）：Nginx 缺少监控配置，请重新保存代理规则",
@@ -154,7 +149,7 @@ public sealed partial class ReliabilityTests
                 Assert.AreEqual("—", ((ExpressPage.Metric)rows.Items[0]).Value);
                 Assert.AreEqual(Visibility.Visible, ((Button)page.FindName("ResyncMonitor")).Visibility);
                 window.UpdateLayout();
-                SaveVectorIconPreview(window, 600, 632, "express-monitor-repair");
+                SaveVectorIconPreview(window, 800, 632, "express-monitor-repair");
             }
             finally { window.Close(); }
         });

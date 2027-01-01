@@ -7,6 +7,38 @@ namespace MCPanel.Tests;
 public sealed partial class ReliabilityTests
 {
     [TestMethod]
+    public void ManagedUploadLimitMigratesOnceAndHonorsCustomHttpSettings()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mcgo-upload-" + Guid.NewGuid().ToString("N"));
+        var conf = Path.Combine(root, "conf");
+        var custom = Path.Combine(conf, "custom");
+        Directory.CreateDirectory(custom);
+        try
+        {
+            var options = NginxRuntimeManager.NormalizeOptions(new NginxRuntimeOptions
+            {
+                ProxyEnabled = true, ListenPort = 18080, ProxyTarget = "http://127.0.0.1:8080"
+            });
+            var config = NginxRuntimeManager.BuildManagedConfig(options);
+            const string limit = "client_max_body_size 1024m;";
+            StringAssert.Contains(config, limit);
+            var exe = Path.Combine(root, "nginx.exe");
+            var path = Path.Combine(conf, "nginx.conf");
+            File.WriteAllText(path, config.Replace(limit, "").Replace("# MCGoPanel upload policy v1", ""));
+            Assert.IsTrue(NginxRuntimeManager.NeedsManagedConfigUpgradeOnDisk(exe, options));
+            File.WriteAllText(path, config);
+            Assert.IsFalse(NginxRuntimeManager.NeedsManagedConfigUpgradeOnDisk(exe, options));
+            var file = Path.Combine(custom, "http-upload.conf");
+            File.WriteAllText(file, "# client_max_body_size 12m;");
+            Assert.IsFalse(NginxRuntimeManager.HasCustomBodyLimit(conf));
+            File.WriteAllText(file, " client_max_body_size 50m;");
+            Assert.IsTrue(NginxRuntimeManager.HasCustomBodyLimit(conf));
+            Assert.IsFalse(NginxRuntimeManager.BuildManagedConfig(options, customBodyLimit: true).Contains(limit));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
     public void NginxServiceRecoveryPolicyUsesLayeredRestartDelays()
     {
         var failure = NginxWindowsServiceManager.BuildRecoveryPolicyArguments();

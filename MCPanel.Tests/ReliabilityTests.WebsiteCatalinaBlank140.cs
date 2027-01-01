@@ -39,7 +39,7 @@ public sealed partial class ReliabilityTests
     }
 
     [TestMethod]
-    public void NarrowWebsiteViewRemainsRealizedAfterRuntimeRefresh()
+    public void FixedWebsiteViewRemainsRealizedAfterRuntimeRefresh()
     {
         RunWebsiteUiTest(() =>
         {
