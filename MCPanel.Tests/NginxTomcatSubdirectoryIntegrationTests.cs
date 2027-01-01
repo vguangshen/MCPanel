@@ -95,6 +95,7 @@ public sealed class NginxTomcatSubdirectoryIntegrationTests
             };
             var routes = new[] { new NginxProductProxyService.ProductRoute(Product, "/" + Product, tomcatPort) };
 
+            await CheckUploadAsync(tomcatPort, "localhost:" + tomcatPort, null);
             // Phase A: public Nginx mode sharing the legacy HTTP port, with
             // HTTP-to-HTTPS redirect enabled for the global domain.
             var publicSettings = new GlobalWebsiteAccessSettings(Domain, GlobalWebsiteIngressMode.PublicNginx,
@@ -122,6 +123,7 @@ public sealed class NginxTomcatSubdirectoryIntegrationTests
                 StringAssert.Contains(page.Body, "xfp=https");
                 StringAssert.Contains(page.Body, "xfport=" + httpsPort);
 
+                await CheckUploadAsync(httpsPort, authority, thumbprint);
                 await AssertLoginAsync(httpsPort, authority, thumbprint, "https://" + authority);
 
                 var noSlash = await SendAsync(httpsPort, authority, thumbprint, "GET", "/" + Product);
@@ -152,6 +154,11 @@ public sealed class NginxTomcatSubdirectoryIntegrationTests
                 StringAssert.Contains(page.Body, "xfp=https");
                 StringAssert.Contains(page.Body, "xfport=8443");
 
+                await CheckUploadAsync(loopbackPort, authority, null);
+                var bin = Environment.GetEnvironmentVariable("MCPANEL_COMBINED_FRP");
+                if (!string.IsNullOrEmpty(bin))
+                    await CheckRealFrpAsync(bin!, work, frpSettings.HttpsPort, thumbprint,
+                        GlobalWebsiteRoutePlanner.Build(frpSettings, new[] { legacy }, routes).FrpProxyToml!);
                 await AssertLoginAsync(loopbackPort, authority, null, "https://" + authority);
 
                 var noSlash = await SendAsync(loopbackPort, authority, null, "GET", "/" + Product);
@@ -166,6 +173,75 @@ public sealed class NginxTomcatSubdirectoryIntegrationTests
             try { if (tomcat is { HasExited: false }) { tomcat.Kill(); tomcat.WaitForExit(15000); } } catch { }
             KillProcessesUnder(work);
             try { Directory.Delete(work, recursive: true); } catch { }
+        }
+    }
+
+    private static async Task CheckUploadAsync(int port, string host, string? thumbprint)
+    {
+        const string boundary = "mcgo-test-1744";
+        const string filename = "作品-视频.mp4";
+        var payload = new byte[3 * 1024 * 1024 + 17];
+        new Random(42).NextBytes(payload);
+        var prefix = Encoding.UTF8.GetBytes("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" +
+            filename + "\"\r\nContent-Type: video/mp4\r\n\r\n");
+        var suffix = Encoding.ASCII.GetBytes("\r\n--" + boundary + "--\r\n");
+        var length = prefix.Length + payload.Length + suffix.Length;
+        var head = Encoding.ASCII.GetBytes($"POST /{Product}/upload HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n" +
+            $"Content-Type: multipart/form-data; boundary={boundary}\r\nContent-Length: {length}\r\n\r\n");
+        using var tcp = new TcpClient();
+        using var stream = await ConnectAsync(tcp, port, thumbprint);
+        try
+        {
+            foreach (var block in new[] { head, prefix, payload, suffix }) await stream.WriteAsync(block, 0, block.Length);
+        }
+        catch (IOException) { /* Read a possible rejection sent before the body completed. */ }
+        using var reader = new StreamReader(stream);
+        var response = await reader.ReadToEndAsync();
+        StringAssert.StartsWith(response, "HTTP/1.1 200", response.Substring(0, Math.Min(response.Length, 350)));
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        StringAssert.Contains(response, filename + "|" + payload.Length + "|" + Convert.ToBase64String(sha.ComputeHash(payload)));
+        Console.WriteLine($"Multipart verified: {host}, {payload.Length} bytes, UTF-8 filename and SHA-256");
+    }
+
+    private static async Task CheckRealFrpAsync(string bin, string work, int web, string thumbprint, string proxy)
+    {
+        var control = FreePort();
+        var auth = Guid.NewGuid().ToString("N");
+        Process Start(string name, string text)
+        {
+            var file = Path.Combine(work, name + ".toml");
+            File.WriteAllText(file, text, new UTF8Encoding(false));
+            return Process.Start(new ProcessStartInfo(Path.Combine(bin, name + ".exe"), "-c \"" + file + "\"")
+                { WorkingDirectory = work, UseShellExecute = false, CreateNoWindow = true })!;
+        }
+        using var server = Start("frps", $"bindAddr=\"127.0.0.1\"\nproxyBindAddr=\"127.0.0.1\"\nbindPort={control}\nvhostHTTPSPort={web}\nauth.token=\"{auth}\"\n");
+        Process? client = null;
+        try
+        {
+            await WaitForAsync(() => Task.FromResult(IsListening(control)), TimeSpan.FromSeconds(15), "frps startup");
+            client = Start("frpc", $"serverAddr=\"127.0.0.1\"\nserverPort={control}\nauth.token=\"{auth}\"\n" + proxy);
+            await Task.Delay(3000);
+            Assert.IsFalse(client.HasExited);
+            var host = Domain + ":" + web;
+            var page = await SendAsync(web, host, thumbprint, "GET", "/" + Product + "/index.jsp");
+            Assert.AreEqual(200, page.Status);
+            StringAssert.Contains(page.Body, "xff=127.0.0.2\n");
+            StringAssert.Contains(page.Body, "real=127.0.0.2\n");
+            StringAssert.Contains(page.Body, "xfp=https");
+            await CheckUploadAsync(web, host, thumbprint);
+            await AssertLoginAsync(web, host, thumbprint, "https://" + host);
+            Assert.AreEqual("echo:tls", await WebSocketEchoAsync(web, host, thumbprint, "/" + Product + "/echo", "tls"));
+            var media = await SendAsync(web, host, thumbprint, "GET", "/" + Product + "/sample.mp4", range: "bytes=5-9");
+            Assert.AreEqual(206, media.Status);
+            Assert.AreEqual("bytes 5-9/16", media.Header("Content-Range"));
+            Assert.AreEqual("56789", media.Body);
+            Console.WriteLine("Verified FRPS/FRPC HTTPS -> nginx -> Tomcat: client IP, session, redirects, WebSocket, Range");
+        }
+        finally
+        {
+            foreach (var p in new[] { client, server })
+                if (p != null && !p.HasExited) { p.Kill(); p.WaitForExit(5000); }
+            client?.Dispose();
         }
     }
 
@@ -351,6 +427,8 @@ public sealed class NginxTomcatSubdirectoryIntegrationTests
         File.WriteAllText(Path.Combine(app, "index.jsp"),
             "<%@ page contentType=\"text/plain;charset=UTF-8\" %><%" + basePath +
             "out.print(\"basePath=\" + basePath + \"\\n\");" +
+            "out.print(\"xff=\" + request.getHeader(\"X-Forwarded-For\") + \"\\n\");" +
+            "out.print(\"real=\" + request.getHeader(\"X-Real-IP\") + \"\\n\");" +
             "out.print(\"xfh=\" + request.getHeader(\"X-Forwarded-Host\") + \"\\n\");" +
             "out.print(\"xfp=\" + request.getHeader(\"X-Forwarded-Proto\") + \"\\n\");" +
             "out.print(\"xfport=\" + request.getHeader(\"X-Forwarded-Port\") + \"\\n\");" +
@@ -360,6 +438,33 @@ public sealed class NginxTomcatSubdirectoryIntegrationTests
             "javax.servlet.http.Cookie pref = new javax.servlet.http.Cookie(\"PREF\", \"1\"); pref.setPath(\"/\"); response.addCookie(pref);" +
             "response.sendRedirect(basePath + \"index.jsp\");%>");
         File.WriteAllText(Path.Combine(app, "rel.jsp"), "<%response.sendRedirect(\"index.jsp\");%>");
+        File.WriteAllText(Path.Combine(app, "sample.mp4"), "0123456789abcdef", Encoding.ASCII);
+        var upload = Path.Combine(baseDir, "Upload.java");
+        File.WriteAllText(upload, """
+            import javax.servlet.http.*;
+            import javax.servlet.annotation.*;
+            import java.io.*;
+            @WebServlet("/upload") @MultipartConfig
+            public class Upload extends HttpServlet {
+                protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+                    try {
+                        req.setCharacterEncoding("UTF-8");
+                        Part part = req.getPart("file");
+                        byte[] bytes = new byte[16384];
+                        java.security.MessageDigest hash = java.security.MessageDigest.getInstance("SHA-256");
+                        try (InputStream in = part.getInputStream()) {
+                            for (int n; (n = in.read(bytes)) != -1;) hash.update(bytes, 0, n);
+                        }
+                        resp.setContentType("text/plain;charset=UTF-8");
+                        resp.getWriter().print(part.getSubmittedFileName() + "|" + part.getSize() + "|" +
+                            java.util.Base64.getEncoder().encodeToString(hash.digest()));
+                    } catch (Exception e) { throw new IOException(e); }
+                }
+            }
+            """, new UTF8Encoding(false));
+        var compileUpload = Run(Path.Combine(jdk, "bin", "javac.exe"),
+            "--release 8 -cp \"" + Path.Combine(home, "lib", "servlet-api.jar") + "\" -d \"" + classes + "\" \"" + upload + "\"", baseDir);
+        Assert.AreEqual(0, compileUpload.ExitCode, compileUpload.Output);
         var echo = Path.Combine(baseDir, "Echo.java");
         File.WriteAllText(echo,
             "import javax.websocket.OnMessage; import javax.websocket.server.ServerEndpoint;" +
@@ -397,6 +502,8 @@ public sealed class NginxTomcatSubdirectoryIntegrationTests
 
     private static async Task<Stream> ConnectAsync(TcpClient tcp, int port, string? thumbprint)
     {
+        if (thumbprint != null && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MCPANEL_COMBINED_FRP")))
+            tcp.Client.Bind(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0));
         await tcp.ConnectAsync(IPAddress.Loopback, port);
         Stream stream = tcp.GetStream();
         if (thumbprint is null) return stream;
@@ -409,11 +516,12 @@ public sealed class NginxTomcatSubdirectoryIntegrationTests
     }
 
     private static async Task<RawResponse> SendAsync(int port, string host, string? thumbprint, string method,
-        string path, string? cookie = null)
+        string path, string? cookie = null, string? range = null)
     {
         using var tcp = new TcpClient();
         using var stream = await ConnectAsync(tcp, port, thumbprint);
         var request = method + " " + path + " HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\nUser-Agent: MCPanel-IT\r\n" +
+            (range is null ? "" : "Range: " + range + "\r\n") +
             (cookie is null ? "" : "Cookie: " + cookie + "\r\n") +
             (method == "POST" ? "Content-Length: 0\r\n" : "") + "\r\n";
         var bytes = Encoding.ASCII.GetBytes(request);

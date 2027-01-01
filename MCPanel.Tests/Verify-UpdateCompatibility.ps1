@@ -17,7 +17,7 @@ function New-Case([string]$Name) {
     $staging = Join-Path $install ('StoreData\Updates\Staging\' + [Guid]::NewGuid().ToString('N'))
     $payload = Join-Path $staging 'Payload'
     Write-Text (Join-Path $install 'MCPanel.exe') 'old'
-    Write-Text (Join-Path $install 'MCPanel.exe.config') '<configuration><appSettings><add key="Environment.Tomcat.PackageUrl" value="custom-model" /><add key="Environment.Nginx.PackageUrl" value="" /><add key="Environment.MySql.PackageUrl" value="https://example.com/中文" /></appSettings></configuration>'
+    Write-Text (Join-Path $install 'MCPanel.exe.config') '<configuration><appSettings><add key="Environment.Tomcat.PackageUrl" value="custom-model" /><add key="Environment.Iis.UrlRewriteUrl" value="" /><add key="Environment.MySql.PackageUrl" value="https://example.com/中文" /></appSettings></configuration>'
     [xml]$config = Get-Content -LiteralPath (Join-Path $install 'MCPanel.exe.config') -Raw -Encoding UTF8
     $migrations = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Installer\download-url-migrations.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     foreach ($migration in $migrations) {
@@ -164,7 +164,7 @@ try {
         [xml]$recoveredConfig = Get-Content -LiteralPath (Join-Path $lockedCase.Install 'MCPanel.exe.config') -Raw -Encoding UTF8
         $settings = @{}
         foreach ($setting in $recoveredConfig.configuration.appSettings.add) { $settings[[string]$setting.key] = [string]$setting.value }
-        if ($settings['Environment.Tomcat.PackageUrl'] -ne 'custom-model' -or $settings['Environment.Nginx.PackageUrl'] -ne '' -or $settings['Environment.MySql.PackageUrl'] -ne 'https://example.com/中文') { throw 'Recovery lost original or explicitly empty/Unicode settings.' }
+        if ($settings['Environment.Tomcat.PackageUrl'] -ne 'custom-model' -or $settings['Environment.Iis.UrlRewriteUrl'] -ne '' -or $settings['Environment.MySql.PackageUrl'] -ne 'https://example.com/中文') { throw 'Recovery lost original or explicitly empty/Unicode settings.' }
         foreach ($migration in (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Installer\download-url-migrations.json') -Raw -Encoding UTF8 | ConvertFrom-Json)) {
             if ($settings[$migration.Key] -ne $migration.CurrentUrl) { throw 'Recovery retained a retired SQL Server default URL.' }
         }

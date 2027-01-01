@@ -196,7 +196,8 @@ public static class NginxRuntimeManager
         if (File.Exists(confFile) && !File.Exists(backup) && !File.ReadAllText(confFile).Contains("include custom/http-*.conf"))
             File.Copy(confFile, backup);
         var probe = "/.__mcgo_" + Guid.NewGuid().ToString("N");
-        var config = BuildManagedConfig(normalized, probe, NginxUpstreams.From(ExpressConfiguration.Parse(ExpressConfiguration.Read())));
+        var config = BuildManagedConfig(normalized, probe, NginxUpstreams.From(ExpressConfiguration.Parse(ExpressConfiguration.Read())),
+            HasCustomBodyLimit(confDirectory));
         if (File.Exists(confFile))
         {
             WebDirectorySecurity.RejectReparseAncestors(confDirectory);
@@ -610,7 +611,15 @@ public static class NginxRuntimeManager
         SaveOptions(options);
     }
 
-    internal static string BuildManagedConfig(NginxRuntimeOptions options, string? probe = null, NginxUpstreams? upstreams = null)
+    internal static bool HasCustomBodyLimit(string confDirectory)
+    {
+        var custom = Path.Combine(confDirectory, "custom");
+        return Directory.Exists(custom) && Directory.EnumerateFiles(custom, "http-*.conf").Any(file =>
+            Regex.IsMatch(File.ReadAllText(file), @"(?m)^[^#\r\n]*\bclient_max_body_size\s+"));
+    }
+
+    internal static string BuildManagedConfig(NginxRuntimeOptions options, string? probe = null, NginxUpstreams? upstreams = null,
+        bool customBodyLimit = false)
     {
         upstreams ??= new NginxUpstreams();
         var check = probe == null ? "" : $"if ($uri = {probe}) {{ return 204; }}";
@@ -671,6 +680,8 @@ public static class NginxRuntimeManager
                 log_format mcgo_gateway '$time_iso8601 $server_port $status upstream=$upstream_addr status=$upstream_status duration=$request_time upgrade=$http_upgrade $uri';
                 access_log logs/access.log combined;
                 access_log logs/mcgo-gateway-$mcgo_day.log mcgo_gateway if=$mcgo_track;
+                # MCGoPanel upload policy v1
+                {{(customBodyLimit ? "" : "client_max_body_size 1024m;")}}
                 include custom/http-*.conf;
                 default_type  application/octet-stream;
                 sendfile        on;
@@ -828,10 +839,15 @@ public static class NginxRuntimeManager
         config.Contains("listen       127.0.0.1:") &&
         !config.Contains("real_ip_header X-Forwarded-For;");
 
-    internal static bool NeedsFrpRealIpUpgradeOnDisk(string nginxExecutable, NginxRuntimeOptions options)
+    internal static bool NeedsManagedConfigUpgradeOnDisk(string nginxExecutable, NginxRuntimeOptions options)
     {
         var path = Path.Combine(Path.GetDirectoryName(nginxExecutable)!, "conf", "nginx.conf");
-        return File.Exists(path) && NeedsFrpRealIpUpgrade(ExpressConfiguration.ReadSnapshot(path), options);
+        if (!File.Exists(path)) return false;
+        var config = ExpressConfiguration.ReadSnapshot(path);
+        return NeedsFrpRealIpUpgrade(config, options) ||
+            (options.EnabledRules.Any() && config.Contains("include custom/http-*.conf;") &&
+             config.Contains("log_format mcgo_gateway ") && !config.Contains("# MCGoPanel upload policy v1") &&
+             !config.Contains("client_max_body_size"));
     }
 
     private static string BuildProxyServerBlock(

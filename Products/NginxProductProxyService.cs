@@ -113,7 +113,7 @@ public static class NginxProductProxyService
             // A failed migration must not retry on every periodic product refresh.
             if (_monitorMigrationAttempted || !ProcessRunner.IsAdministrator() ||
                 (!DirectTrafficCheck.NeedsUpgrade(nginxExe, merged, ExpressConfiguration.ReadForRouting()) &&
-                 !NginxRuntimeManager.NeedsFrpRealIpUpgradeOnDisk(nginxExe, merged))) return;
+                 !NginxRuntimeManager.NeedsManagedConfigUpgradeOnDisk(nginxExe, merged))) return;
             _monitorMigrationAttempted = true;
         }
 

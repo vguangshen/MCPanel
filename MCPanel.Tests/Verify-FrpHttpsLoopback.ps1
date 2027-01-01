@@ -32,6 +32,13 @@ try {
     & ipconfig /flushdns | Out-Null
     & dotnet test MCPanel.Tests/MCPanel.Tests.csproj --configuration Release --framework net462 --no-build --filter 'TestCategory=FrpLoopbackIntegration' --logger 'console;verbosity=normal'
     if ($LASTEXITCODE -ne 0) { throw 'Real FRP loopback integration validation failed.' }
+    # Share only the verified binaries with the next test in this disposable job.
+    $combined = Join-Path $env:RUNNER_TEMP ('mcgo-combined-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $combined | Out-Null
+    foreach ($binary in 'frps.exe','frpc.exe') {
+        Copy-Item -LiteralPath (Join-Path $env:MCPANEL_FRP_LOOPBACK_BIN $binary) -Destination $combined
+    }
+    "MCPANEL_COMBINED_FRP=$combined" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 }
 finally {
     [IO.File]::WriteAllBytes($hosts, $originalHosts)
