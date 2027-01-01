@@ -37,7 +37,9 @@ public sealed record EnvironmentRuntimeState(
     string? ExternalServiceName = null,
     string? ExternalInstallPath = null,
     int? ExternalPort = null,
-    bool ExternalIsMariaDb = false);
+    bool ExternalIsMariaDb = false,
+    string? NginxVersion = null,
+    string? NginxAction = null);
 
 public sealed record EnvironmentRuntimeSnapshot(
     IReadOnlyDictionary<EnvironmentKind, EnvironmentRuntimeState> States,

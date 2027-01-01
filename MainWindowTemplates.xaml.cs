@@ -77,6 +77,9 @@ public partial class MainWindowTemplates : ResourceDictionary
     private void ConnectSqlServer_Click(object sender, RoutedEventArgs e) =>
         GetOwner(sender)?.ConnectSqlServer_Click(sender, e);
 
+    private void NginxChangeVersion_Click(object sender, RoutedEventArgs e) =>
+        GetOwner(sender)?.NginxChangeVersion_Click(sender, e);
+
     private void NginxOpenManagement_Click(object sender, RoutedEventArgs e) =>
         GetOwner(sender)?.NginxOpenManagement_Click(sender, e);
 

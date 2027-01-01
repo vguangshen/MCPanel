@@ -114,7 +114,7 @@ try {
     $urlMigrations = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Installer\download-url-migrations.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     foreach ($setting in $document.configuration.appSettings.add) {
         if ($setting.key -eq 'Environment.Tomcat.PackageUrl') { $setting.value = '保留原配置' }
-        if ($setting.key -eq 'Environment.Nginx.PackageUrl') { $setting.value = '' }
+        if ($setting.key -eq 'Environment.Iis.UrlRewriteUrl') { $setting.value = '' }
         foreach ($migration in $urlMigrations) {
             if ($setting.key -ieq $migration.Key) { $setting.value = $migration.PreviousUrl }
         }
@@ -132,7 +132,7 @@ try {
     try { $null = Invoke-Setup $install } finally { $handle.Dispose() }
     [xml]$document = Get-Content -LiteralPath $config -Raw -Encoding UTF8
     if (($document.configuration.appSettings.add | Where-Object key -eq 'Environment.Tomcat.PackageUrl').value -ne '保留原配置') { throw 'Repair lost Unicode configuration settings.' }
-    if (($document.configuration.appSettings.add | Where-Object key -eq 'Environment.Nginx.PackageUrl').value -ne '') { throw 'Repair lost explicitly empty settings.' }
+    if (($document.configuration.appSettings.add | Where-Object key -eq 'Environment.Iis.UrlRewriteUrl').value -ne '') { throw 'Repair lost explicitly empty settings.' }
     foreach ($migration in $urlMigrations) {
         if (($document.configuration.appSettings.add | Where-Object key -eq $migration.Key).value -ne $migration.CurrentUrl) { throw "Repair preserved a retired SQL Server download URL: $($migration.Key)" }
     }

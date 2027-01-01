@@ -1182,6 +1182,7 @@
                             <Button Content="连接 SQL Server" Style="{DynamicResource EnvironmentCardWarningButton}" HorizontalAlignment="Left" Click="ConnectSqlServer_Click" IsEnabled="{Binding CanManage}" Visibility="{Binding SqlServerConnectButtonVisibility}" />
                             <Button Content="管理" Style="{DynamicResource EnvironmentCardTonalButton}" HorizontalAlignment="Left" Click="EnvironmentRuntime_Click" Tag="OpenIis" IsEnabled="{Binding CanManage}" Visibility="{Binding IisManagementVisibility}" />
                             <Button Content="管理" Style="{DynamicResource EnvironmentCardTonalButton}" HorizontalAlignment="Left" Click="NginxOpenManagement_Click" IsEnabled="{Binding CanManage}" Visibility="{Binding NginxManagementVisibility}" />
+                            <Button Content="{Binding NginxActionLabel}" Style="{DynamicResource EnvironmentCardTonalButton}" HorizontalAlignment="Left" Click="NginxChangeVersion_Click" IsEnabled="{Binding CanManage}" Visibility="{Binding NginxActionVisibility}" />
                             <Button Content="管理" Style="{DynamicResource EnvironmentCardTonalButton}" HorizontalAlignment="Left" Click="FrpOpenManagement_Click" IsEnabled="{Binding CanManage}" Visibility="{Binding FrpManagementVisibility}" />
                     </WrapPanel>
                 </Grid>

@@ -74,7 +74,7 @@ public sealed partial class ReliabilityTests
         {
             var settings = new NameValueCollection { [migration.Key] = "  " + migration.PreviousUrl.ToUpperInvariant() + "  " };
             var loaded = EnvironmentDownloadSettings.Load(settings);
-            var actual = migration.Key == EnvironmentDownloadSettings.SqlServer2017ExpressKey
+            var actual = migration.Key == EnvironmentDownloadSettings.NginxPackageKey ? loaded.NginxPackageUrl : migration.Key == EnvironmentDownloadSettings.SqlServer2017ExpressKey
                 ? loaded.SqlServer2017ExpressUrl : loaded.SqlServer2022ExpressUrl;
             Assert.AreEqual(migration.CurrentUrl, actual, "Upgrading with the old config must immediately repair the retired default.");
             Assert.AreEqual(EnvironmentDownloadCatalog.Find(migration.Key)!.DefaultUrl, actual);
@@ -82,7 +82,7 @@ public sealed partial class ReliabilityTests
             const string custom = "https://private.example.test/sql/setup.exe?access=custom";
             settings[migration.Key] = custom;
             loaded = EnvironmentDownloadSettings.Load(settings);
-            Assert.AreEqual(custom, migration.Key == EnvironmentDownloadSettings.SqlServer2017ExpressKey
+            Assert.AreEqual(custom, migration.Key == EnvironmentDownloadSettings.NginxPackageKey ? loaded.NginxPackageUrl : migration.Key == EnvironmentDownloadSettings.SqlServer2017ExpressKey
                 ? loaded.SqlServer2017ExpressUrl : loaded.SqlServer2022ExpressUrl);
             Assert.AreEqual(migration.PreviousUrl, EnvironmentDownloadCatalog.NormalizeUrl("Unrelated.Setting", migration.PreviousUrl));
         }

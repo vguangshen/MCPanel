@@ -13,6 +13,54 @@ namespace MCPanel;
 
 public sealed partial class EnvironmentInstaller
 {
+    internal Task ChangeNginxAsync(string action, Action<InstallProgress> progress) =>
+        NginxConfigurationCoordinator.RunAsync(async () =>
+        {
+            var exe = new ComponentLocator().FindNginxExecutable() ?? throw new FileNotFoundException("未找到 Nginx。");
+            var root = Path.GetDirectoryName(exe)!;
+            if (!NginxWindowsServiceManager.IsRegisteredForRoot(root))
+                throw new InvalidOperationException("仅支持升级本面板托管的 Nginx 服务。");
+            if (action != NginxUpgrade.ActionFor(exe, NginxUpgrade.ReadVersion(exe)))
+                throw new InvalidOperationException("Nginx 版本或备份已变化，请刷新环境状态。");
+
+            var rollback = action == NginxUpgrade.Rollback;
+            var candidate = Path.Combine(root, "mcgo-" + Guid.NewGuid().ToString("N") + ".exe");
+            try
+            {
+                if (rollback)
+                {
+                    File.Copy(NginxUpgrade.Previous(exe), candidate);
+                    if (!Version.TryParse(NginxUpgrade.ReadVersion(candidate), out var old) || old >= new Version(NginxUpgrade.Target))
+                        throw new InvalidDataException("无法确认备份的旧版本。");
+                }
+                else
+                {
+                    var archive = await DownloadAbsoluteFileAsync(EnvironmentDownloadSettings.Load().NginxPackageUrl,
+                        GetPackageDirectory(), EnvironmentComponentCatalog.NginxPackageFileName, progress, 0, 65, CancellationToken.None);
+                    NginxUpgrade.Stage(archive, candidate);
+                }
+                progress(InstallingProgress(75, "正在校验现有配置、备份并切换 Nginx 版本..."));
+                var running = NginxWindowsServiceManager.IsRunningForRoot(root);
+                if (!running && NginxRuntimeManager.IsRunningUnderRoot(root))
+                    throw new InvalidOperationException("发现独立运行的 Nginx 进程，请先停止该进程。");
+                await NginxUpgrade.SwitchAsync(exe, candidate, rollback,
+                    path => RunProcessWithOutputAsync(path, "-t", root, CancellationToken.None),
+                    running, NginxWindowsServiceManager.Stop, async () =>
+                    {
+                        NginxWindowsServiceManager.Start();
+                        for (var i = 0; i < 20; i++)
+                        {
+                            await Task.Delay(500);
+                            if (NginxWindowsServiceManager.IsRunningForRoot(root) &&
+                                NginxRuntimeManager.IsRunningUnderRoot(root) &&
+                                NginxRuntimeManager.AreConfiguredPortsListening(root, out _, out _)) return;
+                        }
+                        throw new InvalidOperationException("Nginx 服务、进程或监听端口检查失败。" + NginxRuntimeManager.ReadRecentErrorLog(root));
+                    });
+            }
+            finally { PathUtil.TryDeleteFile(candidate); }
+        });
+
     private Task InstallNginxAsync(EnvironmentDownloadSettings downloads, Action<InstallProgress> progress, CancellationToken cancellationToken)
         => NginxConfigurationCoordinator.RunAsync(() => InstallNginxCoreAsync(downloads, progress, cancellationToken), cancellationToken);
 
@@ -26,7 +74,9 @@ public sealed partial class EnvironmentInstaller
         if (nginxExe is null)
         {
             var archive = await DownloadAbsoluteFileAsync(downloads.NginxPackageUrl, GetPackageDirectory(), EnvironmentComponentCatalog.NginxPackageFileName, progress, 0, 65, cancellationToken);
-            progress(InstallingProgress(70, "正在解压 Nginx 定制包...", 8));
+            progress(InstallingProgress(70, "正在解压已校验的 Nginx 官方包...", 8));
+            using var archiveLock = File.OpenRead(archive);
+            NginxUpgrade.VerifyArchive(archive);
             await ExtractZipAsync(archive, root, cancellationToken);
             var nginxRoot = FindDirectory(root, NginxRuntimeManager.VersionDirectoryName) ?? Path.Combine(root, NginxRuntimeManager.VersionDirectoryName);
             nginxExe = Path.Combine(nginxRoot, "nginx.exe");

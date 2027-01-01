@@ -72,6 +72,10 @@ internal static class EnvironmentInstallWorker
                 {
                     await installer.RepairIisConfigurationAsync(reporter.Report, CancellationToken.None).ConfigureAwait(true);
                 }
+                else if (kind == EnvironmentKind.Nginx && selectedReleaseId is NginxUpgrade.Upgrade or NginxUpgrade.Rollback)
+                {
+                    await installer.ChangeNginxAsync(selectedReleaseId, reporter.Report).ConfigureAwait(true);
+                }
                 else
                 {
                     await installer.InstallAsync(item, reporter.Report, CancellationToken.None).ConfigureAwait(true);
@@ -359,6 +363,9 @@ END;";
             WorkerArgument,
             Compat.QuoteCommandLineArgument(kind.ToString()),
             Compat.QuoteCommandLineArgument(progressPath));
+        if (kind == EnvironmentKind.Nginx && selectedReleaseId is NginxUpgrade.Upgrade or NginxUpgrade.Rollback)
+            arguments += " " + Compat.QuoteCommandLineArgument(selectedReleaseId);
+
         if (kind == EnvironmentKind.Iis && string.Equals(selectedReleaseId, "iis-repair", StringComparison.Ordinal))
         {
             arguments += " " + Compat.QuoteCommandLineArgument("iis-repair");
@@ -435,6 +442,12 @@ END;";
         if (string.IsNullOrWhiteSpace(args[index + 2]))
         {
             return false;
+        }
+
+        if (kind == EnvironmentKind.Nginx && index + 3 < args.Length)
+        {
+            selectedReleaseId = args[index + 3];
+            if (selectedReleaseId is not (NginxUpgrade.Upgrade or NginxUpgrade.Rollback)) return false;
         }
 
         if (kind == EnvironmentKind.Iis && index + 3 < args.Length)

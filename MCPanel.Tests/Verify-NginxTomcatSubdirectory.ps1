@@ -6,7 +6,7 @@
 param([string]$BundleRoot)
 $ErrorActionPreference = 'Stop'
 
-$nginxVersion = '1.30.9'
+$nginxVersion = '1.31.11'
 $tomcatVersion = '9.0.125'
 $ownsBundle = [string]::IsNullOrWhiteSpace($BundleRoot)
 if ($ownsBundle) {
@@ -27,7 +27,7 @@ function Get-Verified([string]$Name, [string]$Url, [string]$Algorithm, [string]$
 
 try {
     if ($ownsBundle) {
-        Get-Verified 'nginx' "https://nginx.org/download/nginx-$nginxVersion.zip" $null $null
+        Get-Verified 'nginx' "https://nginx.org/download/nginx-$nginxVersion.zip" SHA256 1913C83D49159B2624106DA6337095D34D835056CE585B91DD3AA76178F16538
         $tomcatZip = "apache-tomcat-$tomcatVersion-windows-x64.zip"
         $tomcatUrl = "https://archive.apache.org/dist/tomcat/tomcat-9/v$tomcatVersion/bin/$tomcatZip"
         $tomcatSha = ((Invoke-WebRequest -UseBasicParsing -Uri "$tomcatUrl.sha512").Content -split '\s+')[0]

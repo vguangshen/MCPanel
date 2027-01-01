@@ -176,7 +176,12 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
 
     public EnvironmentKind Kind { get; } = kind;
     public string Title { get; } = title;
-    public string OptionLabel => IsMySqlModule
+    private string? _nginxVersion;
+    internal string? NginxAction { get; private set; }
+    public string NginxActionLabel => NginxAction == NginxUpgrade.Rollback ? "回滚" : "升级";
+    public Visibility NginxActionVisibility => IsNginxModule && IsInstalled && NginxAction != null ? Visibility.Visible : Visibility.Collapsed;
+    public string OptionLabel => IsNginxModule && IsInstalled ? $"版本  Nginx {_nginxVersion ?? "未知"}"
+        : IsMySqlModule
         ? $"版本  {MySqlDisplayName}{(_isExternal ? "（外部）" : string.Empty)}"
         : IsSqlServerModule
             ? $"版本  {SqlServerDisplayName}"
@@ -521,6 +526,14 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
 
     public void ApplyRuntimeState(EnvironmentRuntimeState state)
     {
+        if (IsNginxModule)
+        {
+            _nginxVersion = state.NginxVersion;
+            NginxAction = state.NginxAction;
+            OnPropertyChanged(nameof(OptionLabel));
+            OnPropertyChanged(nameof(NginxActionLabel));
+            OnPropertyChanged(nameof(NginxActionVisibility));
+        }
         if (IsMySqlModule)
         {
             var detectedReleaseId = state.IsInstalled ? state.DetectedMySqlReleaseId : null;
@@ -639,6 +652,7 @@ public sealed class EnvironmentItem(EnvironmentKind kind, string title, string o
         OnPropertyChanged(nameof(EnvironmentFlipVisibility));
         OnPropertyChanged(nameof(IisManagementVisibility));
         OnPropertyChanged(nameof(NginxManagementVisibility));
+        OnPropertyChanged(nameof(NginxActionVisibility));
         OnPropertyChanged(nameof(FrpManagementVisibility));
         OnPropertyChanged(nameof(TomcatCatalinaVisibility));
         OnPropertyChanged(nameof(InstallDirectoryVisibility));

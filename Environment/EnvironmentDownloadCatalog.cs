@@ -31,7 +31,7 @@ public static class EnvironmentDownloadCatalog
     public const string FrpPackageKey = "Environment.Frp.PackageUrl";
 
     public const string DefaultIisUrlRewriteUrl = "http://regservice.itmc.cn/down/tomcat/URLRewrite.msi";
-    public const string DefaultNginxPackageUrl = "http://regservice.itmc.cn/down/tomcat/" + EnvironmentComponentCatalog.NginxPackageFileName;
+    public const string DefaultNginxPackageUrl = "https://nginx.org/download/" + EnvironmentComponentCatalog.NginxPackageFileName;
     public const string DefaultMySqlPackageUrl = "http://regservice.itmc.cn/down/mysql/mysql.zip";
     public const string DefaultSqlServer2025ExpressUrl = "https://download.microsoft.com/download/7ab8f535-7eb8-4b16-82eb-eca0fa2d38f3/SQL2025-SSEI-Expr.exe";
     public const string DefaultSqlServer2025EnterpriseDeveloperUrl = "https://aka.ms/sql2025EnterpriseDev";

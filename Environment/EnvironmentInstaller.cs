@@ -216,6 +216,8 @@ public sealed partial class EnvironmentInstaller : IDisposable
 
             if (extension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
             {
+                if (fileName.Equals(EnvironmentComponentCatalog.NginxPackageFileName, StringComparison.OrdinalIgnoreCase))
+                    NginxUpgrade.VerifyArchive(path);
                 using var archive = ZipFile.OpenRead(path);
                 if (archive.Entries.Count == 0)
                 {

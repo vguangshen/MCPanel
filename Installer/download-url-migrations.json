@@ -1,5 +1,10 @@
 [
   {
+    "Key": "Environment.Nginx.PackageUrl",
+    "PreviousUrl": "http://regservice.itmc.cn/down/tomcat/nginx-1.14.2.zip",
+    "CurrentUrl": "https://nginx.org/download/nginx-1.31.11.zip"
+  },
+  {
     "Key": "Environment.SqlServer.Sql2017ExpressUrl",
     "PreviousUrl": "https://download.microsoft.com/download/5/E/9/5E9B18CC-8FD5-467E-B5BF-BADE39C51F73/SQLServer2017-SSEI-Expr.exe",
     "CurrentUrl": "https://go.microsoft.com/fwlink/?linkid=853017"

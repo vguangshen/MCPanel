@@ -27,7 +27,7 @@
 
 基线提交 12c82dc 的 Windows CI 全部通过：600 项常规测试及 2 项独立真实环境测试（FRPC/FRPS 0.72.0 和 Windows SCM 启停、升级恢复）。后续耦合性修复需要以最新分支完整 CI 为准，不能沿用基线通过结论。
 
-`Verify-NginxTomcatSubdirectory.ps1`（CI 同步运行）使用真实 nginx 1.30.9、Tomcat 9.0.125 和 Temurin 17，在回环地址验证公网与 FRP 两种模式：`nginx -t`、共享端口下 IP 访问仍进入原站点、HTTP→HTTPS 跳转、经典 JSP basePath 端口、X-Forwarded-*、绝对和相对重定向、Cookie 路径收窄、Session 保持及 WebSocket。撤销默认 server 修复后该测试会失败。
+`Verify-NginxTomcatSubdirectory.ps1`（CI 同步运行）使用真实 nginx 1.31.11、Tomcat 9.0.125 和 Temurin 17，在回环地址验证公网与 FRP 两种模式：`nginx -t`、共享端口下 IP 访问仍进入原站点、HTTP→HTTPS 跳转、经典 JSP basePath 端口、X-Forwarded-*、绝对和相对重定向、Cookie 路径收窄、Session 保持及 WebSocket。撤销默认 server 修复后该测试会失败。
 
 1.4.22 发布依据（2026-12-11）：
 
@@ -35,7 +35,7 @@
 - 已对照官方文档核对，未做真实环境端到端：
   - Let's Encrypt：OCSP 已于 2025 年停用，证书只带 CRL，吊销状态未知时只提示、不拒绝导入。默认证书链为“叶证书 ← YR/YE 中间证书 ← Root YR/YE 交叉证书 ← ISRG Root”，因此要求 PEM 自带除根证书外的全部中间证书。证书有效期将从 2027-02-10 起缩短到 64 天、2028 年缩短到 45 天，续期窗口取有效期的三分之一（最多 30 天），与官方“约三分之二处续期”的建议一致。签发失败后 6 小时才重试，不会触发每小时 5 次的验证失败限额。
   - Cloudflare：TXT 记录 TTL 60 秒是非企业版允许的最小值；Token 需要区域读取和 DNS 写入权限。
-  - Nginx：内置 1.14.2 支持本功能用到的全部指令，包括 map 中文本与变量混用（1.11.0 起）、proxy_redirect 中使用变量、add_header always（1.7.5 起）和 proxy_cookie_path（1.1.15 起）。默认 server 取每个监听端口的第一个 server 块。
+  - Nginx：官方 Windows 版 1.31.11 支持本功能用到的全部指令，包括 map 中文本与变量混用（1.11.0 起）、proxy_redirect 中使用变量、add_header always（1.7.5 起）和 proxy_cookie_path（1.1.15 起）。默认 server 取每个监听端口的第一个 server 块。
   - Tomcat：默认使用相对重定向（useRelativeRedirects=true）。由容器管理的会话（包括 Shiro 默认配置）Cookie 路径就是应用上下文路径，不会被改写。
   - IIS/ASP.NET：默认发送相对重定向（useFullyQualifiedRedirectUrl=false）。官方文档没有写明 IIS 主机名绑定是否忽略 Host 中的端口；需要把站点绑定主机名留空，或者加上全局域名。
 - 尚未实测：真实 CA 签发与续期、真实教学产品登录、IIS 站点子目录兼容性。发布后第一次在客户环境启用时，应先用测试域名验证。

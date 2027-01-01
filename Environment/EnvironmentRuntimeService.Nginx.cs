@@ -328,7 +328,13 @@ public sealed partial class EnvironmentRuntimeService
         var actualPortText = configuredPorts.Count == 0
             ? string.Empty
             : $"实际监听端口：{string.Join("、", configuredPorts)}。";
-        return Installed(isRunning, $"Nginx 已安装到 {nginxRoot}。{healthText}{actualPortText}{optionText}");
+        var version = NginxUpgrade.Detect(nginxExe);
+        return Installed(isRunning, $"Nginx 已安装到 {nginxRoot}。{healthText}{actualPortText}{optionText}") with
+        {
+            NginxVersion = version,
+            NginxAction = NginxWindowsServiceManager.IsRegisteredForRoot(nginxRoot)
+                ? NginxUpgrade.ActionFor(nginxExe, version) : null
+        };
     }
 
     private static string RequireNginxExe() => FindNginxExe() ?? throw new FileNotFoundException("未找到 nginx.exe。");

@@ -9,7 +9,7 @@ internal sealed record EnvironmentComponentDefinition(
 /// <summary>Shared component identity for installers, cards and diagnostics.</summary>
 internal static class EnvironmentComponentCatalog
 {
-    public const string NginxVersion = "1.14.2";
+    public const string NginxVersion = "1.31.11";
     public const string NginxDirectoryName = "nginx-" + NginxVersion;
     public const string NginxPackageFileName = NginxDirectoryName + ".zip";
     public const string TomcatVersion = "8.5.57";
@@ -22,7 +22,7 @@ internal static class EnvironmentComponentCatalog
         new(EnvironmentKind.Iis, "Web Server", "IIS Web 服务", "服务器  IIS",
             "根据当前 Windows 版本启用对应 IIS 组件，并安装 URL Rewrite。", "Default Web Site / IIS 应用服务", "IIS"),
         new(EnvironmentKind.Nginx, "Nginx", "Nginx 反向代理", "版本  Nginx " + NginxVersion,
-            "从原版服务器下载 Nginx 定制包，解压并启动反向代理服务。", "本地反向代理与端口转发服务", "Nginx"),
+            "下载并校验 Nginx 官方 Windows 版，解压并启动反向代理服务。", "本地反向代理与端口转发服务", "Nginx"),
         new(EnvironmentKind.MySql, "MySQL", "MySQL 数据库", "版本  " + MySqlReleaseCatalog.Default.DisplayName,
             "选择版本后从 MySQL 官网下载 Windows x64 ZIP，初始化 root 密码并注册服务。", "本机 MySQL 数据库连接", "MySQL"),
         new(EnvironmentKind.SqlServer, "SQL Server", "SQL Server", "版本  " + SqlServerReleaseCatalog.Recommended.DisplayName,

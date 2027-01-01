@@ -134,7 +134,31 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
         }
     }
 
-    private async Task InstallWithImmediateElevationAsync(EnvironmentItem item)
+    internal async void NginxChangeVersion_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not EnvironmentItem item ||
+            !item.IsNginxModule || item.NginxAction is not string action) return;
+        var label = item.NginxActionLabel;
+        var target = action == NginxUpgrade.Rollback ? "升级前的版本" : "官方 " + NginxUpgrade.Target;
+        if (MessageBox.Show($"确定将 Nginx 切换到{target}吗？将保留当前配置并备份 conf。运行中的网站会短暂中断，切换失败将尝试自动恢复。请在维护窗口操作。",
+                "Nginx " + label, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        var operation = TryBeginComponentOperation(item.Kind);
+        if (operation is null) return;
+        try
+        {
+            item.SetBusyState(label + "中", "正在准备切换 Nginx...", 5);
+            await InstallWithImmediateElevationAsync(item, action);
+            item.ShowResult(EnvironmentResultKind.Success, $"Nginx 已切换到{target}，保留原配置和运行状态。");
+        }
+        catch (Exception ex) { ShowEnvironmentOperationFailure(item, label, ex); }
+        finally
+        {
+            operation.Dispose();
+            await RefreshRuntimeStatesAfterOperationAsync();
+        }
+    }
+
+    private async Task InstallWithImmediateElevationAsync(EnvironmentItem item, string? action = null)
     {
         var progressPath = EnvironmentInstallWorker.CreateProgressFile();
         Process? worker = null;
@@ -142,7 +166,7 @@ internal async void EnvironmentInstall_Click(object sender, RoutedEventArgs e)
         {
             // Starting the worker is intentionally the first installation action. The runas
             // verb shows UAC before any download, script generation, or service work begins.
-            worker = EnvironmentInstallWorker.Start(item.Kind, progressPath, item.SelectedInstallReleaseId);
+            worker = EnvironmentInstallWorker.Start(item.Kind, progressPath, action ?? item.SelectedInstallReleaseId);
             while (!worker.HasExited)
             {
                 ApplyElevatedInstallProgress(item, progressPath);

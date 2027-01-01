@@ -151,8 +151,8 @@ public sealed partial class ReliabilityTests
             var oldConfig = Path.Combine(root, "old.config");
             var appConfig = Path.Combine(root, "app.config");
             var publishConfig = Path.Combine(root, "publish.config");
-            const string oldXml = "<configuration><appSettings><add key='Environment.Tomcat.PackageUrl' value='custom-model-中文'/><add key='Environment.Nginx.PackageUrl' value=''/><add key='Environment.Frp.PackageUrl' value='https://example.test/frp.zip'/><add key='Internal.Build' value='old'/></appSettings></configuration>";
-            const string newXml = "<configuration><appSettings><add key='Environment.Tomcat.PackageUrl' value='new-default'/><add key='Environment.Nginx.PackageUrl' value='new-default-key'/><add key='Environment.Frp.PackageUrl' value='https://example.test/default.zip'/><add key='Internal.Build' value='new'/><add key='New.Feature' value='enabled'/></appSettings></configuration>";
+            const string oldXml = "<configuration><appSettings><add key='Environment.Tomcat.PackageUrl' value='custom-model-中文'/><add key='Environment.Iis.UrlRewriteUrl' value=''/><add key='Environment.Frp.PackageUrl' value='https://example.test/frp.zip'/><add key='Internal.Build' value='old'/></appSettings></configuration>";
+            const string newXml = "<configuration><appSettings><add key='Environment.Tomcat.PackageUrl' value='new-default'/><add key='Environment.Iis.UrlRewriteUrl' value='new-default-key'/><add key='Environment.Frp.PackageUrl' value='https://example.test/default.zip'/><add key='Internal.Build' value='new'/><add key='New.Feature' value='enabled'/></appSettings></configuration>";
             File.WriteAllText(oldConfig, oldXml);
             var oldDocument = XDocument.Load(oldConfig);
             foreach (var migration in EnvironmentDownloadCatalog.Migrations)
@@ -185,7 +185,7 @@ public sealed partial class ReliabilityTests
             var published = Settings(publishConfig);
             CollectionAssert.AreEquivalent(inApp.ToArray(), published.ToArray());
             Assert.AreEqual("custom-model-中文", inApp["Environment.Tomcat.PackageUrl"]);
-            Assert.AreEqual("", inApp["Environment.Nginx.PackageUrl"], "An explicitly empty setting must remain empty.");
+            Assert.AreEqual("", inApp["Environment.Iis.UrlRewriteUrl"], "An explicitly empty setting must remain empty.");
             Assert.AreEqual("https://example.test/frp.zip", inApp["Environment.Frp.PackageUrl"]);
             Assert.AreEqual("new", inApp["Internal.Build"]);
             Assert.AreEqual("enabled", inApp["New.Feature"]);
